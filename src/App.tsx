@@ -1,0 +1,780 @@
+import { useMemo, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
+import {
+  ArrowRight,
+  Book as BookIcon,
+  BookOpen,
+  BookText,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Feather,
+  Flame,
+  Landmark,
+  Layers,
+  Leaf,
+  Mail,
+  Search,
+  Sparkles,
+  Tablet,
+  TrendingUp,
+  Truck,
+  Utensils,
+  X,
+} from 'lucide-react';
+import { AccountView } from './components/AccountView';
+import { BasedOnReading } from './components/BasedOnReading';
+import { BookCard } from './components/BookCard';
+import { BookDetailView } from './components/BookDetailView';
+import { CartDrawer } from './components/CartDrawer';
+import { CheckoutView } from './components/CheckoutView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { HeroShowcase } from './components/HeroShowcase';
+import { Navbar, type ActiveView } from './components/Navbar';
+import { OrdersView } from './components/OrdersView';
+import { WishlistView } from './components/WishlistView';
+import { StoreProvider, useStore } from './context/StoreContext';
+import {
+  BOOK_CATEGORIES,
+  BOOKS,
+  formatKES,
+  FREE_SHIPPING_THRESHOLD_KES,
+  getBookStartingPrice,
+} from './data/books';
+import type { Book, BookCategory, BookFormat } from './types/bookstore';
+
+type SortOption = 'featured' | 'price-asc' | 'price-desc';
+type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
+
+const BOOKS_PER_PAGE = 3;
+
+const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
+  Fiction: Feather,
+  Architecture: Landmark,
+  'Natural History': Leaf,
+  Culinary: Utensils,
+  Essays: BookText,
+  Science: Compass,
+};
+
+function BookstoreShell() {
+  const {
+    user,
+    recommendedBooks,
+    purchaseRecommendations,
+    recordBookView,
+    subscribeToNewsletter,
+    toastMessage,
+    clearToast,
+  } = useStore();
+
+  const [initialBook] = useState<Book | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('book');
+    if (!param) return null;
+    return BOOKS.find((b) => b.slug === param || b.id === param) ?? null;
+  });
+
+  const [activeView, setActiveView] = useState<ActiveView>(initialBook ? 'book' : 'home');
+  const [selectedBook, setSelectedBook] = useState<Book | null>(initialBook);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [showPromoBar, setShowPromoBar] = useState(true);
+
+  // Footer newsletter state
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
+  const [newsletterError, setNewsletterError] = useState<string | null>(null);
+  const [newsletterStatus, setNewsletterStatus] = useState<'idle' | 'subscribed' | 'already-subscribed'>('idle');
+
+  // Catalog filters & pagination
+  const [selectedCategory, setSelectedCategory] = useState<CollectionFilter>('All');
+  const [selectedFormat, setSelectedFormat] = useState<BookFormat | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const syncBookUrlParam = (slug: string | null) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (slug) {
+      url.searchParams.set('book', slug);
+    } else {
+      url.searchParams.delete('book');
+    }
+    window.history.replaceState(null, '', url.toString());
+  };
+
+  const navigateTo = (view: ActiveView) => {
+    setActiveView(view);
+    if (view !== 'book') {
+      syncBookUrlParam(null);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectBook = (book: Book) => {
+    setSelectedBook(book);
+    setActiveView('book');
+    syncBookUrlParam(book.slug);
+    recordBookView(book.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const filteredBooks = useMemo(() => {
+    const base = selectedCategory === 'Recommended' ? recommendedBooks : BOOKS;
+    const query = searchQuery.trim().toLowerCase();
+
+    const filtered = base.filter((book) => {
+      if (selectedCategory === 'Trending' && !book.trending) {
+        return false;
+      }
+      if (selectedCategory === 'New Additions' && !book.newArrival) {
+        return false;
+      }
+      if (
+        selectedCategory !== 'All' &&
+        selectedCategory !== 'Trending' &&
+        selectedCategory !== 'New Additions' &&
+        selectedCategory !== 'Recommended' &&
+        book.category !== selectedCategory
+      ) {
+        return false;
+      }
+      if (selectedFormat !== 'all' && !book.editions[selectedFormat]) {
+        return false;
+      }
+      if (query) {
+        const hay = [
+          book.title,
+          book.subtitle,
+          book.author,
+          book.category,
+          book.editions.hardcover.isbn,
+          book.editions.paperback.isbn,
+          book.editions.ebook.isbn,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    if (sortBy === 'price-asc') {
+      return [...filtered].sort((a, b) => getBookStartingPrice(a) - getBookStartingPrice(b));
+    }
+    if (sortBy === 'price-desc') {
+      return [...filtered].sort((a, b) => getBookStartingPrice(b) - getBookStartingPrice(a));
+    }
+    return filtered;
+  }, [selectedCategory, selectedFormat, searchQuery, sortBy, recommendedBooks]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBooks.length / BOOKS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedBooks = useMemo(() => {
+    const start = (safeCurrentPage - 1) * BOOKS_PER_PAGE;
+    return filteredBooks.slice(start, start + BOOKS_PER_PAGE);
+  }, [filteredBooks, safeCurrentPage]);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewsletterError(null);
+    const trimmed = newsletterEmail.trim();
+    if (!trimmed) {
+      setNewsletterError('Please enter your email address.');
+      return;
+    }
+
+    setNewsletterSubmitting(true);
+    try {
+      const outcome = await subscribeToNewsletter(trimmed);
+      setNewsletterStatus(outcome);
+      setNewsletterEmail('');
+    } catch (err) {
+      setNewsletterError(
+        err instanceof Error ? err.message : 'Unable to complete subscription right now.'
+      );
+    } finally {
+      setNewsletterSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F9F9F7] text-[#141413]">
+      {/* Slim non-sticky storefront notice bar (<= 36px) */}
+      {showPromoBar && (
+        <div className="bg-[#E4000F] text-white text-xs px-4 py-2 flex items-center justify-between gap-4">
+          <span className="hidden sm:inline opacity-0 select-none" aria-hidden="true">
+            Close
+          </span>
+          <p className="text-center flex-1 truncate inline-flex items-center justify-center gap-2 font-medium">
+            <Truck className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Complimentary courier shipping on physical orders over{' '}
+              {formatKES(FREE_SHIPPING_THRESHOLD_KES)} · Instant DRM-free E-Book delivery
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowPromoBar(false)}
+            aria-label="Dismiss shipping announcement"
+            className="text-white/80 hover:text-white cursor-pointer p-0.5 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      <Navbar
+        activeView={activeView}
+        onNavigate={navigateTo}
+        onSelectCategory={(cat) => {
+          setSelectedCategory(cat);
+          setCurrentPage(1);
+        }}
+        searchQuery={searchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          setCurrentPage(1);
+        }}
+        onOpenCart={() => setCartOpen(true)}
+      />
+
+      <main className="flex-1">
+        {activeView === 'home' && (
+          <>
+            {/* Section 1: Animated Newly Published Books Showcase */}
+            <HeroShowcase
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+            />
+
+            {/* Section 2: Curated Book Catalog */}
+            <section
+              id="catalog-section"
+              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16 space-y-7"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className="flex flex-col md:flex-row md:items-end justify-between gap-4"
+              >
+                <div>
+                  <p className="text-xs font-medium text-[#6B6964] mb-1">
+                    Shop by Category &amp; Format
+                  </p>
+                  <h2 className="font-serif text-3xl font-semibold text-[#141413]">
+                    All Editions
+                  </h2>
+                </div>
+
+                {/* Search & Sort Controls */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#6B6964] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      placeholder="Filter by title, author, ISBN..."
+                      aria-label="Search catalog"
+                      className="w-full sm:w-64 pl-10 pr-4 py-2.5 bg-white border border-[#DCD9D0] rounded-md text-sm text-[#141413] placeholder:text-[#8C8982] focus:outline-none focus:border-[#E4000F]"
+                    />
+                  </div>
+
+                  <select
+                    aria-label="Sort books"
+                    value={sortBy}
+                    onChange={(e) => {
+                      setSortBy(e.target.value as SortOption);
+                      setCurrentPage(1);
+                    }}
+                    className="px-3.5 py-2.5 bg-white border border-[#DCD9D0] rounded-md text-sm text-[#141413] focus:outline-none focus:border-[#E4000F] cursor-pointer"
+                  >
+                    <option value="featured">Sort: Featured</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="price-desc">Price: High to Low</option>
+                  </select>
+                </div>
+              </motion.div>
+
+              {/* Interactive Category & Format Filter Bar */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#E4E2DC]">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('All');
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === 'All'
+                        ? 'bg-[#E4000F] text-white'
+                        : 'text-[#575550] hover:bg-[#ECEAE4] hover:text-[#141413]'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>All Collection</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('Trending');
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === 'Trending'
+                        ? 'bg-[#E4000F] text-white'
+                        : 'text-[#575550] hover:bg-[#ECEAE4] hover:text-[#141413]'
+                    }`}
+                  >
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Trending</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('New Additions');
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === 'New Additions'
+                        ? 'bg-[#E4000F] text-white'
+                        : 'text-[#575550] hover:bg-[#ECEAE4] hover:text-[#141413]'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>New Additions</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('Recommended');
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === 'Recommended'
+                        ? 'bg-[#E4000F] text-white'
+                        : 'text-[#575550] hover:bg-[#ECEAE4] hover:text-[#141413]'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>For You</span>
+                  </button>
+                  {BOOK_CATEGORIES.map((cat) => {
+                    const Icon = CATEGORY_ICONS[cat];
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory(cat);
+                          setCurrentPage(1);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          selectedCategory === cat
+                            ? 'bg-[#E4000F] text-white'
+                            : 'text-[#575550] hover:bg-[#ECEAE4] hover:text-[#141413]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{cat}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Format quick filter */}
+                <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg self-start lg:self-auto shrink-0">
+                  {(['all', 'hardcover', 'paperback', 'ebook'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => {
+                        setSelectedFormat(fmt);
+                        setCurrentPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        selectedFormat === fmt
+                          ? 'bg-white text-[#141413] shadow-xs'
+                          : 'text-[#575550] hover:text-[#141413]'
+                      }`}
+                    >
+                      {fmt === 'hardcover' && <BookIcon className="w-3.5 h-3.5" />}
+                      {fmt === 'paperback' && <BookOpen className="w-3.5 h-3.5" />}
+                      {fmt === 'ebook' && <Tablet className="w-3.5 h-3.5" />}
+                      <span>
+                        {fmt === 'all'
+                          ? 'All Formats'
+                          : fmt === 'ebook'
+                            ? 'E-Book'
+                            : fmt.charAt(0).toUpperCase() + fmt.slice(1)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {selectedCategory === 'Recommended' && (
+                <div className="flex items-center justify-between gap-4 px-4 py-3 bg-[#F1F0EC] rounded-md text-xs text-[#3D3C38]">
+                  <span>
+                    {purchaseRecommendations.hasPurchaseHistory &&
+                    purchaseRecommendations.purchasedSummaries[0]
+                      ? `Curated from your purchase of ${purchaseRecommendations.purchasedSummaries[0].title} and your saved reading shelf.`
+                      : user
+                        ? `Curated for ${user.displayName?.split(' ')[0] || 'you'} based on your saved reading interests and shelf history.`
+                        : 'Personalized from your browsing and saved interests. Sign in with Google to sync across devices.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('account')}
+                    className="font-medium text-[#D1000D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Edit Interests
+                  </button>
+                </div>
+              )}
+
+              {/* Book Grid + Pagination */}
+              {filteredBooks.length === 0 ? (
+                <div className="bg-white border border-[#E4E2DC] rounded-lg p-12 text-center space-y-3">
+                  <BookOpen className="w-8 h-8 text-[#9C9990] mx-auto" strokeWidth={1.5} />
+                  <p className="font-serif text-xl font-medium text-[#141413]">
+                    No editions match your filter
+                  </p>
+                  <p className="text-sm text-[#575550]">
+                    Try clearing your search term or switching back to all categories.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('All');
+                      setSelectedFormat('all');
+                      setCurrentPage(1);
+                    }}
+                    className="px-4 py-2 bg-[#E4000F] text-white hover:bg-[#BE000C] text-xs font-medium rounded-md cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                    {paginatedBooks.map((book, idx) => (
+                      <motion.div
+                        key={`${book.id}-${safeCurrentPage}-${selectedCategory}-${selectedFormat}-${sortBy}`}
+                        initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                        viewport={{ once: true, amount: 0.1 }}
+                        transition={{
+                          duration: 0.45,
+                          delay: idx * 0.08,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                      >
+                        <BookCard
+                          book={book}
+                          onSelect={handleSelectBook}
+                          onOpenCart={() => setCartOpen(true)}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+
+                  {totalPages > 1 && (
+                    <nav
+                      aria-label="Catalog pagination"
+                      className="pt-6 border-t border-[#E4E2DC] flex items-center justify-center gap-2"
+                    >
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage === 1}
+                        onClick={() => handlePageChange(safeCurrentPage - 1)}
+                        className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white border border-[#DCD9D0] rounded-md text-xs font-medium text-[#141413] hover:bg-[#F1F0EC] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        <span>Previous</span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
+                          <button
+                            key={page}
+                            type="button"
+                            onClick={() => handlePageChange(page)}
+                            aria-current={page === safeCurrentPage ? 'page' : undefined}
+                            className={`w-10 h-10 rounded-md text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                              page === safeCurrentPage
+                                ? 'bg-[#E4000F] text-white'
+                                : 'bg-white border border-[#DCD9D0] text-[#141413] hover:bg-[#F1F0EC]'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage === totalPages}
+                        onClick={() => handlePageChange(safeCurrentPage + 1)}
+                        className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white border border-[#DCD9D0] rounded-md text-xs font-medium text-[#141413] hover:bg-[#F1F0EC] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </nav>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* Section 3: Purchase-History Curated Recommendations */}
+            <BasedOnReading
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+              onNavigateOrders={() => navigateTo('orders')}
+            />
+          </>
+        )}
+
+        {activeView === 'book' && selectedBook && (
+          <BookDetailView
+            key={selectedBook.id}
+            book={selectedBook}
+            onBack={() => navigateTo('home')}
+            onOpenCart={() => setCartOpen(true)}
+            onSelectBook={handleSelectBook}
+          />
+        )}
+
+        {activeView === 'wishlist' && (
+          <WishlistView
+            onSelectBook={handleSelectBook}
+            onBrowseCatalog={() => navigateTo('home')}
+            onOpenCart={() => setCartOpen(true)}
+          />
+        )}
+
+        {activeView === 'orders' && (
+          <OrdersView
+            onBrowseCatalog={() => navigateTo('home')}
+            onSelectBook={handleSelectBook}
+            onOpenCart={() => setCartOpen(true)}
+          />
+        )}
+
+        {activeView === 'checkout' && (
+          <CheckoutView
+            onBack={() => navigateTo('home')}
+            onOpenCart={() => setCartOpen(true)}
+            onOrderComplete={() => navigateTo('orders')}
+          />
+        )}
+
+        {activeView === 'account' && (
+          <AccountView
+            onSelectBook={handleSelectBook}
+            onNavigateOrders={() => navigateTo('orders')}
+          />
+        )}
+      </main>
+
+      {/* Section 4: Quiet Editorial Footer with Newsletter Dispatch */}
+      <footer className="border-t border-[#E4E2DC] bg-[#F9F9F7]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 md:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            {/* Brand & Navigation Column */}
+            <div className="lg:col-span-5 space-y-6">
+              <div className="space-y-2">
+                <p className="font-serif text-xl font-semibold tracking-tight text-[#141413]">
+                  Alder &amp; Folio
+                </p>
+                <p className="text-sm text-[#575550] max-w-sm leading-relaxed">
+                  Archival print editions and DRM-free digital publishing. Complimentary courier
+                  shipping on physical orders over {formatKES(FREE_SHIPPING_THRESHOLD_KES)}.
+                </p>
+              </div>
+
+              <nav
+                aria-label="Footer Navigation"
+                className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#575550]"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigateTo('home')}
+                  className="hover:text-[#141413] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Catalog
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('wishlist')}
+                  className="hover:text-[#141413] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Wishlist
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('orders')}
+                  className="hover:text-[#141413] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Track Order
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('account')}
+                  className="hover:text-[#141413] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Account
+                </button>
+              </nav>
+            </div>
+
+            {/* Editorial Newsletter Subscription */}
+            <section
+              aria-labelledby="footer-newsletter-heading"
+              className="lg:col-span-7 bg-[#F1F0EC]/75 border border-[#E4E2DC] rounded-lg p-6 sm:p-8 space-y-4"
+            >
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[#6B6964]">
+                  Seasonal Dispatch
+                </p>
+                <h2
+                  id="footer-newsletter-heading"
+                  className="font-serif text-2xl font-semibold text-[#141413] leading-snug text-balance"
+                >
+                  Letters from the bindery &amp; new pressings
+                </h2>
+                <p className="text-sm text-[#575550] leading-relaxed max-w-xl">
+                  Receive quarterly notes on upcoming clothbound editions, limited archival
+                  reprints, and long-form essays from our editors.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleNewsletterSubmit}
+                noValidate
+                className="flex flex-col sm:flex-row items-stretch gap-2.5 pt-1"
+              >
+                <div className="relative flex-1">
+                  <label htmlFor="footer-newsletter-email" className="sr-only">
+                    Email address
+                  </label>
+                  <Mail
+                    className="w-4 h-4 text-[#6B6964] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    id="footer-newsletter-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    required
+                    maxLength={254}
+                    value={newsletterEmail}
+                    onChange={(e) => {
+                      setNewsletterEmail(e.target.value);
+                      if (newsletterError) setNewsletterError(null);
+                      if (newsletterStatus !== 'idle') setNewsletterStatus('idle');
+                    }}
+                    placeholder="reader@domain.com"
+                    className="w-full h-12 pl-10 pr-4 bg-white border border-[#DCD9D0] rounded-md text-sm text-[#141413] placeholder:text-[#8C8982] focus:outline-none focus:border-[#E4000F] transition-colors"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={newsletterSubmitting}
+                  className="h-12 px-7 bg-[#E4000F] hover:bg-[#BE000C] disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F]"
+                >
+                  <span>{newsletterSubmitting ? 'Joining...' : 'Join'}</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              </form>
+
+              {newsletterError && (
+                <p role="alert" className="text-xs text-[#991B1B] font-medium">
+                  {newsletterError}
+                </p>
+              )}
+
+              {newsletterStatus !== 'idle' && !newsletterError && (
+                <p
+                  role="status"
+                  className="text-xs text-[#141413] font-medium inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-3.5 h-3.5 text-[#D1000D] shrink-0" strokeWidth={2} />
+                  <span>
+                    {newsletterStatus === 'already-subscribed'
+                      ? 'You are already subscribed to the Alder & Folio Dispatch.'
+                      : 'You are on the list — look out for our next seasonal letter.'}
+                  </span>
+                </p>
+              )}
+
+              <p className="text-xs text-[#6B6964]">
+                Four dispatches a year. No clutter, unsubscribe anytime.
+              </p>
+            </section>
+          </div>
+
+          <div className="mt-10 pt-6 border-t border-[#ECEAE4] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#6B6964]">
+            <span>© 2026 Alder &amp; Folio Press. All rights reserved.</span>
+            <span>Secure Checkout · Tracked Global Dispatch</span>
+          </div>
+        </div>
+      </footer>
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        onCheckout={() => navigateTo('checkout')}
+      />
+
+      {/* Non-intrusive Action Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#141413] text-white px-4 py-3 rounded-md shadow-lg flex items-center gap-3 text-xs sm:text-sm"
+        >
+          <Check className="w-4 h-4 text-[#FF6B73] shrink-0" />
+          <span className="flex-1">{toastMessage}</span>
+          <button
+            type="button"
+            onClick={clearToast}
+            aria-label="Dismiss notification"
+            className="text-white/70 hover:text-white cursor-pointer text-xs"
+          >
+            Close
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <StoreProvider>
+          <BookstoreShell />
+        </StoreProvider>
+      </MotionConfig>
+    </ErrorBoundary>
+  );
+}

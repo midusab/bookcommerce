@@ -1,0 +1,6 @@
+{
+  "name": "Alder & Folio",
+  "description": "An independent editorial bookstore featuring curated fiction, architecture, natural history, culinary, essay, and science editions in hardcover, paperback, and DRM-free e-book formats.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
