@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -19,9 +19,7 @@ import {
   Sparkles,
   Tablet,
   TrendingUp,
-  Truck,
   Utensils,
-  X,
 } from 'lucide-react';
 import { AccountView } from './components/AccountView';
 import { BasedOnReading } from './components/BasedOnReading';
@@ -79,7 +77,6 @@ function BookstoreShell() {
   const [activeView, setActiveView] = useState<ActiveView>(initialBook ? 'book' : 'home');
   const [selectedBook, setSelectedBook] = useState<Book | null>(initialBook);
   const [cartOpen, setCartOpen] = useState(false);
-  const [showPromoBar, setShowPromoBar] = useState(true);
 
   // Footer newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -94,31 +91,55 @@ function BookstoreShell() {
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const syncBookUrlParam = (slug: string | null) => {
+  const syncBookUrlParam = (slug: string | null, push = false) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
+    const currentSlug = url.searchParams.get('book');
     if (slug) {
       url.searchParams.set('book', slug);
     } else {
       url.searchParams.delete('book');
     }
-    window.history.replaceState(null, '', url.toString());
+    if (push && currentSlug !== slug) {
+      window.history.pushState({ view: slug ? 'book' : 'home', book: slug }, '', url.toString());
+    } else {
+      window.history.replaceState({ view: slug ? 'book' : 'home', book: slug }, '', url.toString());
+    }
   };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const param = new URLSearchParams(window.location.search).get('book');
+      if (param) {
+        const found = BOOKS.find((b) => b.slug === param || b.id === param) ?? null;
+        if (found) {
+          setSelectedBook(found);
+          setActiveView('book');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          return;
+        }
+      }
+      setSelectedBook(null);
+      setActiveView('home');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const navigateTo = (view: ActiveView) => {
     setActiveView(view);
     if (view !== 'book') {
-      syncBookUrlParam(null);
+      syncBookUrlParam(null, activeView === 'book');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleSelectBook = (book: Book) => {
     setSelectedBook(book);
     setActiveView('book');
-    syncBookUrlParam(book.slug);
-    recordBookView(book.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    syncBookUrlParam(book.slug, true);
+    void recordBookView(book.id);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const filteredBooks = useMemo(() => {
@@ -207,30 +228,6 @@ function BookstoreShell() {
 
   return (
     <div className="min-h-screen w-full flex flex-col relative bg-white text-[#1D1D1F]">
-      {/* Slim non-sticky storefront notice bar */}
-      {showPromoBar && (
-        <div className="w-full bg-[#E4000F] border-b border-black/10 text-white text-xs px-4 py-2 flex items-center justify-between gap-4">
-          <span className="hidden sm:inline opacity-0 select-none" aria-hidden="true">
-            Close
-          </span>
-          <p className="text-center flex-1 truncate inline-flex items-center justify-center gap-2 font-medium">
-            <Truck className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              Complimentary courier shipping on physical orders over{' '}
-              {formatKES(FREE_SHIPPING_THRESHOLD_KES)} · Instant DRM-free E-Book delivery
-            </span>
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowPromoBar(false)}
-            aria-label="Dismiss shipping announcement"
-            className="text-white/85 hover:text-white cursor-pointer p-0.5 shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       <Navbar
         activeView={activeView}
         onNavigate={navigateTo}
@@ -744,6 +741,7 @@ function BookstoreShell() {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         onCheckout={() => navigateTo('checkout')}
+        onSelectBook={handleSelectBook}
       />
 
       {/* Non-intrusive Action Toast */}

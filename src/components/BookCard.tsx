@@ -115,16 +115,15 @@ export function BookCard({
           <button
             type="button"
             onClick={() => onSelect(book)}
-            className="text-left block w-full cursor-pointer"
+            className="text-left block w-full cursor-pointer space-y-1.5"
           >
             <h3 className="font-serif text-lg font-semibold text-[#1D1D1F] group-hover:text-[#D1000D] transition-colors leading-snug">
               {book.title}
             </h3>
+            <p className="text-sm text-[#515154] line-clamp-2 leading-relaxed">
+              {book.tagline}
+            </p>
           </button>
-
-          <p className="text-sm text-[#515154] line-clamp-2 leading-relaxed">
-            {book.tagline}
-          </p>
           {recommendationNote && (
             <p className="text-xs text-[#D1000D] font-medium pt-0.5 line-clamp-2">
               {recommendationNote}

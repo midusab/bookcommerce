@@ -76,6 +76,15 @@ export function BookDetailView({
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const shareMenuRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!shareMenuOpen) return;
@@ -142,7 +151,10 @@ export function BookDetailView({
       }
       setCopiedLink(true);
       showToast('Book link copied to clipboard');
-      window.setTimeout(() => setCopiedLink(false), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       showToast('Unable to copy link automatically');
     }
@@ -231,18 +243,10 @@ export function BookDetailView({
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Catalog</span>
         </button>
-
-        <div className="hidden sm:flex items-center gap-2 text-xs text-[#6E6E73]">
-          <span>{book.category}</span>
-          <span aria-hidden="true">/</span>
-          <span>{book.publishedYear}</span>
-          <span aria-hidden="true">/</span>
-          <span className="font-mono tabular-nums">{edition.isbn}</span>
-        </div>
       </div>
 
       {/* Contiguous Purchase Module */}
-      <div className="liquid-glass rounded-[28px] p-6 sm:p-8 lg:p-10">
+      <div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left Sticky Gallery & Excerpt Reader */}
           <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
@@ -299,14 +303,17 @@ export function BookDetailView({
                 <span aria-hidden="true" className="text-black/20">
                   |
                 </span>
-                <a
-                  href="#reader-reviews"
-                  className="inline-flex items-center gap-1.5 text-sm text-[#515154] hover:text-[#1D1D1F] tabular-nums"
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('reader-reviews')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="inline-flex items-center gap-1.5 text-sm text-[#515154] hover:text-[#1D1D1F] tabular-nums cursor-pointer"
                 >
                   <Star className="w-4 h-4 fill-[#B45309] text-[#B45309]" />
                   <span className="font-semibold text-[#1D1D1F]">{avgRating}</span>
                   <span>({allBookReviews.length} reviews)</span>
-                </a>
+                </button>
               </div>
             </div>
 
@@ -314,9 +321,6 @@ export function BookDetailView({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-[#1D1D1F]">Select Edition Format</span>
-                <span className="text-xs text-[#6E6E73] font-mono tabular-nums">
-                  SKU: {edition.sku}
-                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -449,7 +453,7 @@ export function BookDetailView({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -4, scale: 0.98 }}
                       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute right-0 top-full mt-2 z-30 w-56 rounded-2xl bg-white/95 backdrop-blur-[32px] border border-black/10 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)] p-1.5"
+                      className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-30 w-56 rounded-2xl bg-white/95 backdrop-blur-[32px] border border-black/10 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)] p-1.5"
                     >
                       <button
                         type="button"
@@ -551,10 +555,9 @@ export function BookDetailView({
               {/* Editor's Notes — Curatorial Commentary & Formatted Excerpt */}
               <motion.section
                 aria-labelledby="editors-notes-heading"
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.1 }}
-                transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                 className="liquid-glass-subtle rounded-2xl p-6 sm:p-7 space-y-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -675,7 +678,7 @@ export function BookDetailView({
       </div>
 
       {/* Integrated Reader Review System */}
-      <section id="reader-reviews" className="mt-10 liquid-glass rounded-[28px] p-6 sm:p-8 lg:p-10">
+      <section id="reader-reviews" className="mt-12 pt-10 border-t border-black/[0.08]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           {/* Left: Summary & Write Review Form */}
           <div className="lg:col-span-5 space-y-8">

@@ -123,6 +123,8 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
       aria-label="Newly Published Carousel"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
+      onPointerDown={() => setIsPaused(true)}
+      onPointerUp={() => window.setTimeout(() => setIsPaused(false), 180)}
       className="w-full pt-5 md:pt-7 pb-4 overflow-hidden bg-white"
     >
       <motion.div

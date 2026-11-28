@@ -7,17 +7,19 @@ import {
 } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import { formatLabel, getCartUpsells } from '../utils/recommendations';
+import type { Book } from '../types/bookstore';
 import { BookImage } from './BookImage';
 
 interface CartDrawerProps {
   open: boolean;
   onClose: () => void;
   onCheckout: () => void;
+  onSelectBook?: (book: Book) => void;
 }
 
 const FREE_SHIPPING_THRESHOLD = FREE_SHIPPING_THRESHOLD_KES;
 
-export function CartDrawer({ open, onClose, onCheckout }: CartDrawerProps) {
+export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDrawerProps) {
   const { cart, orders, updateCartQuantity, removeFromCart, addToCart } = useStore();
 
   if (!open) return null;
@@ -103,21 +105,39 @@ export function CartDrawer({ open, onClose, onCheckout }: CartDrawerProps) {
               <div className="divide-y divide-black/[0.08]">
                 {enrichedItems.map(({ item, book, edition }) => (
                   <div key={item.id} className="py-5 flex gap-4">
-                    <div className="w-20 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-xl overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onSelectBook) {
+                          onClose();
+                          onSelectBook(book);
+                        }
+                      }}
+                      className="w-20 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-xl overflow-hidden shrink-0 cursor-pointer"
+                    >
                       <BookImage
                         src={book.coverImage}
                         alt={book.title}
                         title={book.title}
                         className="w-full h-full object-cover"
                       />
-                    </div>
+                    </button>
 
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
                       <div>
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-serif text-base font-semibold text-[#1D1D1F] leading-snug truncate">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onSelectBook) {
+                                onClose();
+                                onSelectBook(book);
+                              }
+                            }}
+                            className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors leading-snug truncate text-left cursor-pointer"
+                          >
                             {book.title}
-                          </h3>
+                          </button>
                           <button
                             type="button"
                             onClick={() => removeFromCart(item.id)}
@@ -184,17 +204,35 @@ export function CartDrawer({ open, onClose, onCheckout }: CartDrawerProps) {
                           key={u.id}
                           className="flex items-center gap-3 p-2.5 liquid-glass-subtle rounded-xl"
                         >
-                          <div className="w-10 aspect-[3/4] bg-white border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onSelectBook) {
+                                onClose();
+                                onSelectBook(u);
+                              }
+                            }}
+                            className="w-10 aspect-[3/4] bg-white border border-black/[0.06] rounded-lg overflow-hidden shrink-0 cursor-pointer"
+                          >
                             <BookImage
                               src={u.coverImage}
                               alt={u.title}
                               className="w-full h-full object-cover"
                             />
-                          </div>
+                          </button>
                           <div className="flex-1 min-w-0">
-                            <p className="font-serif text-sm font-semibold text-[#1D1D1F] truncate">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onSelectBook) {
+                                  onClose();
+                                  onSelectBook(u);
+                                }
+                              }}
+                              className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors truncate block text-left w-full cursor-pointer"
+                            >
                               {u.title}
-                            </p>
+                            </button>
                             <p className="text-xs text-[#6E6E73] truncate tabular-nums">
                               {reason} · {formatLabel(recommendedFormat)} · {formatKES(recEdition.price)}
                             </p>

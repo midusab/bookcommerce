@@ -248,23 +248,35 @@ export function OrdersView({
 
                 {/* Ordered Books */}
                 <div className="divide-y divide-black/[0.06]">
-                  {order.items.map((item, idx) => (
+                  {order.items.map((item, idx) => {
+                    const catalogBook = getBookById(item.bookId);
+                    return (
                     <div
                       key={`${order.id}-${item.bookId}-${item.format}-${idx}`}
                       className="py-3 flex items-center justify-between gap-4"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-lg overflow-hidden shrink-0">
+                        <button
+                          type="button"
+                          disabled={!catalogBook}
+                          onClick={() => catalogBook && onSelectBook(catalogBook)}
+                          className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-lg overflow-hidden shrink-0 cursor-pointer disabled:cursor-default"
+                        >
                           <BookImage
                             src={item.coverImage}
                             alt={item.title}
                             className="w-full h-full object-cover"
                           />
-                        </div>
+                        </button>
                         <div className="min-w-0">
-                          <p className="font-serif text-sm font-semibold text-[#1D1D1F] truncate">
+                          <button
+                            type="button"
+                            disabled={!catalogBook}
+                            onClick={() => catalogBook && onSelectBook(catalogBook)}
+                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors truncate block text-left cursor-pointer disabled:cursor-default"
+                          >
                             {item.title}
-                          </p>
+                          </button>
                           <p className="text-xs text-[#6E6E73] tabular-nums">
                             {item.format === 'ebook'
                               ? 'E-Book'
@@ -287,7 +299,8 @@ export function OrdersView({
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Tracking Actions & Destination */}

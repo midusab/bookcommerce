@@ -811,7 +811,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+        console.warn('Unable to sync recently viewed book:', err);
       }
     } else {
       setGuestRecent(next);
