@@ -38,7 +38,6 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   const halfWidthRef = useRef(0);
   const [isPaused, setIsPaused] = useState(false);
 
-  // Prioritize newly published (2026) and new arrival editions first
   const showcaseBooks = useMemo(() => {
     return [...BOOKS].sort((a, b) => {
       const aScore = (a.newArrival ? 2 : 0) + (a.publishedYear >= 2026 ? 1 : 0);
@@ -47,16 +46,13 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
     });
   }, []);
 
-  // Duplicate list for seamless continuous horizontal carousel looping
   const loopedBooks = useMemo(
     () => [...showcaseBooks, ...showcaseBooks],
     [showcaseBooks]
   );
 
-  // Horizontal carousel position
   const x = useMotionValue(0);
 
-  // Scroll-dynamic parallax & depth response as user scrolls down
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ['start start', 'end start'],
@@ -115,7 +111,6 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    // Allow trackpad horizontal gestures to smoothly scrub the carousel
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
       e.preventDefault();
       x.set(wrapX(x.get() - e.deltaX));
@@ -128,7 +123,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
       aria-label="Newly Published Carousel"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="border-b border-[#E4E2DC] bg-white/55 overflow-hidden"
+      className="w-full pt-5 md:pt-7 pb-4 overflow-hidden bg-white"
     >
       <motion.div
         style={
@@ -136,149 +131,150 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
             ? undefined
             : { y: scrollY, scale: scrollScale, opacity: scrollOpacity }
         }
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-9 space-y-4"
+        className="w-full px-4 sm:px-6 lg:px-10"
       >
-        {/* Minimal Icon-Driven Carousel Header */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-[#575550]">
-            <Sparkles className="w-3.5 h-3.5 text-[#E4000F]" />
-            <span>Newly Published</span>
+        <div className="space-y-5">
+          {/* Minimal Icon-Driven Carousel Header */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#515154]">
+              <Sparkles className="w-3.5 h-3.5 text-[#E4000F]" />
+              <span>Newly Published</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleNudge(-1)}
+                aria-label="Slide newly published books left"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNudge(1)}
+                aria-label="Slide newly published books right"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleNudge(-1)}
-              aria-label="Slide newly published books left"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-[#DCD9D0] bg-white text-[#141413] hover:bg-[#F1F0EC] hover:border-[#E4000F]/40 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNudge(1)}
-              aria-label="Slide newly published books right"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-[#DCD9D0] bg-white text-[#141413] hover:bg-[#F1F0EC] hover:border-[#E4000F]/40 transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Continuous Horizontal Carousel Track */}
-        <div
-          onWheel={handleWheel}
-          className="relative -mx-2 px-2 py-3 overflow-hidden no-scrollbar"
-        >
-          {/* Subtle left/right edge fade masks */}
+          {/* Continuous Horizontal Carousel Track */}
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-[#F9F9F7]/90 to-transparent z-10"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#F9F9F7]/90 to-transparent z-10"
-          />
-
-          <motion.div
-            ref={trackRef}
-            style={{ x }}
-            className="flex items-stretch gap-5 w-max will-change-transform"
+            onWheel={handleWheel}
+            className="relative -mx-4 px-4 py-4 overflow-hidden no-scrollbar"
           >
-            {loopedBooks.map((book, idx) => {
-              const saved = isInWishlist(book.id);
-              const isDuplicate = idx >= showcaseBooks.length;
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-white to-transparent z-10"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent z-10"
+            />
 
-              return (
-                <article
-                  key={`${book.id}-${idx}`}
-                  aria-hidden={isDuplicate ? true : undefined}
-                  onFocus={() => setIsPaused(true)}
-                  onBlur={() => setIsPaused(false)}
-                  className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 bg-white rounded-lg border border-[#E4E2DC] overflow-hidden flex flex-col transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#E4000F]/45 hover:shadow-[0_20px_38px_-12px_rgba(20,20,19,0.18),0_8px_16px_-6px_rgba(228,0,15,0.14)]"
-                >
-                  <div className="relative aspect-[3/4] bg-[#F1F0EC] overflow-hidden">
-                    <button
-                      type="button"
-                      tabIndex={isDuplicate ? -1 : 0}
-                      onClick={() => onSelectBook(book)}
-                      className="w-full h-full block cursor-pointer"
-                      aria-label={`Open ${book.title}`}
-                    >
-                      <BookImage
-                        src={book.coverImage}
-                        alt={`${book.title} by ${book.author}`}
-                        title={book.title}
-                        author={book.author}
-                        className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                      />
-                    </button>
+            <motion.div
+              ref={trackRef}
+              style={{ x }}
+              className="flex items-stretch gap-5 w-max will-change-transform"
+            >
+              {loopedBooks.map((book, idx) => {
+                const saved = isInWishlist(book.id);
+                const isDuplicate = idx >= showcaseBooks.length;
 
-                    <button
-                      type="button"
-                      tabIndex={isDuplicate ? -1 : 0}
-                      onClick={() => toggleWishlist(book.id, 'hardcover')}
-                      aria-label={
-                        saved
-                          ? `Remove ${book.title} from wishlist`
-                          : `Save ${book.title} to wishlist`
-                      }
-                      className="absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 border border-[#E4E2DC] text-[#141413] hover:bg-white transition-colors cursor-pointer"
-                    >
-                      <Heart
-                        className={`w-4 h-4 ${
-                          saved ? 'fill-[#E4000F] text-[#E4000F]' : 'text-[#575550]'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] text-[#6B6964] inline-flex items-center gap-1 truncate max-w-full tabular-nums">
-                        {book.newArrival ? (
-                          <Sparkles className="w-3 h-3 text-[#E4000F] shrink-0" />
-                        ) : (
-                          <Flame className="w-3 h-3 text-[#E4000F] shrink-0" />
-                        )}
-                        <span className="truncate">
-                          {book.publishedYear} · {book.category}
-                        </span>
-                      </p>
+                return (
+                  <article
+                    key={`${book.id}-${idx}`}
+                    aria-hidden={isDuplicate ? true : undefined}
+                    onFocus={() => setIsPaused(true)}
+                    onBlur={() => setIsPaused(false)}
+                    className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
+                  >
+                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
                       <button
                         type="button"
                         tabIndex={isDuplicate ? -1 : 0}
                         onClick={() => onSelectBook(book)}
-                        className="font-serif text-base font-semibold text-[#141413] group-hover:text-[#D1000D] transition-colors text-left truncate block w-full mt-0.5 cursor-pointer"
+                        className="w-full h-full block cursor-pointer"
+                        aria-label={`Open ${book.title}`}
                       >
-                        {book.title}
+                        <BookImage
+                          src={book.coverImage}
+                          alt={`${book.title} by ${book.author}`}
+                          title={book.title}
+                          author={book.author}
+                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                        />
                       </button>
-                      <p className="text-xs text-[#575550] truncate">{book.author}</p>
-                    </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F0EC]">
-                      <span className="text-xs font-semibold text-[#141413] tabular-nums">
-                        From {formatKES(getBookStartingPrice(book))}
-                      </span>
                       <button
                         type="button"
                         tabIndex={isDuplicate ? -1 : 0}
-                        onClick={async () => {
-                          await addToCart(book.id, 'hardcover', 1);
-                          onOpenCart();
-                        }}
-                        aria-label={`Add ${book.title} to cart`}
-                        title={`Add Hardcover (${formatKES(book.editions.hardcover.price)})`}
-                        className="w-9 h-9 inline-flex items-center justify-center bg-[#E4000F] text-white rounded hover:bg-[#BE000C] transition-colors cursor-pointer shrink-0"
+                        onClick={() => toggleWishlist(book.id, 'hardcover')}
+                        aria-label={
+                          saved
+                            ? `Remove ${book.title} from wishlist`
+                            : `Save ${book.title} to wishlist`
+                        }
+                        className="absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
                       >
-                        <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                        <Heart
+                          className={`w-4 h-4 ${
+                            saved ? 'fill-[#E4000F] text-[#E4000F]' : 'text-[#515154]'
+                          }`}
+                        />
                       </button>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </motion.div>
+
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        <p className="text-[11px] text-[#6E6E73] inline-flex items-center gap-1 truncate max-w-full tabular-nums">
+                          {book.newArrival ? (
+                            <Sparkles className="w-3 h-3 text-[#E4000F] shrink-0" />
+                          ) : (
+                            <Flame className="w-3 h-3 text-[#E4000F] shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {book.publishedYear} · {book.category}
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          tabIndex={isDuplicate ? -1 : 0}
+                          onClick={() => onSelectBook(book)}
+                          className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#D1000D] transition-colors text-left truncate block w-full mt-0.5 cursor-pointer"
+                        >
+                          {book.title}
+                        </button>
+                        <p className="text-xs text-[#515154] truncate">{book.author}</p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-black/[0.06]">
+                        <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
+                          From {formatKES(getBookStartingPrice(book))}
+                        </span>
+                        <button
+                          type="button"
+                          tabIndex={isDuplicate ? -1 : 0}
+                          onClick={async () => {
+                            await addToCart(book.id, 'hardcover', 1);
+                            onOpenCart();
+                          }}
+                          aria-label={`Add ${book.title} to cart`}
+                          title={`Add Hardcover (${formatKES(book.editions.hardcover.price)})`}
+                          className="w-9 h-9 inline-flex items-center justify-center liquid-cta-red rounded-xl cursor-pointer shrink-0"
+                        >
+                          <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </motion.div>
+          </div>
         </div>
       </motion.div>
     </section>

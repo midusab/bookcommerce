@@ -58,125 +58,127 @@ export function BasedOnReading({
     <section
       id="based-on-reading-section"
       aria-labelledby="based-on-reading-heading"
-      className="border-t border-[#E4E2DC] bg-[#F1F0EC]/45"
+      className="w-full py-6 md:py-10 bg-white"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16 space-y-8">
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.1 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
-        >
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-[#6B6964] inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-[#D1000D]" strokeWidth={1.75} />
-              <span>
-                {hasPurchaseHistory
-                  ? `Based on Your Purchases · Preferred Format: ${formatLabel(preferredFormat)}`
-                  : 'Curated Shelf'}
-              </span>
-            </p>
-            <h2
-              id="based-on-reading-heading"
-              className="font-serif text-3xl font-semibold text-[#141413] text-balance"
-            >
-              {hasPurchaseHistory ? 'Recommended from your purchases' : 'Based on your reading'}
-            </h2>
-            <p className="text-sm text-[#575550] max-w-2xl leading-relaxed">
-              {hasPurchaseHistory && (focusedPurchase || recentPurchase)
-                ? `Companion volumes curated from your purchase of ${(focusedPurchase || recentPurchase)?.title}, tailored to your ${formatLabel(preferredFormat).toLowerCase()} library.`
-                : user
-                  ? 'Drawn from your reading interests and saved shelf — completed orders will unlock purchase-paired recommendations.'
-                  : 'Curated from your browsing and saved interests. Sign in to tailor pairings from your purchase history.'}
-            </p>
-          </div>
-
-          <div className="shrink-0">
-            {hasPurchaseHistory ? (
-              <button
-                type="button"
-                onClick={onNavigateOrders}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#141413] hover:text-[#D1000D] transition-colors cursor-pointer py-2 whitespace-nowrap"
-              >
-                <span>Order History</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            ) : !user ? (
-              <button
-                type="button"
-                disabled={authLoading}
-                onClick={signInWithGoogle}
-                aria-label="Sign in with Google to personalize from purchase history"
-                title="Sign in with Google"
-                className="w-10 h-10 inline-flex items-center justify-center rounded-md border border-[#DCD9D0] bg-white text-[#141413] hover:bg-[#F1F0EC] hover:border-[#E4000F]/40 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <LogIn className="w-4 h-4" strokeWidth={1.75} />
-              </button>
-            ) : null}
-          </div>
-        </motion.div>
-
-        {/* Interactive purchase-source selector when user has 2+ purchased titles */}
-        {hasPurchaseHistory && purchasedSummaries.length > 1 && (
-          <div
-            role="group"
-            aria-label="Filter recommendations by past purchase"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+      <div className="w-full px-4 sm:px-6 lg:px-10">
+        <div className="space-y-8">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.1 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
           >
-            <button
-              type="button"
-              onClick={() => setFocusBookId(null)}
-              className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                focusBookId === null
-                  ? 'bg-[#E4000F] text-white'
-                  : 'bg-white border border-[#DCD9D0] text-[#575550] hover:text-[#141413]'
-              }`}
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-[#6E6E73] inline-flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-[#D1000D]" strokeWidth={1.75} />
+                <span>
+                  {hasPurchaseHistory
+                    ? `Based on Your Purchases · Preferred Format: ${formatLabel(preferredFormat)}`
+                    : 'Curated Shelf'}
+                </span>
+              </p>
+              <h2
+                id="based-on-reading-heading"
+                className="font-serif text-3xl font-semibold text-[#1D1D1F] text-balance"
+              >
+                {hasPurchaseHistory ? 'Recommended from your purchases' : 'Based on your reading'}
+              </h2>
+              <p className="text-sm text-[#515154] max-w-2xl leading-relaxed">
+                {hasPurchaseHistory && (focusedPurchase || recentPurchase)
+                  ? `Companion volumes curated from your purchase of ${(focusedPurchase || recentPurchase)?.title}, tailored to your ${formatLabel(preferredFormat).toLowerCase()} library.`
+                  : user
+                    ? 'Drawn from your reading interests and saved shelf — completed orders will unlock purchase-paired recommendations.'
+                    : 'Curated from your browsing and saved interests. Sign in to tailor pairings from your purchase history.'}
+              </p>
+            </div>
+
+            <div className="shrink-0">
+              {hasPurchaseHistory ? (
+                <button
+                  type="button"
+                  onClick={onNavigateOrders}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#D1000D] transition-colors cursor-pointer py-2 whitespace-nowrap"
+                >
+                  <span>Order History</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : !user ? (
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={signInWithGoogle}
+                  aria-label="Sign in with Google to personalize from purchase history"
+                  title="Sign in with Google"
+                  className="w-10 h-10 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <LogIn className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              ) : null}
+            </div>
+          </motion.div>
+
+          {/* Interactive purchase-source selector when user has 2+ purchased titles */}
+          {hasPurchaseHistory && purchasedSummaries.length > 1 && (
+            <div
+              role="group"
+              aria-label="Filter recommendations by past purchase"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
             >
-              All Purchases
-            </button>
-            {purchasedSummaries.map((item) => (
               <button
-                key={item.bookId}
                 type="button"
-                onClick={() => setFocusBookId(item.bookId)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  focusBookId === item.bookId
-                    ? 'bg-[#E4000F] text-white'
-                    : 'bg-white border border-[#DCD9D0] text-[#575550] hover:text-[#141413]'
+                onClick={() => setFocusBookId(null)}
+                className={`px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  focusBookId === null
+                    ? 'liquid-cta-red'
+                    : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
                 }`}
               >
-                Because you bought {item.title}
+                All Purchases
               </button>
+              {purchasedSummaries.map((item) => (
+                <button
+                  key={item.bookId}
+                  type="button"
+                  onClick={() => setFocusBookId(item.bookId)}
+                  className={`px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    focusBookId === item.bookId
+                      ? 'liquid-cta-red'
+                      : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  Because you bought {item.title}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+            {recommendations.map((rec, idx) => (
+              <motion.div
+                key={`${rec.book.id}-${focusBookId || 'all'}`}
+                initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{
+                  duration: 0.45,
+                  delay: idx * 0.08,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="flex flex-col"
+              >
+                <div className="flex-1 flex flex-col [&>article]:flex-1">
+                  <BookCard
+                    book={rec.book}
+                    onSelect={onSelectBook}
+                    onOpenCart={onOpenCart}
+                    defaultFormat={rec.recommendedFormat}
+                    recommendationNote={hasPurchaseHistory ? rec.reason : undefined}
+                  />
+                </div>
+              </motion.div>
             ))}
           </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-          {recommendations.map((rec, idx) => (
-            <motion.div
-              key={`${rec.book.id}-${focusBookId || 'all'}`}
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, amount: 0.1 }}
-              transition={{
-                duration: 0.45,
-                delay: idx * 0.08,
-                ease: [0.16, 1, 0.3, 1],
-              }}
-              className="flex flex-col"
-            >
-              <div className="flex-1 flex flex-col [&>article]:flex-1">
-                <BookCard
-                  book={rec.book}
-                  onSelect={onSelectBook}
-                  onOpenCart={onOpenCart}
-                  defaultFormat={rec.recommendedFormat}
-                  recommendationNote={hasPurchaseHistory ? rec.reason : undefined}
-                />
-              </div>
-            </motion.div>
-          ))}
         </div>
       </div>
     </section>

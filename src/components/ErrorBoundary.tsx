@@ -34,21 +34,21 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F9F9F7] text-[#141413] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-[#E4E2DC] p-8 rounded-lg">
-            <p className="text-xs uppercase tracking-widest text-[#6B6964] mb-2">
+        <div className="min-h-screen w-full bg-white text-[#1D1D1F] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full liquid-glass p-8 rounded-2xl">
+            <p className="text-xs font-medium text-[#6E6E73] mb-2">
               Service Interruption
             </p>
-            <h1 className="font-serif text-2xl font-semibold text-[#141413] mb-3">
+            <h1 className="font-serif text-2xl font-semibold text-[#1D1D1F] mb-3">
               We paused to protect your session
             </h1>
-            <p className="text-sm text-[#575550] leading-relaxed mb-6">
+            <p className="text-sm text-[#515154] leading-relaxed mb-6">
               {this.state.message || 'An unexpected connection or permission issue occurred.'}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-5 py-2.5 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] transition-colors cursor-pointer"
+              className="px-5 py-2.5 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
             >
               Reload Bookshop
             </button>

@@ -15,17 +15,17 @@ export function BookImage({ src, alt, title, author, className = '' }: BookImage
   if (failed || !src) {
     return (
       <div
-        className={`w-full h-full bg-[#ECEAE4] flex flex-col items-center justify-center p-6 text-center border border-[#DDD9D0] ${className}`}
+        className={`w-full h-full liquid-glass-subtle flex flex-col items-center justify-center p-6 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <BookOpen className="w-8 h-8 text-[#6B6964] mb-3" strokeWidth={1.5} />
+        <BookOpen className="w-8 h-8 text-[#6E6E73] mb-3" strokeWidth={1.5} />
         {title && (
-          <p className="font-serif text-base font-semibold text-[#141413] leading-snug mb-1">
+          <p className="font-serif text-base font-semibold text-[#1D1D1F] leading-snug mb-1">
             {title}
           </p>
         )}
-        {author && <p className="text-xs text-[#6B6964]">{author}</p>}
+        {author && <p className="text-xs text-[#6E6E73]">{author}</p>}
       </div>
     );
   }

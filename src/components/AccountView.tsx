@@ -23,31 +23,31 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
   } = useStore();
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-12">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-10">
       {/* Account Identity Header */}
-      <section className="bg-white border border-[#E4E2DC] rounded-lg p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           {user?.photoURL ? (
             <img
               src={user.photoURL}
               alt={user.displayName || 'Reader'}
               referrerPolicy="no-referrer"
-              className="w-14 h-14 rounded-full object-cover border border-[#E4E2DC]"
+              className="w-14 h-14 rounded-full object-cover border border-black/10"
             />
           ) : (
-            <div className="w-14 h-14 rounded-full bg-[#FDECEC] border border-[#E4E2DC] flex items-center justify-center text-[#D1000D]">
+            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#D1000D]">
               <UserIcon className="w-6 h-6" strokeWidth={1.5} />
             </div>
           )}
 
           <div>
-            <p className="text-xs text-[#6B6964]">
+            <p className="text-xs text-[#6E6E73]">
               {user ? 'Signed in with Google' : 'Reader Membership'}
             </p>
-            <h1 className="font-serif text-2xl font-semibold text-[#141413]">
+            <h1 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
               {user ? user.displayName || 'Reader' : 'Personalize Your Library'}
             </h1>
-            <p className="text-sm text-[#575550] mt-0.5">
+            <p className="text-sm text-[#515154] mt-0.5">
               {user
                 ? `${user.email} · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}`
                 : 'Sign in with Google for synced bags, saved wishlists, and tailored recommendations.'}
@@ -61,14 +61,14 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
               <button
                 type="button"
                 onClick={onNavigateOrders}
-                className="px-4 py-2.5 bg-[#F1F0EC] hover:bg-[#E4E2DC] text-[#141413] text-sm font-medium rounded-md transition-colors cursor-pointer"
+                className="px-4 py-2.5 bg-[#F5F5F7] border border-black/10 hover:bg-black/[0.06] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
               >
                 View Orders
               </button>
               <button
                 type="button"
                 onClick={signOutUser}
-                className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#DCD9D0] hover:bg-[#F1F0EC] text-[#141413] text-sm font-medium rounded-md transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-black/10 hover:bg-[#F5F5F7] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>
@@ -79,7 +79,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
               type="button"
               disabled={authLoading}
               onClick={signInWithGoogle}
-              className="px-5 py-3 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] disabled:opacity-60 transition-colors cursor-pointer"
+              className="px-5 py-3 liquid-cta-red text-sm font-medium rounded-xl disabled:opacity-60 cursor-pointer"
             >
               {authLoading ? 'Signing in...' : 'Continue with Google'}
             </button>
@@ -88,18 +88,21 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
       </section>
 
       {authError && (
-        <div role="alert" className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-sm text-[#991B1B]">
+        <div
+          role="alert"
+          className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-sm text-[#991B1B]"
+        >
           {authError}
         </div>
       )}
 
-      {/* Reading Interests Selector (Drives Personalized Recommendations) */}
-      <section className="space-y-4">
+      {/* Reading Interests Selector */}
+      <section className="liquid-glass rounded-2xl p-6 sm:p-8 space-y-4">
         <div>
-          <h2 className="font-serif text-2xl font-semibold text-[#141413]">
+          <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
             Reading Interests
           </h2>
-          <p className="text-sm text-[#575550] mt-1">
+          <p className="text-sm text-[#515154] mt-1">
             Select subjects you collect. Your recommendations update immediately across devices.
           </p>
         </div>
@@ -112,10 +115,10 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
                 key={category}
                 type="button"
                 onClick={() => toggleFavoriteCategory(category)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#E4000F] text-white border-[#E4000F]'
-                    : 'bg-white text-[#141413] border-[#DCD9D0] hover:bg-[#F1F0EC]'
+                    ? 'liquid-cta-red'
+                    : 'bg-[#F5F5F7] text-[#1D1D1F] border-black/10 hover:bg-black/[0.06]'
                 }`}
               >
                 {active && <Check className="w-3.5 h-3.5" />}
@@ -127,14 +130,14 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
       </section>
 
       {/* Personalized Recommendations Shelf */}
-      <section className="space-y-6 pt-4 border-t border-[#E4E2DC]">
+      <section className="space-y-6 pt-2">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#D1000D] font-medium mb-1">
+            <div className="flex items-center gap-2 text-xs text-[#D1000D] font-semibold mb-1">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Tailored to Your Reading Shelf</span>
             </div>
-            <h2 className="font-serif text-2xl font-semibold text-[#141413]">
+            <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
               Recommended Editions
             </h2>
           </div>

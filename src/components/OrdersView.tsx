@@ -80,8 +80,8 @@ export function OrdersView({
   const renderTimeline = (order: OrderRecord) => {
     if (order.status === 'Cancelled') {
       return (
-        <div className="flex items-center gap-2.5 p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-md text-xs text-[#991B1B]">
-          <XCircle className="w-4 h-4 shrink-0" />
+        <div className="flex items-center gap-2.5 p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-xs text-[#991B1B]">
+          <XCircle className="w-4 h-4 text-[#D1000D] shrink-0" />
           <span className="font-medium">Order Cancelled — No shipment will be dispatched.</span>
         </div>
       );
@@ -97,25 +97,25 @@ export function OrdersView({
             return (
               <div
                 key={step}
-                className={`p-3 rounded-md border ${
+                className={`p-3 rounded-xl border ${
                   reached
-                    ? 'bg-[#FDECEC]/45 border-[#E4000F]'
-                    : 'bg-white border-[#ECEAE4] opacity-60'
+                    ? 'bg-white border-black/15 shadow-sm'
+                    : 'bg-[#F5F5F7] border-black/[0.06] opacity-70'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-mono text-[#6B6964] tabular-nums">
+                  <span className="text-[11px] font-mono text-[#6E6E73] tabular-nums">
                     0{idx + 1}
                   </span>
                   {reached ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#D1000D]" />
                   ) : (
-                    <Package className="w-3.5 h-3.5 text-[#9C9990]" />
+                    <Package className="w-3.5 h-3.5 text-[#86868B]" />
                   )}
                 </div>
                 <p
                   className={`text-xs font-semibold ${
-                    reached ? 'text-[#141413]' : 'text-[#6B6964]'
+                    reached ? 'text-[#1D1D1F]' : 'text-[#6E6E73]'
                   }`}
                 >
                   {step}
@@ -129,55 +129,55 @@ export function OrdersView({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4E2DC] pb-6">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-8">
+      <div className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-[#6B6964] mb-1">Order History &amp; Dispatch</p>
-          <h1 className="font-serif text-3xl font-semibold text-[#141413]">
+          <p className="text-xs text-[#6E6E73] mb-1">Order History &amp; Dispatch</p>
+          <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
             Shipping &amp; Order Tracking
           </h1>
         </div>
 
         {user && orders.length > 0 && (
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#6B6964] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
               placeholder="Filter by AF-XXXXXX or tracking..."
               aria-label="Filter orders by order number or tracking ID"
-              className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD9D0] rounded-md text-sm text-[#141413] placeholder:text-[#8C8982] focus:outline-none focus:border-[#E4000F]"
+              className="w-full pl-10 pr-4 py-2.5 liquid-glass-input rounded-xl text-sm"
             />
           </div>
         )}
       </div>
 
       {!user ? (
-        <div className="bg-white border border-[#E4E2DC] rounded-lg p-8 sm:p-10 text-center space-y-4">
+        <div className="liquid-glass rounded-2xl p-8 sm:p-10 text-center space-y-4">
           <Truck className="w-8 h-8 text-[#D1000D] mx-auto" strokeWidth={1.5} />
-          <h2 className="font-serif text-2xl font-semibold text-[#141413]">
+          <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
             Sign in to View Your Orders
           </h2>
-          <p className="text-sm text-[#575550] max-w-md mx-auto leading-relaxed">
+          <p className="text-sm text-[#515154] max-w-md mx-auto leading-relaxed">
             Access real-time courier tracking numbers, delivery timelines, and your purchased
             DRM-free e-book downloads.
           </p>
           <button
             type="button"
             onClick={signInWithGoogle}
-            className="px-6 py-3 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] cursor-pointer"
+            className="px-6 py-3 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
           >
             Sign in with Google
           </button>
         </div>
       ) : filteredOrders.length === 0 ? (
-        <div className="bg-white border border-[#E4E2DC] rounded-lg p-10 text-center space-y-4">
-          <Package className="w-8 h-8 text-[#9C9990] mx-auto" strokeWidth={1.5} />
-          <h2 className="font-serif text-xl font-semibold text-[#141413]">
+        <div className="liquid-glass rounded-2xl p-10 text-center space-y-4">
+          <Package className="w-8 h-8 text-[#6E6E73] mx-auto" strokeWidth={1.5} />
+          <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
             {orders.length === 0 ? 'No orders placed yet' : 'No matching orders found'}
           </h2>
-          <p className="text-sm text-[#575550] max-w-md mx-auto">
+          <p className="text-sm text-[#515154] max-w-md mx-auto">
             {orders.length === 0
               ? 'Once you complete an order, its courier tracking timeline and digital editions will appear here.'
               : 'Check your order number (AF-XXXXXX) and try again.'}
@@ -186,7 +186,7 @@ export function OrdersView({
             <button
               type="button"
               onClick={onBrowseCatalog}
-              className="px-5 py-2.5 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] cursor-pointer"
+              className="px-5 py-2.5 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
             >
               Explore Catalog
             </button>
@@ -204,22 +204,22 @@ export function OrdersView({
             return (
               <article
                 key={order.id}
-                className="bg-white border border-[#E4E2DC] rounded-lg p-6 space-y-5"
+                className="liquid-glass rounded-2xl p-6 space-y-5"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#ECEAE4] pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/[0.08] pb-4">
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B6964]">
-                      <span className="font-mono font-semibold text-sm text-[#141413] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6E73]">
+                      <span className="font-mono font-semibold text-sm text-[#1D1D1F] tabular-nums">
                         {order.orderNumber}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">Placed {placedDate}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-medium text-[#D1000D]">Status: {order.status}</span>
+                      <span className="font-semibold text-[#D1000D]">Status: {order.status}</span>
                     </div>
-                    <p className="text-xs text-[#575550]">
+                    <p className="text-xs text-[#515154]">
                       Carrier: {order.carrier} · Tracking:{' '}
-                      <span className="font-mono text-[#141413] tabular-nums">
+                      <span className="font-mono text-[#1D1D1F] tabular-nums">
                         {order.trackingNumber}
                       </span>{' '}
                       · Est. Arrival: {order.estimatedDelivery}
@@ -227,7 +227,7 @@ export function OrdersView({
                   </div>
 
                   <div className="text-left sm:text-right shrink-0">
-                    <p className="text-xs text-[#6B6964]">
+                    <p className="text-xs text-[#6E6E73]">
                       Total Paid ·{' '}
                       {order.paymentMethod === 'mpesa'
                         ? `M-Pesa${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
@@ -237,7 +237,7 @@ export function OrdersView({
                             ? 'Express Pay'
                             : 'Cash on Delivery'}
                     </p>
-                    <p className="text-lg font-semibold text-[#141413] tabular-nums">
+                    <p className="text-lg font-semibold text-[#1D1D1F] tabular-nums">
                       {formatKES(order.total)}
                     </p>
                   </div>
@@ -247,14 +247,14 @@ export function OrdersView({
                 {renderTimeline(order)}
 
                 {/* Ordered Books */}
-                <div className="divide-y divide-[#F1F0EC]">
+                <div className="divide-y divide-black/[0.06]">
                   {order.items.map((item, idx) => (
                     <div
                       key={`${order.id}-${item.bookId}-${item.format}-${idx}`}
                       className="py-3 flex items-center justify-between gap-4"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-12 aspect-[3/4] bg-[#F1F0EC] border border-[#E4E2DC] rounded overflow-hidden shrink-0">
+                        <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-lg overflow-hidden shrink-0">
                           <BookImage
                             src={item.coverImage}
                             alt={item.title}
@@ -262,10 +262,10 @@ export function OrdersView({
                           />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-serif text-sm font-semibold text-[#141413] truncate">
+                          <p className="font-serif text-sm font-semibold text-[#1D1D1F] truncate">
                             {item.title}
                           </p>
-                          <p className="text-xs text-[#6B6964] tabular-nums">
+                          <p className="text-xs text-[#6E6E73] tabular-nums">
                             {item.format === 'ebook'
                               ? 'E-Book'
                               : item.format.charAt(0).toUpperCase() + item.format.slice(1)}{' '}
@@ -280,9 +280,9 @@ export function OrdersView({
                           onClick={() =>
                             handleDownloadEbook(item.bookId, item.title, item.author)
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#E4000F] bg-[#FDECEC]/40 text-[#D1000D] text-xs font-medium rounded-md hover:bg-[#E4000F] hover:text-white transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-black/10 bg-[#F5F5F7] text-[#1D1D1F] text-xs font-medium rounded-xl hover:bg-black/[0.06] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Download className="w-3.5 h-3.5 text-[#D1000D]" />
                           <span>Download EPUB/TXT</span>
                         </button>
                       )}
@@ -291,8 +291,8 @@ export function OrdersView({
                 </div>
 
                 {/* Tracking Actions & Destination */}
-                <div className="pt-3 border-t border-[#ECEAE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="text-xs text-[#6B6964]">
+                <div className="pt-3 border-t border-black/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="text-xs text-[#6E6E73]">
                     {order.hasPhysicalItems
                       ? `Shipping to: ${order.customerName}, ${order.shippingAddress.street}, ${order.shippingAddress.city} ${order.shippingAddress.postalCode}`
                       : `Delivered digitally to ${order.customerEmail}`}
@@ -303,7 +303,7 @@ export function OrdersView({
                       <button
                         type="button"
                         onClick={() => advanceOrderStatus(order)}
-                        className="px-3.5 py-2 bg-[#F1F0EC] hover:bg-[#E4E2DC] text-[#141413] text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-3.5 py-2 bg-[#F5F5F7] border border-black/10 hover:bg-black/[0.06] text-[#1D1D1F] text-xs font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Simulate Next Carrier Scan
                       </button>
@@ -311,7 +311,7 @@ export function OrdersView({
                         <button
                           type="button"
                           onClick={() => cancelOrder(order)}
-                          className="px-3.5 py-2 border border-[#DCD9D0] hover:border-[#991B1B] hover:text-[#991B1B] text-[#575550] text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 border border-black/10 hover:border-[#E4000F]/50 hover:text-[#D1000D] text-[#515154] text-xs font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Cancel Order
                         </button>
@@ -329,10 +329,10 @@ export function OrdersView({
       {user && purchaseRecommendations.hasPurchaseHistory && (
         <section
           aria-labelledby="orders-purchase-recommendations"
-          className="pt-10 border-t border-[#E4E2DC] space-y-6"
+          className="space-y-6 pt-4"
         >
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-[#6B6964] inline-flex items-center gap-1.5">
+            <p className="text-xs font-medium text-[#515154] inline-flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#D1000D]" strokeWidth={1.75} />
               <span>
                 Based on Your Purchases · Preferred Format:{' '}
@@ -341,11 +341,11 @@ export function OrdersView({
             </p>
             <h2
               id="orders-purchase-recommendations"
-              className="font-serif text-2xl font-semibold text-[#141413]"
+              className="font-serif text-2xl font-semibold text-[#1D1D1F]"
             >
               Recommended Next Editions
             </h2>
-            <p className="text-sm text-[#575550] max-w-2xl">
+            <p className="text-sm text-[#515154] max-w-2xl">
               Selected from the titles in your order history, excluding editions you already own.
             </p>
           </div>

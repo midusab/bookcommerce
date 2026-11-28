@@ -27,29 +27,29 @@ export function WishlistView({
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-      <div className="border-b border-[#E4E2DC] pb-6 flex items-end justify-between gap-4">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-8">
+      <div className="liquid-glass rounded-2xl p-6 sm:p-8 flex items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-[#6B6964] mb-1">Saved Editions</p>
-          <h1 className="font-serif text-3xl font-semibold text-[#141413]">
+          <p className="text-xs text-[#6E6E73] mb-1">Saved Editions</p>
+          <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
             Reading Wishlist
           </h1>
         </div>
       </div>
 
       {savedBooks.length === 0 ? (
-        <div className="bg-white border border-[#E4E2DC] rounded-lg p-12 text-center space-y-4">
-          <Heart className="w-8 h-8 text-[#9C9990] mx-auto" strokeWidth={1.5} />
-          <h2 className="font-serif text-xl font-semibold text-[#141413]">
+        <div className="liquid-glass rounded-2xl p-12 text-center space-y-4">
+          <Heart className="w-8 h-8 text-[#6E6E73] mx-auto" strokeWidth={1.5} />
+          <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
             Your reading wishlist is empty
           </h2>
-          <p className="text-sm text-[#575550] max-w-md mx-auto">
+          <p className="text-sm text-[#515154] max-w-md mx-auto">
             Save titles as you browse to keep track of editions you plan to collect or read next.
           </p>
           <button
             type="button"
             onClick={onBrowseCatalog}
-            className="px-6 py-3 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] cursor-pointer"
+            className="px-6 py-3 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
           >
             Browse Catalog
           </button>
@@ -69,12 +69,12 @@ export function WishlistView({
                   delay: idx * 0.06,
                   ease: [0.16, 1, 0.3, 1],
                 }}
-                className="group bg-white border border-[#E4E2DC] rounded-lg overflow-hidden flex flex-col transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#E4000F]/45 hover:shadow-[0_20px_38px_-12px_rgba(20,20,19,0.16),0_8px_16px_-6px_rgba(228,0,15,0.13)]"
+                className="group liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
               >
                 <button
                   type="button"
                   onClick={() => onSelectBook(book)}
-                  className="aspect-[3/4] bg-[#F1F0EC] overflow-hidden cursor-pointer block"
+                  className="aspect-[3/4] bg-[#F5F5F7] overflow-hidden cursor-pointer block"
                 >
                   <BookImage
                     src={book.coverImage}
@@ -87,22 +87,22 @@ export function WishlistView({
 
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div>
-                    <p className="text-xs text-[#6B6964] mb-1">
+                    <p className="text-xs text-[#6E6E73] mb-1">
                       {book.category} · {book.author}
                     </p>
                     <button
                       type="button"
                       onClick={() => onSelectBook(book)}
-                      className="font-serif text-lg font-semibold text-[#141413] hover:text-[#D1000D] text-left cursor-pointer"
+                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#D1000D] text-left cursor-pointer"
                     >
                       {book.title}
                     </button>
-                    <p className="text-xs text-[#575550] mt-1 tabular-nums">
+                    <p className="text-xs text-[#515154] mt-1 tabular-nums">
                       Preferred: {edition.label} · {formatKES(edition.price)}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#F1F0EC]">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/[0.08]">
                     <button
                       type="button"
                       onClick={async () => {
@@ -111,7 +111,7 @@ export function WishlistView({
                       }}
                       aria-label={`Add ${book.title} (${edition.label}) to cart`}
                       title={`Add ${edition.label} to Cart`}
-                      className="flex-1 h-10 bg-[#E4000F] text-white rounded-md hover:bg-[#BE000C] inline-flex items-center justify-center cursor-pointer"
+                      className="flex-1 h-10 liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer"
                     >
                       <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
                     </button>
@@ -120,7 +120,7 @@ export function WishlistView({
                       onClick={() => toggleWishlist(book.id, preferredFormat)}
                       aria-label={`Remove ${book.title} from wishlist`}
                       title="Remove from Wishlist"
-                      className="w-10 h-10 inline-flex items-center justify-center border border-[#DCD9D0] rounded-md text-[#575550] hover:text-[#991B1B] cursor-pointer"
+                      className="w-10 h-10 inline-flex items-center justify-center bg-[#F5F5F7] border border-black/10 rounded-xl text-[#515154] hover:text-[#D1000D] hover:bg-black/[0.06] cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

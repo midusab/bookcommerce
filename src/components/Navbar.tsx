@@ -72,8 +72,8 @@ export function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#F9F9F7]/95 backdrop-blur-sm border-b border-[#E4E2DC]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-40 w-full liquid-glass-header">
+        <div className="w-full px-4 sm:px-6 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Title (single text element) */}
           <button
             type="button"
@@ -81,7 +81,7 @@ export function Navbar({
               onNavigate('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E4000F]"
+            className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E4000F]"
           >
             Alder &amp; Folio
           </button>
@@ -89,15 +89,15 @@ export function Navbar({
           {/* Zone 2: Concise single-line nav links (Desktop) */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#575550]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#515154]"
           >
             <button
               type="button"
               onClick={handleCatalogClick}
-              className={`inline-flex items-center gap-1.5 hover:text-[#141413] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+              className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
                 activeView === 'home' || activeView === 'book'
-                  ? 'border-[#141413] text-[#141413]'
-                  : 'border-transparent hover:border-[#C8C5BC]'
+                  ? 'border-[#1D1D1F] text-[#1D1D1F]'
+                  : 'border-transparent hover:border-[#D2D2D7]'
               }`}
             >
               <BookOpen className="w-4 h-4" strokeWidth={1.75} />
@@ -106,10 +106,10 @@ export function Navbar({
             <button
               type="button"
               onClick={() => onNavigate('orders')}
-              className={`inline-flex items-center gap-1.5 hover:text-[#141413] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+              className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
                 activeView === 'orders'
-                  ? 'border-[#141413] text-[#141413]'
-                  : 'border-transparent hover:border-[#C8C5BC]'
+                  ? 'border-[#1D1D1F] text-[#1D1D1F]'
+                  : 'border-transparent hover:border-[#D2D2D7]'
               }`}
             >
               <Truck className="w-4 h-4" strokeWidth={1.75} />
@@ -118,16 +118,16 @@ export function Navbar({
           </nav>
 
           {/* Zone 3: Icon-only Sign In / Account, Wishlist & Cart controls + Mobile Menu */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('account')}
               aria-label={user ? `Account (${user.displayName || 'Reader'})` : 'Sign In'}
               title={user ? user.displayName || 'Account' : 'Sign In'}
-              className={`relative inline-flex items-center justify-center w-11 h-11 rounded-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F] ${
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F] ${
                 activeView === 'account'
-                  ? 'bg-[#FDECEC] text-[#D1000D]'
-                  : 'text-[#141413] hover:bg-[#ECEAE4]'
+                  ? 'bg-[#FDECEC] border-[#E4000F]/35 text-[#D1000D]'
+                  : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
               }`}
             >
               {user?.photoURL ? (
@@ -135,11 +135,11 @@ export function Navbar({
                   src={user.photoURL}
                   alt={user.displayName || 'Account'}
                   referrerPolicy="no-referrer"
-                  className="w-6 h-6 rounded-full object-cover border border-[#DCD9D0]"
+                  className="w-6 h-6 rounded-full object-cover border border-black/15"
                 />
               ) : (
                 <User
-                  className={`w-5 h-5 ${user ? 'fill-[#E4000F] text-[#E4000F]' : ''}`}
+                  className={`w-4 h-4 ${user ? 'fill-[#E4000F] text-[#E4000F]' : ''}`}
                   strokeWidth={1.75}
                 />
               )}
@@ -150,18 +150,18 @@ export function Navbar({
               onClick={() => onNavigate('wishlist')}
               aria-label={`Wishlist, ${wishlist.length} saved items`}
               title="Wishlist"
-              className={`relative inline-flex items-center justify-center w-11 h-11 rounded-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F] ${
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F] ${
                 activeView === 'wishlist'
-                  ? 'bg-[#FDECEC] text-[#D1000D]'
-                  : 'text-[#141413] hover:bg-[#ECEAE4]'
+                  ? 'bg-[#FDECEC] border-[#E4000F]/35 text-[#D1000D]'
+                  : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
               }`}
             >
               <Heart
-                className={`w-5 h-5 ${activeView === 'wishlist' ? 'fill-[#E4000F] text-[#E4000F]' : ''}`}
+                className={`w-4 h-4 ${activeView === 'wishlist' ? 'fill-[#E4000F] text-[#E4000F]' : ''}`}
                 strokeWidth={1.75}
               />
               {wishlist.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E4000F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E4000F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {wishlist.length}
                 </span>
               )}
@@ -172,11 +172,11 @@ export function Navbar({
               onClick={onOpenCart}
               aria-label={`Cart, ${totalBagCount} items`}
               title="Cart"
-              className="relative inline-flex items-center justify-center w-11 h-11 bg-[#E4000F] text-white rounded-md hover:bg-[#BE000C] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F]"
+              className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-red rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F]"
             >
-              <ShoppingBag className="w-5 h-5" strokeWidth={1.75} />
+              <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
               {totalBagCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#141413] border border-white text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1D1D1F] border border-white text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {totalBagCount}
                 </span>
               )}
@@ -186,9 +186,9 @@ export function Navbar({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open mobile navigation menu"
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 text-[#141413] hover:bg-[#ECEAE4] rounded-md transition-colors cursor-pointer"
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 bg-[#F5F5F7] border border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] rounded-xl transition-colors cursor-pointer"
             >
-              <Menu className="w-5 h-5" strokeWidth={1.75} />
+              <Menu className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -199,29 +199,29 @@ export function Navbar({
         />
       </header>
 
-      {/* Intuitive Mobile Navigation Drawer */}
+      {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/30 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside
             aria-label="Mobile Navigation"
-            className="fixed inset-y-0 right-0 w-full max-w-sm bg-[#F9F9F7] border-l border-[#E4E2DC] flex flex-col justify-between overflow-y-auto"
+            className="fixed inset-y-0 right-0 w-full max-w-sm liquid-glass-drawer flex flex-col justify-between overflow-y-auto"
           >
             <div className="p-5 space-y-6">
-              <div className="flex items-center justify-between border-b border-[#E4E2DC] pb-4">
-                <span className="font-serif text-xl font-semibold text-[#141413]">
+              <div className="flex items-center justify-between border-b border-black/[0.08] pb-4">
+                <span className="font-serif text-xl font-semibold text-[#1D1D1F]">
                   Alder &amp; Folio
                 </span>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="w-11 h-11 inline-flex items-center justify-center text-[#141413] hover:bg-[#ECEAE4] rounded-md cursor-pointer"
+                  className="w-10 h-10 inline-flex items-center justify-center text-[#1D1D1F] bg-[#F5F5F7] border border-black/[0.08] hover:bg-[#EBEBEF] rounded-xl cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
@@ -231,7 +231,7 @@ export function Navbar({
                   Search books, authors, or ISBN
                 </label>
                 <div className="relative">
-                  <Search className="w-4 h-4 text-[#6B6964] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="mobile-book-search"
                     type="search"
@@ -241,7 +241,7 @@ export function Navbar({
                       if (activeView !== 'home') onNavigate('home');
                     }}
                     placeholder="Search title, author, ISBN..."
-                    className="w-full pl-10 pr-4 py-3 bg-white border border-[#DCD9D0] rounded-md text-sm text-[#141413] placeholder:text-[#78756E] focus:outline-none focus:border-[#E4000F]"
+                    className="w-full pl-10 pr-4 py-3 liquid-glass-input rounded-xl text-sm"
                   />
                 </div>
               </div>
@@ -251,7 +251,7 @@ export function Navbar({
                 <button
                   type="button"
                   onClick={handleCatalogClick}
-                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#141413] hover:bg-[#ECEAE4] rounded-md transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4 text-[#D1000D]" />
                   <span>Browse Catalog</span>
@@ -262,13 +262,13 @@ export function Navbar({
                     onNavigate('wishlist');
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full flex items-center justify-between px-3 py-3 text-base font-medium text-[#141413] hover:bg-[#ECEAE4] rounded-md transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-3">
                     <Heart className="w-4 h-4 text-[#D1000D]" />
                     <span>Saved Wishlist</span>
                   </span>
-                  <span className="text-sm text-[#6B6964] tabular-nums">{wishlist.length}</span>
+                  <span className="text-sm text-[#6E6E73] tabular-nums">{wishlist.length}</span>
                 </button>
                 <button
                   type="button"
@@ -276,7 +276,7 @@ export function Navbar({
                     onNavigate('orders');
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#141413] hover:bg-[#ECEAE4] rounded-md transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
                   <Truck className="w-4 h-4 text-[#D1000D]" />
                   <span>Orders &amp; Shipping Tracking</span>
@@ -287,7 +287,7 @@ export function Navbar({
                     onNavigate('account');
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#141413] hover:bg-[#ECEAE4] rounded-md transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4 text-[#D1000D]" />
                   <span>{user ? 'Reader Account & Shelf' : 'Account & Recommendations'}</span>
@@ -295,8 +295,8 @@ export function Navbar({
               </div>
 
               {/* Categories Quick Filter */}
-              <div className="pt-4 border-t border-[#E4E2DC]">
-                <p className="px-3 text-xs font-medium text-[#6B6964] mb-2">
+              <div className="pt-4 border-t border-black/[0.08]">
+                <p className="px-3 text-xs font-medium text-[#6E6E73] mb-2">
                   Browse by Category
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -306,9 +306,9 @@ export function Navbar({
                       onSelectCategory('All');
                       handleCatalogClick();
                     }}
-                    className="flex items-center gap-2 text-left px-3 py-2.5 text-sm text-[#141413] hover:bg-[#ECEAE4] rounded-md cursor-pointer"
+                    className="flex items-center gap-2 text-left px-3 py-2.5 text-sm text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl cursor-pointer"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[#575550] shrink-0" />
+                    <Layers className="w-3.5 h-3.5 text-[#515154] shrink-0" />
                     <span>All Editions</span>
                   </button>
                   {BOOK_CATEGORIES.map((cat) => {
@@ -321,9 +321,9 @@ export function Navbar({
                           onSelectCategory(cat);
                           handleCatalogClick();
                         }}
-                        className="flex items-center gap-2 text-left px-3 py-2.5 text-sm text-[#141413] hover:bg-[#ECEAE4] rounded-md cursor-pointer truncate"
+                        className="flex items-center gap-2 text-left px-3 py-2.5 text-sm text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl cursor-pointer truncate"
                       >
-                        <Icon className="w-3.5 h-3.5 text-[#575550] shrink-0" />
+                        <Icon className="w-3.5 h-3.5 text-[#515154] shrink-0" />
                         <span className="truncate">{cat}</span>
                       </button>
                     );
@@ -333,14 +333,14 @@ export function Navbar({
             </div>
 
             {/* Social Sign-In Footer in Mobile Drawer */}
-            <div className="p-5 border-t border-[#E4E2DC] bg-[#F1F0EC]">
+            <div className="p-5 border-t border-black/[0.08] bg-[#F5F5F7]">
               {user ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#141413] truncate">
+                    <p className="text-sm font-medium text-[#1D1D1F] truncate">
                       {user.displayName}
                     </p>
-                    <p className="text-xs text-[#6B6964] truncate">{user.email}</p>
+                    <p className="text-xs text-[#6E6E73] truncate">{user.email}</p>
                   </div>
                   <button
                     type="button"
@@ -348,7 +348,7 @@ export function Navbar({
                       onNavigate('account');
                       setMobileMenuOpen(false);
                     }}
-                    className="px-3 py-2 text-xs font-medium bg-white border border-[#DCD9D0] rounded-md text-[#141413] shrink-0 cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-medium bg-white border border-black/10 rounded-xl text-[#1D1D1F] shrink-0 cursor-pointer"
                   >
                     Profile
                   </button>
@@ -360,7 +360,7 @@ export function Navbar({
                     await signInWithGoogle();
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full py-3 px-4 bg-[#E4000F] text-white text-sm font-medium rounded-md hover:bg-[#BE000C] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 px-4 liquid-cta-red text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Continue with Google</span>
