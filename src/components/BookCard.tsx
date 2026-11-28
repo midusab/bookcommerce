@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Book as BookIcon,
@@ -41,12 +41,22 @@ export function BookCard({
   recommendationNote,
 }: BookCardProps) {
   const { isInWishlist, toggleWishlist, getReviewsForBook, addToCart } = useStore();
+  const cardInstanceId = useId();
   const [selectedFormat, setSelectedFormat] = useState<BookFormat>(defaultFormat);
   const [justAdded, setJustAdded] = useState(false);
+  const addedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSelectedFormat(defaultFormat);
   }, [defaultFormat]);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   const saved = isInWishlist(book.id);
   const edition = book.editions[selectedFormat];
@@ -60,7 +70,10 @@ export function BookCard({
     e.stopPropagation();
     await addToCart(book.id, selectedFormat, 1);
     setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1600);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1600);
     if (onOpenCart) {
       onOpenCart();
     }
@@ -159,7 +172,7 @@ export function BookCard({
                 >
                   {active && (
                     <motion.span
-                      layoutId={`card-format-${book.id}`}
+                      layoutId={`card-format-${book.id}-${cardInstanceId}`}
                       transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                       className="absolute inset-0 bg-white rounded-lg shadow-xs border border-black/[0.06]"
                     />

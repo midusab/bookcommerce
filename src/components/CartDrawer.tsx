@@ -201,17 +201,17 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
 
               {/* Quick Cross-Sell inside Cart Drawer */}
               {upsellBooks.length > 0 && (
-                <div className="mt-6 pt-5 border-t border-black/[0.08] space-y-3">
+                <div className="mt-6 pt-5 border-t border-black/[0.08] space-y-2">
                   <p className="text-xs font-semibold text-[#515154]">
                     Readers Also Added
                   </p>
-                  <div className="space-y-2.5">
+                  <div className="divide-y divide-black/[0.06]">
                     {upsellBooks.map(({ book: u, reason, recommendedFormat }) => {
                       const recEdition = u.editions[recommendedFormat];
                       return (
                         <div
                           key={u.id}
-                          className="flex items-center gap-3 p-2.5 liquid-glass-subtle rounded-xl"
+                          className="flex items-center gap-3 py-3"
                         >
                           <button
                             type="button"
@@ -221,7 +221,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 onSelectBook(u);
                               }
                             }}
-                            className="w-10 aspect-[3/4] bg-white border border-black/[0.06] rounded-lg overflow-hidden shrink-0 cursor-pointer"
+                            className="w-10 aspect-[3/4] bg-[#F5F5F7] rounded-lg overflow-hidden shrink-0 cursor-pointer"
                           >
                             <BookImage
                               src={u.coverImage}

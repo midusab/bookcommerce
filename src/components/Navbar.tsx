@@ -63,10 +63,11 @@ export function Navbar({
   const totalBagCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCatalogClick = () => {
+    const delay = activeView === 'home' ? 60 : 280;
     onNavigate('home');
     window.setTimeout(() => {
       document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
-    }, 60);
+    }, delay);
     setMobileMenuOpen(false);
   };
 

@@ -218,9 +218,17 @@ function BookstoreShell() {
       setNewsletterStatus(outcome);
       setNewsletterEmail('');
     } catch (err) {
-      setNewsletterError(
-        err instanceof Error ? err.message : 'Unable to complete subscription right now.'
-      );
+      let readable =
+        err instanceof Error ? err.message : 'Unable to complete subscription right now.';
+      try {
+        const parsed = JSON.parse(readable);
+        if (parsed && typeof parsed.error === 'string') {
+          readable = parsed.error;
+        }
+      } catch {
+        // Keep readable string
+      }
+      setNewsletterError(readable);
     } finally {
       setNewsletterSubmitting(false);
     }
@@ -523,7 +531,7 @@ function BookstoreShell() {
                       <AnimatePresence mode="popLayout">
                         {paginatedBooks.map((book, idx) => (
                           <motion.div
-                            key={`${book.id}-${safeCurrentPage}-${selectedCategory}-${selectedFormat}-${sortBy}`}
+                            key={book.id}
                             layout
                             initial={{ opacity: 0, y: 18, scale: 0.98 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}

@@ -24,6 +24,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isOfflineFirestoreError,
   OperationType,
 } from '../lib/firebase';
 import {
@@ -177,20 +178,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const ensureUserProfile = async (firebaseUser: User): Promise<void> => {
+  const ensureUserProfile = async (firebaseUser: User): Promise<boolean> => {
     const userPath = `users/${firebaseUser.uid}`;
     const userRef = doc(db, 'users', firebaseUser.uid);
     try {
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
         const displayName = (firebaseUser.displayName || 'Reader').trim().slice(0, 120) || 'Reader';
-        const email = (firebaseUser.email || '').trim().slice(0, 254);
+        const rawEmail = (firebaseUser.email || '').trim().slice(0, 254);
+        const email = rawEmail.length >= 3 ? rawEmail : 'reader@alderfolio.local';
+        const safeCategories = guestPrefs
+          .filter((c): c is BookCategory => typeof c === 'string' && c.length > 0 && c.length <= 60)
+          .slice(0, 6);
+        const safeRecent = guestRecent
+          .map((id) => sanitizeId(String(id)))
+          .filter((id) => id.length >= 1)
+          .slice(0, 10);
         const payload: Record<string, unknown> = {
           uid: firebaseUser.uid,
           displayName,
           email,
-          favoriteCategories: guestPrefs.slice(0, 6),
-          recentlyViewed: guestRecent.slice(0, 10),
+          favoriteCategories: safeCategories,
+          recentlyViewed: safeRecent,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
@@ -199,7 +208,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         await setDoc(userRef, payload);
       }
+      return true;
     } catch (err) {
+      if (isOfflineFirestoreError(err)) {
+        return false;
+      }
       handleFirestoreError(err, OperationType.WRITE, userPath);
     }
   };
@@ -211,32 +224,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const batch = writeBatch(db);
+      let hasWrites = false;
+
       for (const item of localCart.slice(0, 20)) {
+        if (!item?.bookId || !item?.format) continue;
         const itemId = sanitizeId(`${item.bookId}_${item.format}`);
         const ref = doc(db, 'users', firebaseUser.uid, 'cart', itemId);
-        batch.set(ref, {
-          userId: firebaseUser.uid,
-          bookId: sanitizeId(item.bookId),
-          format: item.format,
-          quantity: Math.min(20, Math.max(1, Math.round(item.quantity))),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        const existingSnap = await getDoc(ref);
+        const qtyToAdd = Math.min(20, Math.max(1, Math.round(item.quantity || 1)));
+
+        if (existingSnap.exists()) {
+          const prevQty = Number(existingSnap.data().quantity || 0);
+          batch.update(ref, {
+            quantity: Math.min(20, Math.max(1, prevQty + qtyToAdd)),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(ref, {
+            userId: firebaseUser.uid,
+            bookId: sanitizeId(item.bookId),
+            format: item.format,
+            quantity: qtyToAdd,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        hasWrites = true;
       }
+
       for (const wish of localWishlist.slice(0, 20)) {
+        if (!wish?.bookId) continue;
         const bookId = sanitizeId(wish.bookId);
         const ref = doc(db, 'users', firebaseUser.uid, 'wishlist', bookId);
-        batch.set(ref, {
-          userId: firebaseUser.uid,
-          bookId,
-          preferredFormat: wish.preferredFormat,
-          createdAt: serverTimestamp(),
-        });
+        const existingSnap = await getDoc(ref);
+        const preferredFormat = wish.preferredFormat || 'hardcover';
+
+        if (existingSnap.exists()) {
+          if (existingSnap.data().preferredFormat !== preferredFormat) {
+            batch.update(ref, { preferredFormat });
+            hasWrites = true;
+          }
+        } else {
+          batch.set(ref, {
+            userId: firebaseUser.uid,
+            bookId,
+            preferredFormat,
+            createdAt: serverTimestamp(),
+          });
+          hasWrites = true;
+        }
       }
-      await batch.commit();
+
+      if (hasWrites) {
+        await batch.commit();
+      }
       localStorage.removeItem(GUEST_CART_KEY);
       localStorage.removeItem(GUEST_WISHLIST_KEY);
     } catch (err) {
+      if (isOfflineFirestoreError(err)) {
+        return;
+      }
       handleFirestoreError(err, OperationType.WRITE, `users/${firebaseUser.uid}/cart`);
     }
   };
@@ -248,8 +295,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
       if (firebaseUser) {
         try {
-          await ensureUserProfile(firebaseUser);
-          await mergeGuestData(firebaseUser);
+          const ready = await ensureUserProfile(firebaseUser);
+          if (ready) {
+            await mergeGuestData(firebaseUser);
+          }
         } catch (err) {
           console.error('Failed to initialize user profile:', err);
         }
@@ -290,6 +339,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFirestoreReviews(list);
       },
       (err) => {
+        if (isOfflineFirestoreError(err)) return;
         handleFirestoreError(err, OperationType.LIST, path);
       }
     );
@@ -319,9 +369,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               ? (data.recentlyViewed as string[])
               : [],
           });
+        } else if (!snap.metadata.fromCache) {
+          void ensureUserProfile(user).then((ready) => {
+            if (ready) void mergeGuestData(user);
+          });
         }
       },
       (err) => {
+        if (isOfflineFirestoreError(err)) return;
         handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       }
     );
@@ -342,6 +397,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setCart(items);
       },
       (err) => {
+        if (isOfflineFirestoreError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `users/${uid}/cart`);
       }
     );
@@ -363,6 +419,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWishlist(items);
       },
       (err) => {
+        if (isOfflineFirestoreError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `users/${uid}/wishlist`);
       }
     );
@@ -403,6 +460,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setOrders(list);
       },
       (err) => {
+        if (isOfflineFirestoreError(err)) return;
         handleFirestoreError(err, OperationType.LIST, 'orders');
       }
     );
@@ -444,7 +502,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const nextQty = Math.min(20, (existing?.quantity || 0) + quantity);
 
     if (user) {
-      await ensureUserProfile(user);
+      const ready = await ensureUserProfile(user);
+      if (!ready) {
+        showToast('Reconnecting to your account — please try again in a moment.');
+        return;
+      }
       const path = `users/${user.uid}/cart/${itemId}`;
       try {
         if (existing) {
@@ -463,6 +525,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           });
         }
       } catch (err) {
+        if (isOfflineFirestoreError(err)) {
+          showToast('Connection interrupted — please try adding to bag again.');
+          return;
+        }
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     } else {
@@ -489,6 +555,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
+        if (isOfflineFirestoreError(err)) {
+          showToast('Connection interrupted — unable to update quantity right now.');
+          return;
+        }
         handleFirestoreError(err, OperationType.UPDATE, path);
       }
     } else {
@@ -504,6 +574,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         await deleteDoc(doc(db, 'users', user.uid, 'cart', itemId));
       } catch (err) {
+        if (isOfflineFirestoreError(err)) {
+          showToast('Connection interrupted — unable to remove item right now.');
+          return;
+        }
         handleFirestoreError(err, OperationType.DELETE, path);
       }
     } else {
@@ -521,7 +595,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const exists = isInWishlist(bookId);
 
     if (user) {
-      await ensureUserProfile(user);
+      const ready = await ensureUserProfile(user);
+      if (!ready) {
+        showToast('Reconnecting to your account — please try again in a moment.');
+        return;
+      }
       const cleanId = sanitizeId(bookId);
       const path = `users/${user.uid}/wishlist/${cleanId}`;
       try {
@@ -538,6 +616,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           showToast(`Saved "${book.title}" to wishlist`);
         }
       } catch (err) {
+        if (isOfflineFirestoreError(err)) {
+          showToast('Connection interrupted — please try saving again.');
+          return;
+        }
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     } else {
@@ -629,7 +711,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Your bag is empty.');
     }
 
-    await ensureUserProfile(user);
+    const ready = await ensureUserProfile(user);
+    if (!ready) {
+      throw new Error('Unable to reach your account right now. Please check your connection and try again.');
+    }
 
     const lineItems: OrderLineItem[] = cart
       .map((item) => {
@@ -647,6 +732,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       })
       .filter((x): x is OrderLineItem => x !== null)
       .slice(0, 20);
+
+    if (lineItems.length === 0) {
+      throw new Error('Your bag has no valid items.');
+    }
 
     const hasPhysicalItems = lineItems.some((item) => item.format !== 'ebook');
     const hasDigitalItems = lineItems.some((item) => item.format === 'ebook');
@@ -727,6 +816,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         createdAtMs: Date.now(),
       };
     } catch (err) {
+      if (isOfflineFirestoreError(err)) {
+        throw new Error('Unable to submit order while offline. Please check your connection and try again.');
+      }
       handleFirestoreError(err, OperationType.CREATE, path);
     }
   };
@@ -784,13 +876,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       : [...favoriteCategories, category].slice(0, 6);
 
     if (user) {
-      await ensureUserProfile(user);
+      const ready = await ensureUserProfile(user);
+      if (!ready) {
+        showToast('Reconnecting to your account — please try again in a moment.');
+        return;
+      }
       try {
         await updateDoc(doc(db, 'users', user.uid), {
           favoriteCategories: next,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
+        if (isOfflineFirestoreError(err)) {
+          showToast('Connection interrupted — preference update queued for retry.');
+          return;
+        }
         handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
       }
     } else {
@@ -805,7 +905,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     if (user) {
       try {
-        await ensureUserProfile(user);
+        const ready = await ensureUserProfile(user);
+        if (!ready) return;
         await updateDoc(doc(db, 'users', user.uid), {
           recentlyViewed: next,
           updatedAt: serverTimestamp(),
@@ -853,6 +954,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       showToast('Subscribed to the Alder & Folio Dispatch');
       return 'subscribed';
     } catch (err) {
+      if (isOfflineFirestoreError(err)) {
+        throw new Error('Unable to reach the server right now. Please try again in a moment.');
+      }
       handleFirestoreError(err, OperationType.CREATE, path);
     }
   };

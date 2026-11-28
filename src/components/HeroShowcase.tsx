@@ -36,7 +36,16 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const halfWidthRef = useRef(0);
+  const resumeTimerRef = useRef<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+      }
+    };
+  }, []);
 
   const showcaseBooks = useMemo(() => {
     return [...BOOKS].sort((a, b) => {
@@ -117,6 +126,13 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
     }
   };
 
+  const scheduleResume = () => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+    }
+    resumeTimerRef.current = window.setTimeout(() => setIsPaused(false), 180);
+  };
+
   return (
     <section
       ref={sectionRef}
@@ -124,8 +140,9 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onPointerDown={() => setIsPaused(true)}
-      onPointerUp={() => window.setTimeout(() => setIsPaused(false), 180)}
-      className="w-full pt-5 md:pt-7 pb-4 overflow-hidden bg-white"
+      onPointerUp={scheduleResume}
+      onPointerCancel={scheduleResume}
+      className="relative w-full pt-5 md:pt-7 pb-4 overflow-hidden bg-white"
     >
       <motion.div
         style={

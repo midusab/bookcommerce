@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 
 interface BookImageProps {
@@ -11,6 +11,10 @@ interface BookImageProps {
 
 export function BookImage({ src, alt, title, author, className = '' }: BookImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src) {
     return (

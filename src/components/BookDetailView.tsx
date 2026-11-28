@@ -225,7 +225,16 @@ export function BookDetailView({
       setReviewComment('');
       setRating(5);
     } catch (err) {
-      setReviewError(err instanceof Error ? err.message : 'Unable to submit review.');
+      let readable = err instanceof Error ? err.message : 'Unable to submit review.';
+      try {
+        const parsed = JSON.parse(readable);
+        if (parsed && typeof parsed.error === 'string') {
+          readable = parsed.error;
+        }
+      } catch {
+        // Keep readable string
+      }
+      setReviewError(readable);
     } finally {
       setSubmittingReview(false);
     }
