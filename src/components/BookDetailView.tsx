@@ -163,7 +163,7 @@ export function BookDetailView({
   const edition = book.editions[selectedFormat];
   const saved = isInWishlist(book.id);
   const allBookReviews = getReviewsForBook(book.id);
-  const pairedBooks = getProductPairings(book, orders, cart, 3);
+  const pairedBooks = getProductPairings(book, orders, cart, 4);
 
   const filteredReviews =
     reviewFilter === 'all'
@@ -269,16 +269,24 @@ export function BookDetailView({
               <span>{showExcerpt ? 'Hide Opening Excerpt' : 'Read Opening Excerpt'}</span>
             </button>
 
-            {showExcerpt && (
-              <div className="liquid-glass-subtle rounded-2xl p-6 space-y-3">
-                <p className="text-xs font-medium text-[#6E6E73]">
-                  Excerpt · {book.tableOfContents[0]}
-                </p>
-                <blockquote className="font-serif text-base leading-relaxed text-[#1D1D1F] italic">
-                  “{book.excerpt}”
-                </blockquote>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {showExcerpt && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="liquid-glass-subtle rounded-2xl p-6 space-y-3"
+                >
+                  <p className="text-xs font-medium text-[#6E6E73]">
+                    Excerpt · {book.tableOfContents[0]}
+                  </p>
+                  <blockquote className="font-serif text-base leading-relaxed text-[#1D1D1F] italic">
+                    “{book.excerpt}”
+                  </blockquote>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Right Purchase Module & Story Details */}
@@ -374,9 +382,15 @@ export function BookDetailView({
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <div className="mr-auto">
                 <p className="text-xs text-[#6E6E73]">{edition.label}</p>
-                <p className="text-2xl font-semibold text-[#1D1D1F] tabular-nums">
+                <motion.p
+                  key={`${selectedFormat}-${quantity}`}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="text-2xl font-semibold text-[#1D1D1F] tabular-nums"
+                >
                   {formatKES(edition.price * (selectedFormat === 'ebook' ? 1 : quantity))}
-                </p>
+                </motion.p>
               </div>
 
               {selectedFormat !== 'ebook' && (
@@ -978,7 +992,7 @@ export function BookDetailView({
               : 'Thematic companion editions selected by our editorial desk.'}
           </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {pairedBooks.map(({ book: item, reason, recommendedFormat }) => {
             const pairedEdition = item.editions[recommendedFormat];
             return (

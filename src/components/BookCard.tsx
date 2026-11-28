@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Book as BookIcon,
   BookOpen,
@@ -66,7 +67,11 @@ export function BookCard({
   };
 
   return (
-    <article className="group flex flex-col liquid-glass-card rounded-2xl overflow-hidden hover:-translate-y-1.5">
+    <motion.article
+      whileHover={{ y: -4 }}
+      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+      className="group flex flex-col liquid-glass-card rounded-2xl overflow-hidden"
+    >
       <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
         <button
           type="button"
@@ -99,7 +104,7 @@ export function BookCard({
         </button>
       </div>
 
-      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+      <div className="p-4 xl:p-5 flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 text-xs text-[#6E6E73]">
             <span className="truncate">
@@ -146,14 +151,21 @@ export function BookCard({
                   key={fmt}
                   type="button"
                   onClick={() => setSelectedFormat(fmt)}
-                  className={`py-1.5 px-2 text-xs font-medium rounded-lg transition-all inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`relative py-1.5 px-1.5 text-[11px] xl:text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap tabular-nums ${
                     active
-                      ? 'bg-white text-[#1D1D1F] shadow-xs border border-black/[0.06]'
-                      : 'text-[#515154] hover:text-[#1D1D1F] border border-transparent'
+                      ? 'text-[#1D1D1F]'
+                      : 'text-[#515154] hover:text-[#1D1D1F]'
                   }`}
                 >
-                  <FormatIcon className="w-3 h-3 shrink-0" />
-                  <span>
+                  {active && (
+                    <motion.span
+                      layoutId={`card-format-${book.id}`}
+                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 bg-white rounded-lg shadow-xs border border-black/[0.06]"
+                    />
+                  )}
+                  <FormatIcon className="relative z-10 w-3 h-3 shrink-0 hidden xl:block" />
+                  <span className="relative z-10">
                     {fmt === 'ebook' ? 'E-Book' : fmt === 'hardcover' ? 'Hardcover' : 'Paperback'}
                   </span>
                 </button>
@@ -174,9 +186,15 @@ export function BookCard({
                   : edition.stockStatus}
               </span>
             </span>
-            <span className="text-base font-semibold text-[#1D1D1F] tabular-nums">
+            <motion.span
+              key={`${selectedFormat}-${edition.price}`}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="text-base font-semibold text-[#1D1D1F] tabular-nums"
+            >
               {formatKES(edition.price)}
-            </span>
+            </motion.span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -189,8 +207,9 @@ export function BookCard({
               <span>Details</span>
             </button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleQuickAdd}
               aria-label={`Add ${book.title} (${edition.label}) to cart`}
               title={`Add ${edition.label} — ${formatKES(edition.price)}`}
@@ -201,10 +220,10 @@ export function BookCard({
               ) : (
                 <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
               )}
-            </button>
+            </motion.button>
           </div>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

@@ -231,7 +231,7 @@ export function getPurchaseRecommendations(params: {
     recentlyViewedIds,
     favoriteCategories,
     focusPurchaseBookId = null,
-    limit = 3,
+    limit = 4,
   } = params;
 
   const { summaries, purchasedIds, preferredFormat } = extractPurchaseSummaries(orders);
@@ -335,7 +335,7 @@ export function getProductPairings(
   currentBook: Book,
   orders: OrderRecord[],
   cart: CartItem[],
-  limit = 3
+  limit = 4
 ): PurchaseRecommendation[] {
   const { summaries, purchasedIds, preferredFormat } = extractPurchaseSummaries(orders);
   const cartIds = new Set(cart.map((c) => c.bookId));

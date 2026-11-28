@@ -1,4 +1,5 @@
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   formatKES,
   FREE_SHIPPING_THRESHOLD_KES,
@@ -22,8 +23,6 @@ const FREE_SHIPPING_THRESHOLD = FREE_SHIPPING_THRESHOLD_KES;
 export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDrawerProps) {
   const { cart, orders, updateCartQuantity, removeFromCart, addToCart } = useStore();
 
-  if (!open) return null;
-
   const enrichedItems = cart
     .map((item) => {
       const book = getBookById(item.bookId);
@@ -44,16 +43,26 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
   const upsellBooks = getCartUpsells(cart, orders, 2);
 
   return (
-    <div className="fixed inset-0 z-50">
-      <div
-        className="fixed inset-0 bg-black/25 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        aria-label="Shopping Bag"
-        className="fixed inset-y-0 right-0 w-full max-w-md liquid-glass-drawer flex flex-col"
-      >
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 bg-black/25 backdrop-blur-sm"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+          <motion.aside
+            aria-label="Shopping Bag"
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+            className="fixed inset-y-0 right-0 w-full max-w-md liquid-glass-drawer flex flex-col"
+          >
         <div className="px-6 py-4 border-b border-black/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-4 h-4 text-[#D1000D]" />
@@ -287,7 +296,9 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
             </button>
           </div>
         )}
-      </aside>
+      </motion.aside>
     </div>
+      )}
+    </AnimatePresence>
   );
 }

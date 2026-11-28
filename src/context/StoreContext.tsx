@@ -865,7 +865,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         wishlist,
         recentlyViewedIds,
         favoriteCategories,
-        limit: 3,
+        limit: 4,
       }),
     [orders, favoriteCategories, wishlist, recentlyViewedIds]
   );

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
   Book as BookIcon,
@@ -45,7 +45,7 @@ import type { Book, BookCategory, BookFormat } from './types/bookstore';
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
 
-const BOOKS_PER_PAGE = 3;
+const BOOKS_PER_PAGE = 4;
 
 const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
   Fiction: Feather,
@@ -244,6 +244,14 @@ function BookstoreShell() {
       />
 
       <main className="flex-1 w-full">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeView === 'book' && selectedBook ? `book-${selectedBook.id}` : activeView}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          >
         {activeView === 'home' && (
           <>
             {/* Section 1: Animated Newly Published Books Showcase */}
@@ -316,14 +324,21 @@ function BookstoreShell() {
                         setSelectedCategory('All');
                         setCurrentPage(1);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         selectedCategory === 'All'
-                          ? 'liquid-cta-red'
+                          ? 'text-white'
                           : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
                       }`}
                     >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>All Collection</span>
+                      {selectedCategory === 'All' && (
+                        <motion.span
+                          layoutId="catalog-category-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                        />
+                      )}
+                      <Layers className="relative z-10 w-3.5 h-3.5" />
+                      <span className="relative z-10">All Collection</span>
                     </button>
                     <button
                       type="button"
@@ -331,14 +346,21 @@ function BookstoreShell() {
                         setSelectedCategory('Trending');
                         setCurrentPage(1);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         selectedCategory === 'Trending'
-                          ? 'liquid-cta-red'
+                          ? 'text-white'
                           : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
                       }`}
                     >
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>Trending</span>
+                      {selectedCategory === 'Trending' && (
+                        <motion.span
+                          layoutId="catalog-category-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                        />
+                      )}
+                      <TrendingUp className="relative z-10 w-3.5 h-3.5" />
+                      <span className="relative z-10">Trending</span>
                     </button>
                     <button
                       type="button"
@@ -346,14 +368,21 @@ function BookstoreShell() {
                         setSelectedCategory('New Additions');
                         setCurrentPage(1);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         selectedCategory === 'New Additions'
-                          ? 'liquid-cta-red'
+                          ? 'text-white'
                           : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
                       }`}
                     >
-                      <Flame className="w-3.5 h-3.5" />
-                      <span>New Additions</span>
+                      {selectedCategory === 'New Additions' && (
+                        <motion.span
+                          layoutId="catalog-category-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                        />
+                      )}
+                      <Flame className="relative z-10 w-3.5 h-3.5" />
+                      <span className="relative z-10">New Additions</span>
                     </button>
                     <button
                       type="button"
@@ -361,14 +390,21 @@ function BookstoreShell() {
                         setSelectedCategory('Recommended');
                         setCurrentPage(1);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         selectedCategory === 'Recommended'
-                          ? 'liquid-cta-red'
+                          ? 'text-white'
                           : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
                       }`}
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>For You</span>
+                      {selectedCategory === 'Recommended' && (
+                        <motion.span
+                          layoutId="catalog-category-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                        />
+                      )}
+                      <Sparkles className="relative z-10 w-3.5 h-3.5" />
+                      <span className="relative z-10">For You</span>
                     </button>
                     {BOOK_CATEGORIES.map((cat) => {
                       const Icon = CATEGORY_ICONS[cat];
@@ -380,14 +416,21 @@ function BookstoreShell() {
                             setSelectedCategory(cat);
                             setCurrentPage(1);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             selectedCategory === cat
-                              ? 'liquid-cta-red'
+                              ? 'text-white'
                               : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
                           }`}
                         >
-                          <Icon className="w-3.5 h-3.5" />
-                          <span>{cat}</span>
+                          {selectedCategory === cat && (
+                            <motion.span
+                              layoutId="catalog-category-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                              className="absolute inset-0 liquid-cta-red rounded-xl"
+                            />
+                          )}
+                          <Icon className="relative z-10 w-3.5 h-3.5" />
+                          <span className="relative z-10">{cat}</span>
                         </button>
                       );
                     })}
@@ -403,16 +446,23 @@ function BookstoreShell() {
                           setSelectedFormat(fmt);
                           setCurrentPage(1);
                         }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           selectedFormat === fmt
-                            ? 'bg-white text-[#1D1D1F] shadow-sm'
+                            ? 'text-[#1D1D1F]'
                             : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                         }`}
                       >
-                        {fmt === 'hardcover' && <BookIcon className="w-3.5 h-3.5" />}
-                        {fmt === 'paperback' && <BookOpen className="w-3.5 h-3.5" />}
-                        {fmt === 'ebook' && <Tablet className="w-3.5 h-3.5" />}
-                        <span>
+                        {selectedFormat === fmt && (
+                          <motion.span
+                            layoutId="catalog-format-pill"
+                            transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                            className="absolute inset-0 bg-white rounded-lg shadow-sm"
+                          />
+                        )}
+                        {fmt === 'hardcover' && <BookIcon className="relative z-10 w-3.5 h-3.5" />}
+                        {fmt === 'paperback' && <BookOpen className="relative z-10 w-3.5 h-3.5" />}
+                        {fmt === 'ebook' && <Tablet className="relative z-10 w-3.5 h-3.5" />}
+                        <span className="relative z-10">
                           {fmt === 'all'
                             ? 'All Formats'
                             : fmt === 'ebook'
@@ -469,26 +519,29 @@ function BookstoreShell() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                      {paginatedBooks.map((book, idx) => (
-                        <motion.div
-                          key={`${book.id}-${safeCurrentPage}-${selectedCategory}-${selectedFormat}-${sortBy}`}
-                          initial={{ opacity: 0, y: 24, scale: 0.98 }}
-                          whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                          viewport={{ once: true, amount: 0.1 }}
-                          transition={{
-                            duration: 0.45,
-                            delay: idx * 0.08,
-                            ease: [0.16, 1, 0.3, 1],
-                          }}
-                        >
-                          <BookCard
-                            book={book}
-                            onSelect={handleSelectBook}
-                            onOpenCart={() => setCartOpen(true)}
-                          />
-                        </motion.div>
-                      ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                      <AnimatePresence mode="popLayout">
+                        {paginatedBooks.map((book, idx) => (
+                          <motion.div
+                            key={`${book.id}-${safeCurrentPage}-${selectedCategory}-${selectedFormat}-${sortBy}`}
+                            layout
+                            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.96 }}
+                            transition={{
+                              duration: 0.34,
+                              delay: idx * 0.045,
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
+                          >
+                            <BookCard
+                              book={book}
+                              onSelect={handleSelectBook}
+                              onOpenCart={() => setCartOpen(true)}
+                            />
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
                     </div>
 
                     {totalPages > 1 && (
@@ -589,6 +642,8 @@ function BookstoreShell() {
             onNavigateOrders={() => navigateTo('orders')}
           />
         )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Section 4: Full-Width Borderless Editorial Footer & Newsletter */}
@@ -745,24 +800,30 @@ function BookstoreShell() {
       />
 
       {/* Non-intrusive Action Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#1D1D1F] border border-black/15 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.32)] px-4 py-3 rounded-2xl flex items-center gap-3 text-xs sm:text-sm text-white"
-        >
-          <Check className="w-4 h-4 text-[#FBBF24] shrink-0" />
-          <span className="flex-1">{toastMessage}</span>
-          <button
-            type="button"
-            onClick={clearToast}
-            aria-label="Dismiss notification"
-            className="text-white/75 hover:text-white cursor-pointer text-xs"
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#1D1D1F] border border-black/15 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.32)] px-4 py-3 rounded-2xl flex items-center gap-3 text-xs sm:text-sm text-white"
           >
-            Close
-          </button>
-        </div>
-      )}
+            <Check className="w-4 h-4 text-[#FBBF24] shrink-0" />
+            <span className="flex-1">{toastMessage}</span>
+            <button
+              type="button"
+              onClick={clearToast}
+              aria-label="Dismiss notification"
+              className="text-white/75 hover:text-white cursor-pointer text-xs"
+            >
+              Close
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

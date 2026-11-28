@@ -187,12 +187,14 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                 const isDuplicate = idx >= showcaseBooks.length;
 
                 return (
-                  <article
+                  <motion.article
                     key={`${book.id}-${idx}`}
                     aria-hidden={isDuplicate ? true : undefined}
                     onFocus={() => setIsPaused(true)}
                     onBlur={() => setIsPaused(false)}
-                    className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
+                    whileHover={{ y: -6 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col"
                   >
                     <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
                       <button
@@ -272,7 +274,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                         </button>
                       </div>
                     </div>
-                  </article>
+                  </motion.article>
                 );
               })}
             </motion.div>

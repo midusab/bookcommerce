@@ -38,7 +38,7 @@ export function BasedOnReading({
       recentlyViewedIds,
       favoriteCategories,
       focusPurchaseBookId: focusBookId,
-      limit: 3,
+      limit: 4,
     });
   }, [focusBookId, purchaseRecommendations, orders, wishlist, recentlyViewedIds, favoriteCategories]);
 
@@ -128,41 +128,55 @@ export function BasedOnReading({
               <button
                 type="button"
                 onClick={() => setFocusBookId(null)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`relative px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   focusBookId === null
-                    ? 'liquid-cta-red'
+                    ? 'text-white'
                     : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
                 }`}
               >
-                All Purchases
+                {focusBookId === null && (
+                  <motion.span
+                    layoutId="based-on-reading-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 liquid-cta-red rounded-xl"
+                  />
+                )}
+                <span className="relative z-10">All Purchases</span>
               </button>
               {purchasedSummaries.map((item) => (
                 <button
                   key={item.bookId}
                   type="button"
                   onClick={() => setFocusBookId(item.bookId)}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     focusBookId === item.bookId
-                      ? 'liquid-cta-red'
+                      ? 'text-white'
                       : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
                   }`}
                 >
-                  Because you bought {item.title}
+                  {focusBookId === item.bookId && (
+                    <motion.span
+                      layoutId="based-on-reading-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 liquid-cta-red rounded-xl"
+                    />
+                  )}
+                  <span className="relative z-10">Because you bought {item.title}</span>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {recommendations.map((rec, idx) => (
               <motion.div
                 key={`${rec.book.id}-${focusBookId || 'all'}`}
-                initial={{ opacity: 0, y: 24, scale: 0.98 }}
-                whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                viewport={{ once: true, amount: 0.1 }}
+                layout
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{
-                  duration: 0.45,
-                  delay: idx * 0.08,
+                  duration: 0.36,
+                  delay: idx * 0.055,
                   ease: [0.16, 1, 0.3, 1],
                 }}
                 className="flex flex-col"
