@@ -107,10 +107,10 @@ service cloud.firestore {
         && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
         && data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 254
-        && data.paymentMethod is string && data.paymentMethod in ['mpesa', 'card', 'paypal', 'express_wallet']
+        && data.paymentMethod is string && data.paymentMethod in ['mpesa', 'flutterwave_card', 'card', 'paypal', 'express_wallet']
         && data.paymentLast4 is string && data.paymentLast4.size() <= 4
         && data.deliveryMethod is string && data.deliveryMethod == 'digital'
-        && (!('currency' in data) || (data.currency is string && data.currency in ['USD', 'KES']))
+        && (!('currency' in data) || (data.currency is string && data.currency in ['KES', 'USD', 'GBP', 'EUR']))
         && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8 && data.countryCode.matches('^[A-Z]{2,8}$')))
         && data.status is string && data.status in ['Completed', 'Confirmed', 'Delivered', 'Cancelled']
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 20

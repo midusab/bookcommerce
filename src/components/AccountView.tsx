@@ -35,7 +35,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
               className="w-14 h-14 rounded-full object-cover border border-black/10"
             />
           ) : (
-            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#D1000D]">
+            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#1873CC]">
               <UserIcon className="w-6 h-6" strokeWidth={1.5} />
             </div>
           )}
@@ -79,7 +79,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
               type="button"
               disabled={authLoading}
               onClick={signInWithGoogle}
-              className="px-5 py-3 liquid-cta-red text-sm font-medium rounded-xl disabled:opacity-60 cursor-pointer"
+              className="px-5 py-3 liquid-cta-blue text-sm font-medium rounded-xl disabled:opacity-60 cursor-pointer"
             >
               {authLoading ? 'Signing in...' : 'Continue with Google'}
             </button>
@@ -117,7 +117,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
                 onClick={() => toggleFavoriteCategory(category)}
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'liquid-cta-red'
+                    ? 'liquid-cta-blue'
                     : 'bg-[#F5F5F7] text-[#1D1D1F] border-black/10 hover:bg-black/[0.06]'
                 }`}
               >
@@ -133,7 +133,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
       <section className="space-y-6 pt-2">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#D1000D] font-semibold mb-1">
+            <div className="flex items-center gap-2 text-xs text-[#1873CC] font-semibold mb-1">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Tailored to Your Reading Shelf</span>
             </div>

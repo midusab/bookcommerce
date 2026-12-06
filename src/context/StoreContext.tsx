@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -28,10 +28,14 @@ import {
   OperationType,
 } from '../lib/firebase';
 import {
+  convertKesWithRates,
+  DEFAULT_FX_RATES,
   EDITORIAL_REVIEWS,
+  formatCurrency,
   getBookById,
   normalizeBookFormat,
 } from '../data/books';
+import { downloadDigitalEdition } from '../utils/digitalDownload';
 import {
   getPurchaseRecommendations,
   type PurchaseRecommendationResult,
@@ -47,11 +51,19 @@ import type {
   BookFormat,
   CartItem,
   CurrencyCode,
+  CurrencyQuoteDto,
+  ExchangeRatesResponse,
+  FlutterwaveInlineConfig,
   OrderLineItem,
   OrderRecord,
   OrderStatus,
+  PaymentGatewayConfig,
   PaymentMethod,
+  PurchaseEntitlementDto,
   ReviewItem,
+  ServerOrderDto,
+  ServerOrderWithPaymentDto,
+  ServerPaymentDto,
   UserProfile,
   WishlistItem,
 } from '../types/bookstore';
@@ -62,12 +74,33 @@ const GUEST_RECENT_KEY = 'af_guest_recent_v1';
 const GUEST_PREFS_KEY = 'af_guest_prefs_v1';
 const NEWSLETTER_LOCAL_KEY = 'af_newsletter_emails_v1';
 
-interface PlaceOrderInput {
-  customerName: string;
-  customerEmail: string;
-  paymentMethod: PaymentMethod;
-  paymentLast4: string;
-  countryCode?: string;
+interface MpesaInitiationResponse {
+  order: ServerOrderDto;
+  payment: ServerPaymentDto;
+  stkPrompt: {
+    checkoutRequestId: string;
+    merchantRequestId: string;
+    customerMessage: string;
+  };
+}
+
+interface FlutterwaveInitiationResponse {
+  order: ServerOrderDto;
+  payment: ServerPaymentDto;
+  flutterwaveConfig: FlutterwaveInlineConfig;
+}
+
+interface FlutterwaveVerifyResponse {
+  verified: boolean;
+  alreadyFulfilled?: boolean;
+  order?: ServerOrderDto | null;
+  payment?: ServerPaymentDto | null;
+  error?: string;
+}
+
+interface PaymentStatusPollResponse {
+  order: ServerOrderDto | null;
+  payment: ServerPaymentDto | null;
 }
 
 interface StoreContextValue {
@@ -80,18 +113,31 @@ interface StoreContextValue {
   wishlist: WishlistItem[];
   reviews: ReviewItem[];
   orders: OrderRecord[];
+  serverEntitlements: PurchaseEntitlementDto[];
   recommendedBooks: Book[];
   purchaseRecommendations: PurchaseRecommendationResult;
   recentlyViewedIds: string[];
   favoriteCategories: BookCategory[];
   visitorLocation: VisitorLocation;
+  selectedCurrency: CurrencyCode;
+  merchantCurrencies: CurrencyCode[];
+  currencyFallbackNotice: string | null;
+  fxRates: Record<CurrencyCode, number>;
+  fxSource: 'live' | 'fallback';
+  roundingStep: number;
+  gatewayConfig: PaymentGatewayConfig | null;
   toastMessage: string | null;
   clearToast: () => void;
   showToast: (msg: string) => void;
+  setSelectedCurrency: (currency: CurrencyCode) => void;
+  convertKesToSelected: (kesAmount: number) => number;
+  formatBookAmount: (kesAmount: number) => string;
+  formatAmountInCurrency: (amount: number, currency: CurrencyCode) => string;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   addToCart: (bookId: string, format: BookFormat) => Promise<void>;
   removeFromCart: (itemId: string) => Promise<void>;
+  clearCartAfterOrder: () => Promise<void>;
   toggleWishlist: (bookId: string, preferredFormat?: BookFormat) => Promise<void>;
   isInWishlist: (bookId: string) => boolean;
   getReviewsForBook: (bookId: string) => ReviewItem[];
@@ -107,7 +153,32 @@ interface StoreContextValue {
     input: { rating: number; format: BookFormat; title: string; comment: string }
   ) => Promise<void>;
   deleteReview: (reviewId: string) => Promise<void>;
-  placeOrder: (input: PlaceOrderInput) => Promise<OrderRecord>;
+  refreshServerOrders: () => Promise<void>;
+  createCheckoutQuote: (currencyOverride?: CurrencyCode) => Promise<CurrencyQuoteDto>;
+  initiateMpesaCheckout: (input: {
+    quoteId: string;
+    customerName: string;
+    customerEmail: string;
+    phoneNumber: string;
+    countryCode?: string;
+  }) => Promise<MpesaInitiationResponse>;
+  initiateFlutterwaveCheckout: (input: {
+    quoteId: string;
+    customerName: string;
+    customerEmail: string;
+    countryCode?: string;
+  }) => Promise<FlutterwaveInitiationResponse>;
+  verifyFlutterwaveCheckout: (input: {
+    transactionId: string;
+    txRef: string;
+  }) => Promise<FlutterwaveVerifyResponse>;
+  pollPaymentStatus: (txRef: string) => Promise<PaymentStatusPollResponse>;
+  downloadPurchasedBook: (
+    bookId: string,
+    format: BookFormat,
+    title: string,
+    author: string
+  ) => Promise<void>;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
   subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
@@ -170,6 +241,44 @@ function timestampToMs(ts: unknown): number {
   return Date.now();
 }
 
+function mapServerOrderToOrderRecord(entry: ServerOrderWithPaymentDto): OrderRecord {
+  const { order, payment, quote } = entry;
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    userId: order.userId,
+    customerName: order.customerName,
+    customerEmail: order.customerEmail,
+    paymentMethod: order.provider === 'MPESA_DARAJA' ? 'mpesa' : 'flutterwave_card',
+    paymentLast4: payment?.paymentLast4 || '',
+    deliveryMethod: 'digital',
+    currency: order.paymentCurrency,
+    baseCurrency: 'KES',
+    baseSubtotalKes: order.baseSubtotalKes,
+    exchangeRate: quote?.exchangeRate,
+    provider: order.provider,
+    transactionRef: payment?.transactionRef,
+    providerTransactionId: payment?.providerTransactionId ?? null,
+    statusReason: payment?.statusReason ?? null,
+    isServerLedger: true,
+    countryCode: order.countryCode,
+    status: order.status,
+    items: order.items.map((it) => ({
+      bookId: it.bookId,
+      title: it.title,
+      author: it.author,
+      format: normalizeBookFormat(it.format),
+      quantity: it.quantity || 1,
+      unitPrice: it.unitAmount,
+      baseKesPrice: it.baseKesPrice,
+      coverImage: it.coverImage,
+    })),
+    subtotal: order.totalAmount,
+    total: order.totalAmount,
+    createdAtMs: Date.parse(order.createdAt) || Date.now(),
+  };
+}
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -187,31 +296,170 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const [firestoreReviews, setFirestoreReviews] = useState<ReviewItem[]>([]);
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [firestoreOrders, setFirestoreOrders] = useState<OrderRecord[]>([]);
+  const [serverOrders, setServerOrders] = useState<OrderRecord[]>([]);
+  const [serverEntitlements, setServerEntitlements] = useState<PurchaseEntitlementDto[]>([]);
+
   const [visitorLocation, setVisitorLocation] = useState<VisitorLocation>(inferLocationFromBrowser);
+  const [selectedCurrency, setSelectedCurrencyState] = useState<CurrencyCode>(
+    () => inferLocationFromBrowser().defaultCurrency
+  );
+  const manualCurrencyOverrideRef = useRef(false);
+
+  const [fxRates, setFxRates] = useState<Record<CurrencyCode, number>>(DEFAULT_FX_RATES);
+  const [fxSource, setFxSource] = useState<'live' | 'fallback'>('fallback');
+  const [roundingStep, setRoundingStep] = useState<number>(0.01);
+  const [merchantCurrencies, setMerchantCurrencies] = useState<CurrencyCode[]>([
+    'KES',
+    'USD',
+    'GBP',
+    'EUR',
+  ]);
+  const [currencyFallbackNotice, setCurrencyFallbackNotice] = useState<string | null>(null);
+  const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-  };
+  }, []);
 
-  const clearToast = () => setToastMessage(null);
+  const clearToast = useCallback(() => setToastMessage(null), []);
 
+  // Load IP geolocation, FX rates, and gateway readiness on boot
   useEffect(() => {
     let active = true;
+
     void detectVisitorLocation().then((detected) => {
-      if (active) setVisitorLocation(detected);
+      if (!active) return;
+      setVisitorLocation(detected);
+      if (detected.merchantCurrencies.length > 0) {
+        setMerchantCurrencies(detected.merchantCurrencies);
+      }
+      if (!manualCurrencyOverrideRef.current) {
+        setSelectedCurrencyState(detected.defaultCurrency);
+        if (detected.currencyFallbackNotice) {
+          setCurrencyFallbackNotice(detected.currencyFallbackNotice);
+        }
+      }
     });
+
+    void fetch('/api/currency/rates')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: ExchangeRatesResponse | null) => {
+        if (!active || !data?.rates) return;
+        setFxRates(data.rates);
+        setFxSource(data.source === 'live' ? 'live' : 'fallback');
+        if (typeof data.roundingStep === 'number' && data.roundingStep > 0) {
+          setRoundingStep(data.roundingStep);
+        }
+        if (Array.isArray(data.merchantCurrencies) && data.merchantCurrencies.length > 0) {
+          setMerchantCurrencies(data.merchantCurrencies);
+        }
+      })
+      .catch(() => {
+        // Keep safe default fallback FX rates
+      });
+
+    void fetch('/api/payments/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg: PaymentGatewayConfig | null) => {
+        if (!active || !cfg) return;
+        setGatewayConfig(cfg);
+        if (Array.isArray(cfg.merchantCurrencies) && cfg.merchantCurrencies.length > 0) {
+          setMerchantCurrencies(cfg.merchantCurrencies);
+        }
+      })
+      .catch(() => {
+        // Ignore config lookup failure
+      });
+
     return () => {
       active = false;
     };
   }, []);
 
+  const setSelectedCurrency = useCallback(
+    (requested: CurrencyCode) => {
+      manualCurrencyOverrideRef.current = true;
+      if (merchantCurrencies.includes(requested)) {
+        setSelectedCurrencyState(requested);
+        setCurrencyFallbackNotice(null);
+        return;
+      }
+      const fallback: CurrencyCode = merchantCurrencies.includes('USD')
+        ? 'USD'
+        : merchantCurrencies[0] || 'KES';
+      setSelectedCurrencyState(fallback);
+      setCurrencyFallbackNotice(
+        `${requested} is not enabled on the merchant account. Switched to ${fallback} (${merchantCurrencies.join(', ')} supported).`
+      );
+    },
+    [merchantCurrencies]
+  );
+
+  const convertKesToSelected = useCallback(
+    (kesAmount: number) => convertKesWithRates(kesAmount, selectedCurrency, fxRates, roundingStep),
+    [selectedCurrency, fxRates, roundingStep]
+  );
+
+  const formatBookAmount = useCallback(
+    (kesAmount: number) => formatCurrency(convertKesToSelected(kesAmount), selectedCurrency),
+    [convertKesToSelected, selectedCurrency]
+  );
+
+  const formatAmountInCurrency = useCallback(
+    (amount: number, currency: CurrencyCode) => formatCurrency(amount, currency),
+    []
+  );
+
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3200);
+    const timer = window.setTimeout(() => setToastMessage(null), 3400);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  const getBearerHeaders = useCallback(
+    async (withJson = true): Promise<Record<string, string>> => {
+      if (!user) {
+        throw new Error('Please sign in with Google first.');
+      }
+      const idToken = await user.getIdToken();
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${idToken}`,
+      };
+      if (withJson) {
+        headers['Content-Type'] = 'application/json';
+      }
+      return headers;
+    },
+    [user]
+  );
+
+  const refreshServerOrders = useCallback(async () => {
+    if (!user) {
+      setServerOrders([]);
+      setServerEntitlements([]);
+      return;
+    }
+    try {
+      const headers = await getBearerHeaders(false);
+      const res = await fetch('/api/orders', { headers });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        orders?: ServerOrderWithPaymentDto[];
+        entitlements?: PurchaseEntitlementDto[];
+      };
+      if (Array.isArray(data.orders)) {
+        setServerOrders(data.orders.map(mapServerOrderToOrderRecord));
+      }
+      if (Array.isArray(data.entitlements)) {
+        setServerEntitlements(data.entitlements);
+      }
+    } catch {
+      // Non-fatal if Express API is temporarily restarting
+    }
+  }, [user, getBearerHeaders]);
 
   const ensureUserProfile = async (firebaseUser: User): Promise<boolean> => {
     const userPath = `users/${firebaseUser.uid}`;
@@ -333,7 +581,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         setProfile(null);
-        setOrders([]);
+        setFirestoreOrders([]);
+        setServerOrders([]);
+        setServerEntitlements([]);
         setCart(readNormalizedGuestCart());
         setWishlist(readNormalizedGuestWishlist());
       }
@@ -342,7 +592,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Public Reviews listener (only after authReady)
+  useEffect(() => {
+    if (authReady && user) {
+      void refreshServerOrders();
+    }
+  }, [authReady, user, refreshServerOrders]);
+
+  // Public Reviews listener
   useEffect(() => {
     if (!authReady) return;
     const path = 'reviews';
@@ -375,7 +631,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, [authReady]);
 
-  // Authenticated User listeners (Profile, Cart, Wishlist, Orders)
+  // Authenticated User listeners (Profile, Cart, Wishlist, Legacy Orders)
   useEffect(() => {
     if (!authReady || !user) return;
 
@@ -473,11 +729,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
             const rawPayment = String(data.paymentMethod || 'mpesa');
             const paymentMethod: PaymentMethod =
-              rawPayment === 'card' || rawPayment === 'paypal' || rawPayment === 'express_wallet'
+              rawPayment === 'flutterwave_card' ||
+              rawPayment === 'card' ||
+              rawPayment === 'paypal' ||
+              rawPayment === 'express_wallet'
                 ? rawPayment
                 : 'mpesa';
 
-            const currency: CurrencyCode = data.currency === 'USD' ? 'USD' : 'KES';
+            const rawCurrency = String(data.currency || 'USD').toUpperCase();
+            const currency: CurrencyCode =
+              rawCurrency === 'KES' ||
+              rawCurrency === 'GBP' ||
+              rawCurrency === 'EUR' ||
+              rawCurrency === 'USD'
+                ? rawCurrency
+                : 'USD';
+
             const countryCode =
               typeof data.countryCode === 'string' && data.countryCode.length >= 2
                 ? data.countryCode
@@ -511,10 +778,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               createdAt: data.createdAt,
               updatedAt: data.updatedAt,
               createdAtMs: timestampToMs(data.createdAt),
+              isServerLedger: false,
             };
           })
           .sort((a, b) => b.createdAtMs - a.createdAtMs);
-        setOrders(list);
+        setFirestoreOrders(list);
       },
       (err) => {
         if (isOfflineFirestoreError(err)) return;
@@ -529,6 +797,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubOrders();
     };
   }, [authReady, user]);
+
+  // Merge server ledger orders (authoritative) + legacy Firestore receipts cleanly
+  const orders = useMemo(() => {
+    const merged = [...serverOrders];
+    const seen = new Set(serverOrders.map((o) => o.orderNumber || o.id));
+    for (const legacy of firestoreOrders) {
+      const key = legacy.orderNumber || legacy.id;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(legacy);
+      }
+    }
+    return merged.sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }, [serverOrders, firestoreOrders]);
 
   const signInWithGoogle = async () => {
     setAuthLoading(true);
@@ -612,6 +894,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       writeLocalJson(GUEST_CART_KEY, next);
     }
   };
+
+  const clearCartAfterOrder = useCallback(async () => {
+    if (user && cart.length > 0) {
+      try {
+        const batch = writeBatch(db);
+        for (const item of cart) {
+          batch.delete(doc(db, 'users', user.uid, 'cart', item.id));
+        }
+        await batch.commit();
+      } catch {
+        // Ignore non-fatal cart cleanup errors
+      }
+    }
+    setCart([]);
+    localStorage.removeItem(GUEST_CART_KEY);
+  }, [user, cart]);
 
   const isInWishlist = (bookId: string) => wishlist.some((w) => w.bookId === bookId);
 
@@ -730,94 +1028,202 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const placeOrder = async (input: PlaceOrderInput): Promise<OrderRecord> => {
-    if (!user) {
-      throw new Error('Sign in with Google to complete checkout and unlock your downloads.');
-    }
-    if (cart.length === 0) {
-      throw new Error('Your bag is empty.');
-    }
-
-    const ready = await ensureUserProfile(user);
-    if (!ready) {
-      throw new Error('Unable to reach your account right now. Please check your connection and try again.');
-    }
-
-    const lineItems: OrderLineItem[] = cart
-      .map((item) => {
-        const book = getBookById(item.bookId);
-        if (!book) return null;
-        const safeFormat = normalizeBookFormat(item.format);
-        return {
-          bookId: book.id,
-          title: book.title,
-          author: book.author,
-          format: safeFormat,
-          quantity: 1,
-          unitPrice: book.editions[safeFormat].price,
-          coverImage: book.coverImage,
-        };
-      })
-      .filter((x): x is OrderLineItem => x !== null)
-      .slice(0, 20);
-
-    if (lineItems.length === 0) {
-      throw new Error('Your bag has no valid items.');
-    }
-
-    const rawSubtotal = lineItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-    const subtotal = Math.round(rawSubtotal * 100) / 100;
-    const total = subtotal;
-
-    const orderId = sanitizeId(`ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-    const orderNumber = `ML-${String(Math.floor(100000 + Math.random() * 900000))}`;
-    const safeCountryCode =
-      (input.countryCode || visitorLocation.countryCode || 'US')
-        .toUpperCase()
-        .replace(/[^A-Z]/g, '')
-        .slice(0, 8) || 'US';
-
-    const orderPayload = {
-      orderNumber,
-      userId: user.uid,
-      customerName: input.customerName.trim().slice(0, 120),
-      customerEmail: input.customerEmail.trim().slice(0, 254),
-      paymentMethod: input.paymentMethod,
-      paymentLast4: input.paymentLast4.slice(0, 4),
-      deliveryMethod: 'digital' as const,
-      currency: 'USD' as const,
-      countryCode: safeCountryCode,
-      status: 'Completed' as OrderStatus,
-      items: lineItems,
-      subtotal,
-      total,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-
-    const path = `orders/${orderId}`;
-    try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'orders', orderId), orderPayload);
-      for (const item of cart) {
-        batch.delete(doc(db, 'users', user.uid, 'cart', item.id));
+  const createCheckoutQuote = useCallback(
+    async (currencyOverride?: CurrencyCode): Promise<CurrencyQuoteDto> => {
+      if (cart.length === 0) {
+        throw new Error('Your reading bag is empty.');
       }
-      await batch.commit();
-      showToast(`Order ${orderNumber} complete — downloads unlocked in My Library`);
-      return {
-        ...orderPayload,
-        id: orderId,
-        createdAt: null,
-        updatedAt: null,
-        createdAtMs: Date.now(),
+      const headers = await getBearerHeaders(true);
+      const res = await fetch('/api/currency/quote', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          items: cart.map((item) => ({ bookId: item.bookId, format: item.format })),
+          currency: currencyOverride || selectedCurrency,
+          countryCode: visitorLocation.countryCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        quote?: CurrencyQuoteDto;
+        error?: string;
       };
-    } catch (err) {
-      if (isOfflineFirestoreError(err)) {
-        throw new Error('Unable to complete checkout while offline. Please check your connection and try again.');
+      if (!res.ok || !data.quote) {
+        throw new Error(data.error || 'Unable to lock a currency quote.');
       }
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
-  };
+      if (data.quote.fallbackNotice) {
+        setCurrencyFallbackNotice(data.quote.fallbackNotice);
+        setSelectedCurrencyState(data.quote.paymentCurrency);
+      }
+      return data.quote;
+    },
+    [cart, getBearerHeaders, selectedCurrency, visitorLocation.countryCode]
+  );
+
+  const initiateMpesaCheckout = useCallback(
+    async (input: {
+      quoteId: string;
+      customerName: string;
+      customerEmail: string;
+      phoneNumber: string;
+      countryCode?: string;
+    }): Promise<MpesaInitiationResponse> => {
+      const headers = await getBearerHeaders(true);
+      const res = await fetch('/api/payments/mpesa/initiate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          quoteId: input.quoteId,
+          customerName: input.customerName,
+          customerEmail: input.customerEmail,
+          phoneNumber: input.phoneNumber,
+          countryCode: input.countryCode || visitorLocation.countryCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<MpesaInitiationResponse> & {
+        error?: string;
+        code?: string;
+      };
+      if (!res.ok || !data.order || !data.payment || !data.stkPrompt) {
+        const err = new Error(data.error || 'Unable to send M-Pesa STK Push.');
+        if (data.code) (err as Error & { code?: string }).code = data.code;
+        throw err;
+      }
+      void refreshServerOrders();
+      return data as MpesaInitiationResponse;
+    },
+    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders]
+  );
+
+  const initiateFlutterwaveCheckout = useCallback(
+    async (input: {
+      quoteId: string;
+      customerName: string;
+      customerEmail: string;
+      countryCode?: string;
+    }): Promise<FlutterwaveInitiationResponse> => {
+      const headers = await getBearerHeaders(true);
+      const res = await fetch('/api/payments/flutterwave/initiate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          quoteId: input.quoteId,
+          customerName: input.customerName,
+          customerEmail: input.customerEmail,
+          countryCode: input.countryCode || visitorLocation.countryCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<FlutterwaveInitiationResponse> & {
+        error?: string;
+        code?: string;
+      };
+      if (!res.ok || !data.order || !data.payment || !data.flutterwaveConfig) {
+        const err = new Error(data.error || 'Unable to start Flutterwave checkout.');
+        if (data.code) (err as Error & { code?: string }).code = data.code;
+        throw err;
+      }
+      void refreshServerOrders();
+      return data as FlutterwaveInitiationResponse;
+    },
+    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders]
+  );
+
+  const verifyFlutterwaveCheckout = useCallback(
+    async (input: {
+      transactionId: string;
+      txRef: string;
+    }): Promise<FlutterwaveVerifyResponse> => {
+      const headers = await getBearerHeaders(true);
+      const res = await fetch('/api/payments/flutterwave/verify', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(input),
+      });
+      const data = (await res.json().catch(() => ({}))) as FlutterwaveVerifyResponse;
+      if (data.verified && data.order?.status === 'PAID') {
+        await clearCartAfterOrder();
+        await refreshServerOrders();
+      } else {
+        await refreshServerOrders();
+      }
+      return data;
+    },
+    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders]
+  );
+
+  const pollPaymentStatus = useCallback(
+    async (txRef: string): Promise<PaymentStatusPollResponse> => {
+      const headers = await getBearerHeaders(false);
+      const res = await fetch(`/api/payments/${encodeURIComponent(txRef)}/status`, {
+        headers,
+      });
+      if (!res.ok) {
+        throw new Error('Unable to check payment verification status.');
+      }
+      const data = (await res.json()) as PaymentStatusPollResponse;
+      if (data.order?.status === 'PAID') {
+        await clearCartAfterOrder();
+        await refreshServerOrders();
+      }
+      return data;
+    },
+    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders]
+  );
+
+  const downloadPurchasedBook = useCallback(
+    async (bookId: string, format: BookFormat, title: string, author: string) => {
+      if (!user) {
+        throw new Error('Sign in with Google to download your books.');
+      }
+
+      const headers = await getBearerHeaders(true);
+      const tokenRes = await fetch('/api/downloads/token', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ bookId, format }),
+      });
+
+      if (tokenRes.ok) {
+        const data = (await tokenRes.json()) as { downloadUrl?: string };
+        if (data.downloadUrl) {
+          const fileRes = await fetch(data.downloadUrl);
+          if (!fileRes.ok) {
+            const errJson = (await fileRes.json().catch(() => ({}))) as { error?: string };
+            throw new Error(errJson.error || 'Verified file download failed.');
+          }
+          const blob = await fileRes.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${bookId}-melibrary.${format}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast(`Downloading verified "${title}" (${format.toUpperCase()})`);
+          return;
+        }
+      }
+
+      // Allow pre-existing legacy Firestore receipts created before backend ledger cutover
+      const hasLegacyFirestorePurchase = firestoreOrders.some(
+        (o) =>
+          (o.status === 'Completed' || o.status === 'Confirmed' || o.status === 'Delivered') &&
+          o.items.some((it) => it.bookId === bookId && it.format === format)
+      );
+
+      if (hasLegacyFirestorePurchase) {
+        downloadDigitalEdition(bookId, format, title, author);
+        showToast(`Downloading "${title}" (${format.toUpperCase()})`);
+        return;
+      }
+
+      const errData = (await tokenRes.json().catch(() => ({}))) as { error?: string };
+      throw new Error(
+        errData.error || 'Purchase payment has not been verified for this edition.'
+      );
+    },
+    [user, getBearerHeaders, firestoreOrders, showToast]
+  );
 
   const favoriteCategories = useMemo(
     () => (user && profile ? profile.favoriteCategories : guestPrefs),
@@ -921,7 +1327,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Personalized recommendations derived from purchase history, favorite categories, wishlist, and recent history
   const purchaseRecommendations = useMemo(
     () =>
       getPurchaseRecommendations({
@@ -951,25 +1356,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         wishlist,
         reviews,
         orders,
+        serverEntitlements,
         recommendedBooks,
         purchaseRecommendations,
         recentlyViewedIds,
         favoriteCategories,
         visitorLocation,
+        selectedCurrency,
+        merchantCurrencies,
+        currencyFallbackNotice,
+        fxRates,
+        fxSource,
+        roundingStep,
+        gatewayConfig,
         toastMessage,
         clearToast,
         showToast,
+        setSelectedCurrency,
+        convertKesToSelected,
+        formatBookAmount,
+        formatAmountInCurrency,
         signInWithGoogle,
         signOutUser,
         addToCart,
         removeFromCart,
+        clearCartAfterOrder,
         toggleWishlist,
         isInWishlist,
         getReviewsForBook,
         submitReview,
         updateReview,
         deleteReview,
-        placeOrder,
+        refreshServerOrders,
+        createCheckoutQuote,
+        initiateMpesaCheckout,
+        initiateFlutterwaveCheckout,
+        verifyFlutterwaveCheckout,
+        pollPaymentStatus,
+        downloadPurchasedBook,
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,

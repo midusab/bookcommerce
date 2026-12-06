@@ -193,7 +193,7 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["mpesa", "card", "paypal", "express_wallet"]
+          "enum": ["mpesa", "flutterwave_card", "card", "paypal", "express_wallet"]
         },
         "paymentLast4": {
           "type": "string",
@@ -205,7 +205,7 @@
         },
         "currency": {
           "type": "string",
-          "enum": ["USD", "KES"]
+          "enum": ["KES", "USD", "GBP", "EUR"]
         },
         "countryCode": {
           "type": "string",

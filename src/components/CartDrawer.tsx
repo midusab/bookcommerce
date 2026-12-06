@@ -1,6 +1,6 @@
 import { Download, ShoppingBasket, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { formatUSD, getBookById } from '../data/books';
+import { getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import { formatLabel, getCartUpsells } from '../utils/recommendations';
 import type { Book } from '../types/bookstore';
@@ -14,7 +14,16 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDrawerProps) {
-  const { cart, orders, removeFromCart, addToCart } = useStore();
+  const {
+    cart,
+    orders,
+    removeFromCart,
+    addToCart,
+    selectedCurrency,
+    convertKesToSelected,
+    formatBookAmount,
+    formatAmountInCurrency,
+  } = useStore();
 
   const enrichedItems = cart
     .map((item) => {
@@ -26,7 +35,14 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const subtotal =
-    Math.round(enrichedItems.reduce((sum, entry) => sum + entry.edition.price, 0) * 100) / 100;
+    selectedCurrency === 'KES'
+      ? enrichedItems.reduce((sum, entry) => sum + entry.edition.kesPrice, 0)
+      : Math.round(
+          enrichedItems.reduce(
+            (sum, entry) => sum + convertKesToSelected(entry.edition.kesPrice),
+            0
+          ) * 100
+        ) / 100;
 
   const upsellBooks = getCartUpsells(cart, orders, 2);
 
@@ -53,7 +69,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
           >
             <div className="px-6 py-4 border-b border-black/[0.08] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <ShoppingBasket className="w-4 h-4 text-[#D1000D]" />
+                <ShoppingBasket className="w-4 h-4 text-[#1873CC]" />
                 <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
                   Your Bag ({enrichedItems.length})
                 </h2>
@@ -114,7 +130,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                     onSelectBook(book);
                                   }
                                 }}
-                                className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors leading-snug truncate text-left cursor-pointer"
+                                className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors leading-snug truncate text-left cursor-pointer"
                               >
                                 {book.title}
                               </button>
@@ -122,7 +138,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 type="button"
                                 onClick={() => removeFromCart(item.id)}
                                 aria-label={`Remove ${book.title}`}
-                                className="p-1.5 text-[#6E6E73] hover:text-[#D1000D] cursor-pointer shrink-0"
+                                className="p-1.5 text-[#6E6E73] hover:text-[#1873CC] cursor-pointer shrink-0"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -133,13 +149,13 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                           </div>
 
                           <div className="flex items-center justify-between mt-3">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[#D1000D] font-medium">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[#1873CC] font-medium">
                               <Download className="w-3.5 h-3.5" />
                               <span>Instant {edition.label} Access</span>
                             </span>
 
                             <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                              {formatUSD(edition.price)}
+                              {formatBookAmount(edition.kesPrice)}
                             </span>
                           </div>
                         </div>
@@ -186,12 +202,13 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                       onSelectBook(u);
                                     }
                                   }}
-                                  className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors truncate block text-left w-full cursor-pointer"
+                                  className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors truncate block text-left w-full cursor-pointer"
                                 >
                                   {u.title}
                                 </button>
                                 <p className="text-xs text-[#6E6E73] truncate tabular-nums">
-                                  {reason} · {formatLabel(recommendedFormat)} · {formatUSD(recEdition.price)}
+                                  {reason} · {formatLabel(recommendedFormat)} ·{' '}
+                                  {formatBookAmount(recEdition.kesPrice)}
                                 </p>
                               </div>
                               <button
@@ -199,7 +216,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 onClick={() => addToCart(u.id, recommendedFormat)}
                                 aria-label={`Add ${u.title} ${formatLabel(recommendedFormat)} to bag`}
                                 title="Add to Bag"
-                                className="w-9 h-9 inline-flex items-center justify-center liquid-cta-red rounded-xl cursor-pointer shrink-0"
+                                className="w-9 h-9 inline-flex items-center justify-center liquid-cta-blue rounded-xl cursor-pointer shrink-0"
                               >
                                 <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
                               </button>
@@ -222,9 +239,9 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                     <span>Instant Online Download</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#515154]">Total</span>
+                    <span className="text-[#515154]">Total ({selectedCurrency})</span>
                     <span className="text-base font-semibold text-[#1D1D1F] tabular-nums">
-                      {formatUSD(subtotal)}
+                      {formatAmountInCurrency(subtotal, selectedCurrency)}
                     </span>
                   </div>
                 </div>
@@ -234,7 +251,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                     onClose();
                     onCheckout();
                   }}
-                  className="w-full py-3.5 px-5 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
+                  className="w-full py-3.5 px-5 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
                 >
                   Proceed to Checkout
                 </button>

@@ -3,17 +3,18 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Download,
   FileText,
+  RefreshCw,
   Search,
   Tablet,
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { formatKES, formatUSD, getBookById } from '../data/books';
+import { formatCurrency, formatKES, getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
-import type { Book, BookFormat } from '../types/bookstore';
-import { downloadDigitalEdition } from '../utils/digitalDownload';
+import type { Book, BookFormat, OrderStatus } from '../types/bookstore';
 import { formatLabel } from '../utils/recommendations';
 import { BookCard } from './BookCard';
 import { BookImage } from './BookImage';
@@ -22,6 +23,19 @@ interface OrdersViewProps {
   onBrowseCatalog: () => void;
   onSelectBook: (book: Book) => void;
   onOpenCart: () => void;
+}
+
+function isOrderUnlocked(status: OrderStatus): boolean {
+  return (
+    status === 'PAID' ||
+    status === 'Completed' ||
+    status === 'Confirmed' ||
+    status === 'Delivered'
+  );
+}
+
+function isOrderPending(status: OrderStatus): boolean {
+  return status === 'PENDING' || status === 'PROCESSING';
 }
 
 export function OrdersView({
@@ -34,9 +48,14 @@ export function OrdersView({
     orders,
     purchaseRecommendations,
     signInWithGoogle,
+    downloadPurchasedBook,
+    pollPaymentStatus,
     showToast,
   } = useStore();
+
   const [lookupQuery, setLookupQuery] = useState('');
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [checkingTxRef, setCheckingTxRef] = useState<string | null>(null);
 
   const filteredOrders = lookupQuery.trim()
     ? orders.filter((o) => {
@@ -51,14 +70,39 @@ export function OrdersView({
       })
     : orders;
 
-  const handleDownload = (
+  const handleDownload = async (
+    key: string,
     bookId: string,
     format: BookFormat,
     title: string,
     author: string
   ) => {
-    downloadDigitalEdition(bookId, format, title, author);
-    showToast(`Downloading "${title}" (${format.toUpperCase()})`);
+    setDownloadingKey(key);
+    try {
+      await downloadPurchasedBook(bookId, format, title, author);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to authorize download.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleCheckStatus = async (txRef: string) => {
+    setCheckingTxRef(txRef);
+    try {
+      const res = await pollPaymentStatus(txRef);
+      if (res.order?.status === 'PAID') {
+        showToast(`Payment verified for ${res.order.orderNumber} — downloads unlocked`);
+      } else if (res.order?.status === 'FAILED' || res.order?.status === 'CANCELLED') {
+        showToast(res.payment?.statusReason || 'Payment was cancelled or declined.');
+      } else {
+        showToast('Still awaiting provider confirmation.');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to check payment status.');
+    } finally {
+      setCheckingTxRef(null);
+    }
   };
 
   return (
@@ -98,18 +142,18 @@ export function OrdersView({
 
       {!user ? (
         <div className="py-12 text-center space-y-4 border-b border-black/[0.08]">
-          <BookOpen className="w-8 h-8 text-[#D1000D] mx-auto" strokeWidth={1.5} />
+          <BookOpen className="w-8 h-8 text-[#1873CC] mx-auto" strokeWidth={1.5} />
           <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
             Sign in to Open Your Library
           </h2>
           <p className="text-sm text-[#515154] max-w-md mx-auto leading-relaxed">
-            Access your purchase receipts and download your DRM-free EPUB and PDF editions
+            Access your verified payment receipts and download your DRM-free EPUB and PDF editions
             anytime.
           </p>
           <button
             type="button"
             onClick={signInWithGoogle}
-            className="px-6 py-3 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
+            className="px-6 py-3 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
           >
             Sign in with Google
           </button>
@@ -122,14 +166,14 @@ export function OrdersView({
           </h2>
           <p className="text-sm text-[#515154] max-w-md mx-auto">
             {orders.length === 0
-              ? 'Once you purchase an EPUB or PDF book, your instant downloads and receipts will appear here.'
+              ? 'Once payment is verified via M-Pesa or Flutterwave, your instant downloads and receipts will appear here.'
               : 'Try searching with a different title, format, or order number.'}
           </p>
           {orders.length === 0 && (
             <button
               type="button"
               onClick={onBrowseCatalog}
-              className="px-5 py-2.5 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
+              className="px-5 py-2.5 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
             >
               Explore Catalog
             </button>
@@ -144,9 +188,19 @@ export function OrdersView({
                 day: 'numeric',
                 year: 'numeric',
               });
-              const isCancelled = order.status === 'Cancelled';
-              const formatOrderPrice = (amount: number) =>
-                order.currency === 'KES' ? formatKES(amount) : formatUSD(amount);
+              const unlocked = isOrderUnlocked(order.status);
+              const pending = isOrderPending(order.status);
+
+              const paymentLabel =
+                order.paymentMethod === 'mpesa'
+                  ? `M-Pesa Daraja${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
+                  : order.paymentMethod === 'flutterwave_card'
+                    ? `Flutterwave Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
+                    : order.paymentMethod === 'card'
+                      ? `Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
+                      : order.paymentMethod === 'paypal'
+                        ? 'PayPal'
+                        : 'Express Pay';
 
               return (
                 <motion.article
@@ -165,38 +219,72 @@ export function OrdersView({
                           {order.orderNumber}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">Purchased {placedDate}</span>
+                        <span className="tabular-nums">Created {placedDate}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Receipt sent to {order.customerEmail}</span>
+                        <span>Receipt: {order.customerEmail}</span>
                       </div>
 
-                      {isCancelled ? (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
-                          <XCircle className="w-3.5 h-3.5 text-[#D1000D] shrink-0" />
-                          <span>Order Cancelled</span>
-                        </p>
-                      ) : (
+                      {unlocked ? (
                         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#166534]">
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                          <span>Instant Online Access Unlocked</span>
+                          <span>Verified Payment · Instant Downloads Unlocked</span>
+                        </p>
+                      ) : pending ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1873CC]">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              Awaiting Provider Confirmation
+                              {order.statusReason ? ` — ${order.statusReason}` : ''}
+                            </span>
+                          </p>
+                          {order.transactionRef && (
+                            <button
+                              type="button"
+                              disabled={checkingTxRef === order.transactionRef}
+                              onClick={() => void handleCheckStatus(order.transactionRef!)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1873CC] hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-3 h-3 ${
+                                  checkingTxRef === order.transactionRef ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>Check Status</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
+                          <XCircle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+                          <span>
+                            {order.status === 'FAILED'
+                              ? 'Payment Failed'
+                              : order.status === 'EXPIRED'
+                                ? 'Quote Expired'
+                                : 'Order Cancelled'}
+                            {order.statusReason ? ` — ${order.statusReason}` : ''}
+                          </span>
                         </p>
                       )}
                     </div>
 
-                    <div className="text-left sm:text-right shrink-0">
+                    <div className="text-left sm:text-right shrink-0 space-y-0.5">
                       <p className="text-xs text-[#6E6E73]">
-                        {order.paymentMethod === 'mpesa'
-                          ? `M-Pesa${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
-                          : order.paymentMethod === 'card'
-                            ? `Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
-                            : order.paymentMethod === 'paypal'
-                              ? 'PayPal'
-                              : 'Express Pay'}
+                        {paymentLabel}
                         {order.countryCode ? ` · ${order.countryCode}` : ''}
                       </p>
                       <p className="text-lg font-semibold text-[#1D1D1F] tabular-nums">
-                        {formatOrderPrice(order.total)}
+                        {formatCurrency(order.total, order.currency)}
                       </p>
+                      {order.baseSubtotalKes && order.currency !== 'KES' && (
+                        <p className="text-[11px] text-[#6E6E73] tabular-nums">
+                          Base: {formatKES(order.baseSubtotalKes)}
+                          {order.exchangeRate
+                            ? ` · Rate 1 KES = ${order.exchangeRate.toFixed(5)} ${order.currency}`
+                            : ''}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -206,10 +294,12 @@ export function OrdersView({
                       const catalogBook = getBookById(item.bookId);
                       const edition = catalogBook?.editions[item.format];
                       const FormatIcon = item.format === 'pdf' ? FileText : Tablet;
+                      const itemKey = `${order.id}-${item.bookId}-${item.format}-${idx}`;
+                      const isDownloading = downloadingKey === itemKey;
 
                       return (
                         <div
-                          key={`${order.id}-${item.bookId}-${item.format}-${idx}`}
+                          key={itemKey}
                           className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
                           <div className="flex items-center gap-3.5 min-w-0">
@@ -230,31 +320,43 @@ export function OrdersView({
                                 type="button"
                                 disabled={!catalogBook}
                                 onClick={() => catalogBook && onSelectBook(catalogBook)}
-                                className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#D1000D] transition-colors truncate block text-left cursor-pointer disabled:cursor-default"
+                                className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors truncate block text-left cursor-pointer disabled:cursor-default"
                               >
                                 {item.title}
                               </button>
                               <p className="text-xs text-[#515154] truncate">{item.author}</p>
                               <p className="text-xs text-[#6E6E73] inline-flex items-center gap-1.5 tabular-nums">
-                                <FormatIcon className="w-3.5 h-3.5 text-[#D1000D] shrink-0" />
+                                <FormatIcon className="w-3.5 h-3.5 text-[#1873CC] shrink-0" />
                                 <span>
                                   {formatLabel(item.format)}
-                                  {edition ? ` · ${edition.fileSize}` : ''} · {formatOrderPrice(item.unitPrice)}
+                                  {edition ? ` · ${edition.fileSize}` : ''} ·{' '}
+                                  {formatCurrency(item.unitPrice, order.currency)}
                                 </span>
                               </p>
                             </div>
                           </div>
 
-                          {!isCancelled && (
+                          {unlocked && (
                             <button
                               type="button"
+                              disabled={isDownloading}
                               onClick={() =>
-                                handleDownload(item.bookId, item.format, item.title, item.author)
+                                void handleDownload(
+                                  itemKey,
+                                  item.bookId,
+                                  item.format,
+                                  item.title,
+                                  item.author
+                                )
                               }
-                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-red text-xs font-medium rounded-xl cursor-pointer shrink-0 whitespace-nowrap self-start sm:self-center"
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-blue text-xs font-medium rounded-xl disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap self-start sm:self-center"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>Download {item.format.toUpperCase()}</span>
+                              <span>
+                                {isDownloading
+                                  ? 'Authorizing...'
+                                  : `Download ${item.format.toUpperCase()}`}
+                              </span>
                             </button>
                           )}
                         </div>
@@ -276,7 +378,7 @@ export function OrdersView({
         >
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-[#515154] inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-[#D1000D]" strokeWidth={1.75} />
+              <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" strokeWidth={1.75} />
               <span>
                 Based on Your Library · Preferred Format:{' '}
                 {formatLabel(purchaseRecommendations.preferredFormat)}

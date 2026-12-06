@@ -71,7 +71,7 @@ export function BasedOnReading({
           >
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-[#6E6E73] inline-flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-[#D1000D]" strokeWidth={1.75} />
+                <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" strokeWidth={1.75} />
                 <span>
                   {hasPurchaseHistory
                     ? `Based on Your Purchases · Preferred Format: ${formatLabel(preferredFormat)}`
@@ -98,7 +98,7 @@ export function BasedOnReading({
                 <button
                   type="button"
                   onClick={onNavigateOrders}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#D1000D] transition-colors cursor-pointer py-2 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#1873CC] transition-colors cursor-pointer py-2 whitespace-nowrap"
                 >
                   <span>My Library</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -138,7 +138,7 @@ export function BasedOnReading({
                   <motion.span
                     layoutId="based-on-reading-pill"
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 liquid-cta-red rounded-xl"
+                    className="absolute inset-0 liquid-cta-blue rounded-xl"
                   />
                 )}
                 <span className="relative z-10">All Purchases</span>
@@ -158,7 +158,7 @@ export function BasedOnReading({
                     <motion.span
                       layoutId="based-on-reading-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 liquid-cta-red rounded-xl"
+                      className="absolute inset-0 liquid-cta-blue rounded-xl"
                     />
                   )}
                   <span className="relative z-10">Because you bought {item.title}</span>

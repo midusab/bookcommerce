@@ -36,9 +36,8 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import {
   BOOK_CATEGORIES,
   BOOKS,
-  getBookStartingPrice,
 } from './data/books';
-import type { Book, BookCategory, BookFormat } from './types/bookstore';
+import type { Book, BookCategory, BookFormat, CurrencyCode } from './types/bookstore';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
@@ -63,6 +62,10 @@ function BookstoreShell() {
     subscribeToNewsletter,
     toastMessage,
     clearToast,
+    selectedCurrency,
+    setSelectedCurrency,
+    merchantCurrencies,
+    currencyFallbackNotice,
   } = useStore();
 
   const [initialBook] = useState<Book | null>(() => {
@@ -179,11 +182,13 @@ function BookstoreShell() {
       return true;
     });
 
+    const getStartingKes = (b: Book) =>
+      Math.min(b.editions.epub.kesPrice, b.editions.pdf.kesPrice);
     if (sortBy === 'price-asc') {
-      return [...filtered].sort((a, b) => getBookStartingPrice(a) - getBookStartingPrice(b));
+      return [...filtered].sort((a, b) => getStartingKes(a) - getStartingKes(b));
     }
     if (sortBy === 'price-desc') {
-      return [...filtered].sort((a, b) => getBookStartingPrice(b) - getBookStartingPrice(a));
+      return [...filtered].sort((a, b) => getStartingKes(b) - getStartingKes(a));
     }
     return filtered;
   }, [selectedCategory, selectedFormat, searchQuery, sortBy, recommendedBooks]);
@@ -287,7 +292,7 @@ function BookstoreShell() {
                     </h2>
                   </div>
 
-                  {/* Search & Sort Controls */}
+                  {/* Search, Currency Selector & Sort Controls */}
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                     <div className="relative">
                       <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -305,6 +310,25 @@ function BookstoreShell() {
                     </div>
 
                     <select
+                      aria-label="Select display currency"
+                      value={selectedCurrency}
+                      onChange={(e) => setSelectedCurrency(e.target.value as CurrencyCode)}
+                      className="px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-medium cursor-pointer tabular-nums"
+                    >
+                      {merchantCurrencies.map((code) => (
+                        <option key={code} value={code}>
+                          {code === 'KES'
+                            ? 'KES (Kenya Shilling)'
+                            : code === 'USD'
+                              ? 'USD ($)'
+                              : code === 'GBP'
+                                ? 'GBP (£)'
+                                : 'EUR (€)'}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
                       aria-label="Sort books"
                       value={sortBy}
                       onChange={(e) => {
@@ -319,6 +343,12 @@ function BookstoreShell() {
                     </select>
                   </div>
                 </motion.div>
+
+                {currencyFallbackNotice && (
+                  <p role="status" className="text-xs font-medium text-[#1873CC]">
+                    {currencyFallbackNotice}
+                  </p>
+                )}
 
                 {/* Interactive Category & Format Filter Bar */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-black/[0.08]">
@@ -339,7 +369,7 @@ function BookstoreShell() {
                         <motion.span
                           layoutId="catalog-category-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                          className="absolute inset-0 liquid-cta-blue rounded-xl"
                         />
                       )}
                       <Layers className="relative z-10 w-3.5 h-3.5" />
@@ -361,7 +391,7 @@ function BookstoreShell() {
                         <motion.span
                           layoutId="catalog-category-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                          className="absolute inset-0 liquid-cta-blue rounded-xl"
                         />
                       )}
                       <TrendingUp className="relative z-10 w-3.5 h-3.5" />
@@ -383,7 +413,7 @@ function BookstoreShell() {
                         <motion.span
                           layoutId="catalog-category-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                          className="absolute inset-0 liquid-cta-blue rounded-xl"
                         />
                       )}
                       <Flame className="relative z-10 w-3.5 h-3.5" />
@@ -405,7 +435,7 @@ function BookstoreShell() {
                         <motion.span
                           layoutId="catalog-category-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                          className="absolute inset-0 liquid-cta-red rounded-xl"
+                          className="absolute inset-0 liquid-cta-blue rounded-xl"
                         />
                       )}
                       <Sparkles className="relative z-10 w-3.5 h-3.5" />
@@ -431,7 +461,7 @@ function BookstoreShell() {
                             <motion.span
                               layoutId="catalog-category-pill"
                               transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                              className="absolute inset-0 liquid-cta-red rounded-xl"
+                              className="absolute inset-0 liquid-cta-blue rounded-xl"
                             />
                           )}
                           <Icon className="relative z-10 w-3.5 h-3.5" />
@@ -487,7 +517,7 @@ function BookstoreShell() {
                     <button
                       type="button"
                       onClick={() => navigateTo('account')}
-                      className="font-semibold text-[#D1000D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                      className="font-semibold text-[#1873CC] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Edit Interests
                     </button>
@@ -512,7 +542,7 @@ function BookstoreShell() {
                         setSelectedFormat('all');
                         setCurrentPage(1);
                       }}
-                      className="px-4 py-2 liquid-cta-red text-xs font-medium rounded-xl cursor-pointer"
+                      className="px-4 py-2 liquid-cta-blue text-xs font-medium rounded-xl cursor-pointer"
                     >
                       Reset Filters
                     </button>
@@ -568,7 +598,7 @@ function BookstoreShell() {
                               aria-current={page === safeCurrentPage ? 'page' : undefined}
                               className={`w-10 h-10 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                                 page === safeCurrentPage
-                                  ? 'liquid-cta-red'
+                                  ? 'liquid-cta-blue'
                                   : 'bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] hover:bg-black/[0.06]'
                               }`}
                             >
@@ -703,7 +733,7 @@ function BookstoreShell() {
               className="lg:col-span-7 space-y-4"
             >
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#D1000D]">
+                <p className="text-xs font-semibold text-[#1873CC]">
                   Seasonal Dispatch
                 </p>
                 <h2
@@ -752,7 +782,7 @@ function BookstoreShell() {
                 <button
                   type="submit"
                   disabled={newsletterSubmitting}
-                  className="h-12 px-7 liquid-cta-red disabled:opacity-60 text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F]"
+                  className="h-12 px-7 liquid-cta-blue disabled:opacity-60 text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
                 >
                   <span>{newsletterSubmitting ? 'Joining...' : 'Join'}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
@@ -760,7 +790,7 @@ function BookstoreShell() {
               </form>
 
               {newsletterError && (
-                <p role="alert" className="text-xs text-[#D1000D] font-medium">
+                <p role="alert" className="text-xs text-[#DC2626] font-medium">
                   {newsletterError}
                 </p>
               )}
@@ -770,7 +800,7 @@ function BookstoreShell() {
                   role="status"
                   className="text-xs text-[#1D1D1F] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Check className="w-3.5 h-3.5 text-[#D1000D] shrink-0" strokeWidth={2} />
+                  <Check className="w-3.5 h-3.5 text-[#1873CC] shrink-0" strokeWidth={2} />
                   <span>
                     {newsletterStatus === 'already-subscribed'
                       ? 'You are already subscribed to the MeLibrary Dispatch.'
@@ -811,7 +841,7 @@ function BookstoreShell() {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#1D1D1F] border border-black/15 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.32)] px-4 py-3 rounded-2xl flex items-center gap-3 text-xs sm:text-sm text-white"
           >
-            <Check className="w-4 h-4 text-[#FBBF24] shrink-0" />
+            <Check className="w-4 h-4 text-[#1E90FF] shrink-0" />
             <span className="flex-1">{toastMessage}</span>
             <button
               type="button"

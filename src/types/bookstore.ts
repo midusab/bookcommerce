@@ -13,8 +13,8 @@ export type BookCategory =
 export interface BookEdition {
   format: BookFormat;
   label: string;
-  price: number; // USD display & checkout price
-  kesPrice: number; // Base Kenyan Shillings price (60–120 KES)
+  price: number; // Default USD reference price
+  kesPrice: number; // Canonical Kenyan Shillings price (60–120 KES)
   isbn: string;
   sku: string;
   fileSize: string;
@@ -73,10 +73,29 @@ export interface ReviewItem {
   isEditorial?: boolean;
 }
 
-export type OrderStatus = 'Completed' | 'Confirmed' | 'Delivered' | 'Cancelled';
-export type PaymentMethod = 'mpesa' | 'card' | 'paypal' | 'express_wallet';
+export type CurrencyCode = 'KES' | 'USD' | 'GBP' | 'EUR';
+
+export type PaymentMethod =
+  | 'mpesa'
+  | 'flutterwave_card'
+  | 'card'
+  | 'paypal'
+  | 'express_wallet';
+
 export type DeliveryMethod = 'digital';
-export type CurrencyCode = 'USD' | 'KES';
+
+export type OrderStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'PAID'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'REFUNDED'
+  | 'Completed'
+  | 'Confirmed'
+  | 'Delivered'
+  | 'Cancelled';
 
 export interface OrderLineItem {
   bookId: string;
@@ -85,6 +104,7 @@ export interface OrderLineItem {
   format: BookFormat;
   quantity: number;
   unitPrice: number;
+  baseKesPrice?: number;
   coverImage: string;
 }
 
@@ -98,6 +118,14 @@ export interface OrderRecord {
   paymentLast4: string;
   deliveryMethod: DeliveryMethod;
   currency: CurrencyCode;
+  baseCurrency?: 'KES';
+  baseSubtotalKes?: number;
+  exchangeRate?: number;
+  provider?: 'MPESA_DARAJA' | 'FLUTTERWAVE';
+  transactionRef?: string;
+  providerTransactionId?: string | null;
+  statusReason?: string | null;
+  isServerLedger?: boolean;
   countryCode?: string;
   status: OrderStatus;
   items: OrderLineItem[];
@@ -115,4 +143,129 @@ export interface UserProfile {
   photoURL?: string;
   favoriteCategories: BookCategory[];
   recentlyViewed: string[];
+}
+
+export interface CurrencyQuoteItemDto {
+  bookId: string;
+  title: string;
+  author: string;
+  format: BookFormat;
+  quantity: number;
+  baseKesPrice: number;
+  unitAmount: number;
+  coverImage: string;
+}
+
+export interface CurrencyQuoteDto {
+  id: string;
+  quoteRef: string;
+  userId: string;
+  cartHash: string;
+  baseCurrency: 'KES';
+  paymentCurrency: CurrencyCode;
+  exchangeRate: number;
+  roundingPolicy: string;
+  baseAmountKes: number;
+  convertedAmount: number;
+  merchantSupported: boolean;
+  fallbackNotice: string | null;
+  items: CurrencyQuoteItemDto[];
+  expiresAtMs: number;
+  consumedOrderId: string | null;
+  createdAt: string;
+}
+
+export interface ExchangeRatesResponse {
+  baseCurrency: 'KES';
+  rates: Record<CurrencyCode, number>;
+  source: 'live' | 'fallback';
+  fetchedAtMs: number;
+  roundingPolicy: string;
+  roundingStep: number;
+  merchantCurrencies: CurrencyCode[];
+}
+
+export interface PaymentGatewayConfig {
+  mpesaConfigured: boolean;
+  flutterwaveConfigured: boolean;
+  flwPublicKey: string | null;
+  merchantCurrencies: CurrencyCode[];
+  settlementNote: string;
+  missingMpesaConfig: string[];
+  missingFlutterwaveConfig: string[];
+}
+
+export interface ServerOrderDto {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  countryCode: string;
+  baseCurrency: 'KES';
+  baseSubtotalKes: number;
+  paymentCurrency: CurrencyCode;
+  totalAmount: number;
+  provider: 'MPESA_DARAJA' | 'FLUTTERWAVE';
+  status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED';
+  quoteId: string;
+  items: CurrencyQuoteItemDto[];
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerPaymentDto {
+  id: string;
+  orderId: string;
+  provider: 'MPESA_DARAJA' | 'FLUTTERWAVE';
+  transactionRef: string;
+  providerTransactionId: string | null;
+  merchantRequestId: string | null;
+  amount: number;
+  currency: CurrencyCode;
+  paymentLast4: string;
+  status: 'INITIATED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+  statusReason: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerOrderWithPaymentDto {
+  order: ServerOrderDto;
+  payment: ServerPaymentDto | null;
+  quote: CurrencyQuoteDto | null;
+}
+
+export interface PurchaseEntitlementDto {
+  id: string;
+  orderId: string;
+  userId: string;
+  bookId: string;
+  format: BookFormat;
+  status: 'ACTIVE' | 'REVOKED';
+  grantedAt: string;
+}
+
+export interface FlutterwaveInlineConfig {
+  public_key: string;
+  tx_ref: string;
+  amount: number;
+  currency: CurrencyCode;
+  payment_options: string;
+  customer: {
+    email: string;
+    name: string;
+  };
+  meta: {
+    orderId: string;
+    orderNumber: string;
+    quoteId: string;
+    userId: string;
+  };
+  customizations: {
+    title: string;
+    description: string;
+  };
 }

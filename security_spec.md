@@ -10,7 +10,7 @@
 6. **Bounded Arrays & String Lengths**: All strings have explicit `.size()` ceilings; arrays (`favoriteCategories`, `recentlyViewed`, `order.items`) have strict maximum lengths and element-type checks.
 7. **Temporal Integrity**: `createdAt` and `updatedAt` MUST equal `request.time` on creation, `createdAt` is immutable on update, and `updatedAt` MUST equal `request.time` on update.
 8. **Digital Order Finality**: Digital purchases must be created with `deliveryMethod == 'digital'` and `status == 'Completed'`. Non-admin clients cannot mutate completed order status or totals.
-9. **Global Payment & Currency Integrity**: `paymentMethod` is restricted to `mpesa`, `card`, `paypal`, or `express_wallet`, with validated `currency` (`USD`/`KES`) and `countryCode` pattern (`^[A-Z]{2,8}$`).
+9. **Global Payment & Currency Integrity**: `paymentMethod` is restricted to `mpesa`, `flutterwave_card`, `card`, `paypal`, or `express_wallet`, with validated `currency` (`KES`/`USD`/`GBP`/`EUR`) and `countryCode` pattern (`^[A-Z]{2,8}$`).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 

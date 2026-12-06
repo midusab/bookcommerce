@@ -153,8 +153,9 @@ export function extractPurchaseSummaries(orders: OrderRecord[]): {
   purchasedIds: Set<string>;
   preferredFormat: BookFormat;
 } {
+  const settledStatuses = new Set(['PAID', 'Completed', 'Confirmed', 'Delivered']);
   const activeOrders = [...orders]
-    .filter((o) => o.status !== 'Cancelled')
+    .filter((o) => settledStatuses.has(o.status))
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
 
   const byBook = new Map<string, PurchasedBookSummary>();

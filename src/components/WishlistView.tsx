@@ -1,6 +1,6 @@
 import { Heart, ShoppingBasket, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { formatUSD, getBookById } from '../data/books';
+import { getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -16,7 +16,7 @@ export function WishlistView({
   onBrowseCatalog,
   onOpenCart,
 }: WishlistViewProps) {
-  const { wishlist, toggleWishlist, addToCart } = useStore();
+  const { wishlist, toggleWishlist, addToCart, formatBookAmount } = useStore();
 
   const savedBooks = wishlist
     .map((w) => {
@@ -49,7 +49,7 @@ export function WishlistView({
           <button
             type="button"
             onClick={onBrowseCatalog}
-            className="px-6 py-3 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
+            className="px-6 py-3 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
           >
             Browse Catalog
           </button>
@@ -93,12 +93,12 @@ export function WishlistView({
                     <button
                       type="button"
                       onClick={() => onSelectBook(book)}
-                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#D1000D] text-left cursor-pointer"
+                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#1873CC] text-left cursor-pointer"
                     >
                       {book.title}
                     </button>
                     <p className="text-xs text-[#515154] mt-1 tabular-nums">
-                      Preferred: {edition.label} · {formatUSD(edition.price)}
+                      Preferred: {edition.label} · {formatBookAmount(edition.kesPrice)}
                     </p>
                   </div>
 
@@ -111,7 +111,7 @@ export function WishlistView({
                       }}
                       aria-label={`Add ${book.title} (${edition.label}) to cart`}
                       title={`Add ${edition.label} to Cart`}
-                      className="flex-1 h-10 liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer"
+                      className="flex-1 h-10 liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer"
                     >
                       <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
                     </button>
@@ -120,7 +120,7 @@ export function WishlistView({
                       onClick={() => toggleWishlist(book.id, preferredFormat)}
                       aria-label={`Remove ${book.title} from wishlist`}
                       title="Remove from Wishlist"
-                      className="w-10 h-10 inline-flex items-center justify-center bg-[#F5F5F7] border border-black/10 rounded-xl text-[#515154] hover:text-[#D1000D] hover:bg-black/[0.06] cursor-pointer"
+                      className="w-10 h-10 inline-flex items-center justify-center bg-[#F5F5F7] border border-black/10 rounded-xl text-[#515154] hover:text-[#1873CC] hover:bg-black/[0.06] cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

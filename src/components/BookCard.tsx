@@ -10,7 +10,6 @@ import {
   Star,
   Tablet,
 } from 'lucide-react';
-import { formatUSD } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -37,7 +36,8 @@ export function BookCard({
   defaultFormat = 'epub',
   recommendationNote,
 }: BookCardProps) {
-  const { isInWishlist, toggleWishlist, getReviewsForBook, addToCart } = useStore();
+  const { isInWishlist, toggleWishlist, getReviewsForBook, addToCart, formatBookAmount, selectedCurrency } =
+    useStore();
   const cardInstanceId = useId();
   const [selectedFormat, setSelectedFormat] = useState<BookFormat>(defaultFormat);
   const [justAdded, setJustAdded] = useState(false);
@@ -86,7 +86,7 @@ export function BookCard({
         <button
           type="button"
           onClick={() => onSelect(book)}
-          className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#E4000F]"
+          className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1E90FF]"
           aria-label={`View details for ${book.title} by ${book.author}`}
         >
           <BookImage
@@ -108,7 +108,7 @@ export function BookCard({
           className="absolute top-3 right-3 w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
         >
           <Heart
-            className={`w-4 h-4 ${saved ? 'fill-[#E4000F] text-[#E4000F]' : 'text-[#515154]'}`}
+            className={`w-4 h-4 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : 'text-[#515154]'}`}
             strokeWidth={1.75}
           />
         </button>
@@ -132,7 +132,7 @@ export function BookCard({
             onClick={() => onSelect(book)}
             className="text-left block w-full cursor-pointer space-y-1.5"
           >
-            <h3 className="font-serif text-lg font-semibold text-[#1D1D1F] group-hover:text-[#D1000D] transition-colors leading-snug">
+            <h3 className="font-serif text-lg font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors leading-snug">
               {book.title}
             </h3>
             <p className="text-sm text-[#515154] line-clamp-2 leading-relaxed">
@@ -140,7 +140,7 @@ export function BookCard({
             </p>
           </button>
           {recommendationNote && (
-            <p className="text-xs text-[#D1000D] font-medium pt-0.5 line-clamp-2">
+            <p className="text-xs text-[#1873CC] font-medium pt-0.5 line-clamp-2">
               {recommendationNote}
             </p>
           )}
@@ -183,17 +183,17 @@ export function BookCard({
 
           <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Download className="w-3.5 h-3.5 text-[#D1000D]" />
+              <Download className="w-3.5 h-3.5 text-[#1873CC]" />
               <span>Instant · {edition.fileSize}</span>
             </span>
             <motion.span
-              key={`${selectedFormat}-${edition.price}`}
+              key={`${selectedFormat}-${selectedCurrency}-${edition.kesPrice}`}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               className="text-base font-semibold text-[#1D1D1F] tabular-nums"
             >
-              {formatUSD(edition.price)}
+              {formatBookAmount(edition.kesPrice)}
             </motion.span>
           </div>
 
@@ -212,8 +212,8 @@ export function BookCard({
               whileTap={{ scale: 0.94 }}
               onClick={handleQuickAdd}
               aria-label={`Add ${book.title} (${edition.label}) to bag`}
-              title={`Add ${edition.label} — ${formatUSD(edition.price)}`}
-              className="w-11 min-h-[42px] liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
+              title={`Add ${edition.label} — ${formatBookAmount(edition.kesPrice)}`}
+              className="w-11 min-h-[42px] liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               {justAdded ? (
                 <Check className="w-4 h-4" strokeWidth={2} />
