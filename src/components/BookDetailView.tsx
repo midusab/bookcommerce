@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
-  Book as BookIcon,
   BookOpen,
   Building2,
   Calendar,
@@ -16,17 +15,13 @@ import {
   Hash,
   Heart,
   Mail,
-  Minus,
-  Package,
-  Plus,
-  Ruler,
   Share2,
-  ShoppingBag,
+  ShoppingBasket,
   Star,
   Tablet,
   Trash2,
 } from 'lucide-react';
-import { formatKES } from '../data/books';
+import { formatUSD } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat, ReviewItem } from '../types/bookstore';
 import { formatLabel, getProductPairings } from '../utils/recommendations';
@@ -39,12 +34,11 @@ interface BookDetailViewProps {
   onSelectBook: (book: Book) => void;
 }
 
-const FORMAT_ORDER: BookFormat[] = ['hardcover', 'paperback', 'ebook'];
+const FORMAT_ORDER: BookFormat[] = ['epub', 'pdf'];
 
-const FORMAT_ICONS: Record<BookFormat, typeof BookIcon> = {
-  hardcover: BookIcon,
-  paperback: BookOpen,
-  ebook: Tablet,
+const FORMAT_ICONS: Record<BookFormat, typeof Tablet> = {
+  epub: Tablet,
+  pdf: FileText,
 };
 
 export function BookDetailView({
@@ -68,8 +62,7 @@ export function BookDetailView({
     showToast,
   } = useStore();
 
-  const [selectedFormat, setSelectedFormat] = useState<BookFormat>('hardcover');
-  const [quantity, setQuantity] = useState(1);
+  const [selectedFormat, setSelectedFormat] = useState<BookFormat>('epub');
   const [showExcerpt, setShowExcerpt] = useState(false);
 
   // Share dropdown state
@@ -109,7 +102,7 @@ export function BookDetailView({
   // Review state
   const [reviewFilter, setReviewFilter] = useState<BookFormat | 'all'>('all');
   const [rating, setRating] = useState(5);
-  const [reviewFormat, setReviewFormat] = useState<BookFormat>('hardcover');
+  const [reviewFormat, setReviewFormat] = useState<BookFormat>('epub');
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -120,9 +113,9 @@ export function BookDetailView({
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}?book=${encodeURIComponent(book.slug)}`
       : `?book=${encodeURIComponent(book.slug)}`;
-  const shareSummary = `${book.title} by ${book.author} — Alder & Folio`;
+  const shareSummary = `${book.title} by ${book.author} — MeLibrary`;
   const mailtoHref = `mailto:?subject=${encodeURIComponent(shareSummary)}&body=${encodeURIComponent(
-    `Take a look at "${book.title}" by ${book.author} at Alder & Folio:\n\n${shareUrl}`
+    `Take a look at "${book.title}" by ${book.author} at MeLibrary:\n\n${shareUrl}`
   )}`;
   const xShareHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
     shareSummary
@@ -176,7 +169,7 @@ export function BookDetailView({
       : '5.0';
 
   const handleAddToBag = async () => {
-    await addToCart(book.id, selectedFormat, selectedFormat === 'ebook' ? 1 : quantity);
+    await addToCart(book.id, selectedFormat);
     onOpenCart();
   };
 
@@ -334,13 +327,13 @@ export function BookDetailView({
               </div>
             </div>
 
-            {/* Format Selector */}
+            {/* Digital Format Selector (EPUB & PDF) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-[#1D1D1F]">Select Edition Format</span>
+                <span className="text-sm font-medium text-[#1D1D1F]">Select Digital Format</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {FORMAT_ORDER.map((fmt) => {
                   const ed = book.editions[fmt];
                   const isSelected = selectedFormat === fmt;
@@ -362,69 +355,45 @@ export function BookDetailView({
                           <span>{ed.label}</span>
                         </span>
                         <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                          {formatKES(ed.price)}
+                          {formatUSD(ed.price)}
                         </span>
                       </div>
-                      <p className="text-xs text-[#6E6E73] leading-snug">{ed.stockStatus}</p>
+                      <p className="text-xs text-[#6E6E73] leading-snug tabular-nums">
+                        Instant Download · {ed.fileSize}
+                      </p>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Availability & Delivery Clarity */}
+              {/* Digital Delivery Clarity */}
               <div className="flex items-start gap-2.5 p-3.5 liquid-glass-subtle rounded-xl text-xs text-[#515154]">
-                {selectedFormat === 'ebook' ? (
-                  <Download className="w-4 h-4 text-[#D1000D] shrink-0 mt-0.5" />
-                ) : (
-                  <Package className="w-4 h-4 text-[#D1000D] shrink-0 mt-0.5" />
-                )}
+                <Download className="w-4 h-4 text-[#D1000D] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-medium text-[#1D1D1F]">
-                    {edition.stockStatus} — {edition.specs}
+                    Instant {edition.label} Download — {edition.specs}
                   </p>
                   <p className="text-[#515154] mt-0.5">{edition.deliveryNote}</p>
                 </div>
               </div>
             </div>
 
-            {/* Price, Quantity + Icon-only Cart, Wishlist & Share Actions */}
+            {/* Price + Cart, Wishlist & Share Actions */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <div className="mr-auto">
-                <p className="text-xs text-[#6E6E73]">{edition.label}</p>
+                <p className="text-xs text-[#6E6E73] tabular-nums">
+                  {edition.label} · {edition.fileSize}
+                </p>
                 <motion.p
-                  key={`${selectedFormat}-${quantity}`}
+                  key={selectedFormat}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="text-2xl font-semibold text-[#1D1D1F] tabular-nums"
                 >
-                  {formatKES(edition.price * (selectedFormat === 'ebook' ? 1 : quantity))}
+                  {formatUSD(edition.price)}
                 </motion.p>
               </div>
-
-              {selectedFormat !== 'ebook' && (
-                <div className="inline-flex items-center justify-between border border-black/10 bg-[#F5F5F7] rounded-xl h-12 px-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    aria-label="Decrease quantity"
-                    className="w-10 h-10 inline-flex items-center justify-center text-[#1D1D1F] hover:bg-black/[0.06] rounded-lg cursor-pointer"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span className="w-10 text-center text-sm font-medium text-[#1D1D1F] tabular-nums">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.min(20, q + 1))}
-                    aria-label="Increase quantity"
-                    className="w-10 h-10 inline-flex items-center justify-center text-[#1D1D1F] hover:bg-black/[0.06] rounded-lg cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
 
               <button
                 type="button"
@@ -433,7 +402,7 @@ export function BookDetailView({
                 title="Add to Cart"
                 className="w-14 h-12 liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
               >
-                <ShoppingBag className="w-5 h-5" strokeWidth={1.75} />
+                <ShoppingBasket className="w-5 h-5" strokeWidth={1.75} />
               </button>
 
               <button
@@ -601,7 +570,7 @@ export function BookDetailView({
                     {book.curatorialNote}
                   </p>
                   <p className="text-xs text-[#6E6E73] leading-relaxed">
-                    <span className="font-semibold text-[#1D1D1F]">Press &amp; Craft:</span>{' '}
+                    <span className="font-semibold text-[#1D1D1F]">Digital Mastering:</span>{' '}
                     {book.editorialNotes}
                   </p>
                 </div>
@@ -655,11 +624,11 @@ export function BookDetailView({
                   </div>
                   <div>
                     <dt className="text-xs text-[#6E6E73] inline-flex items-center gap-1.5">
-                      <Ruler className="w-3.5 h-3.5" />
-                      <span>Trim Size</span>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>File Format</span>
                     </dt>
                     <dd className="font-medium text-[#1D1D1F] mt-0.5 tabular-nums">
-                      {book.dimensions}
+                      {edition.label} · {edition.fileSize}
                     </dd>
                   </div>
                   <div>
@@ -793,9 +762,8 @@ export function BookDetailView({
                       onChange={(e) => setReviewFormat(e.target.value as BookFormat)}
                       className="w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm"
                     >
-                      <option value="hardcover">Hardcover</option>
-                      <option value="paperback">Paperback</option>
-                      <option value="ebook">E-Book</option>
+                      <option value="epub">EPUB</option>
+                      <option value="pdf">PDF</option>
                     </select>
                   </div>
 
@@ -832,7 +800,7 @@ export function BookDetailView({
                       maxLength={2000}
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
-                      placeholder="Write about the prose, binding quality, or reading experience..."
+                      placeholder="Write about the prose, formatting, or reading experience..."
                       className="w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm"
                     />
                   </div>
@@ -878,7 +846,7 @@ export function BookDetailView({
           <div className="lg:col-span-7 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1 p-1 bg-[#F5F5F7] border border-black/[0.08] rounded-xl">
-                {(['all', 'hardcover', 'paperback', 'ebook'] as const).map((fmt) => (
+                {(['all', 'epub', 'pdf'] as const).map((fmt) => (
                   <button
                     key={fmt}
                     type="button"
@@ -889,11 +857,7 @@ export function BookDetailView({
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
-                    {fmt === 'all'
-                      ? 'All Formats'
-                      : fmt === 'ebook'
-                        ? 'E-Book'
-                        : fmt.charAt(0).toUpperCase() + fmt.slice(1)}
+                    {fmt === 'all' ? 'All Formats' : fmt.toUpperCase()}
                   </button>
                 ))}
               </div>
@@ -924,9 +888,7 @@ export function BookDetailView({
                           <span className="font-semibold text-[#1D1D1F]">{rev.authorName}</span>
                           <span aria-hidden="true">·</span>
                           <span>
-                            {rev.format === 'ebook'
-                              ? 'E-Book'
-                              : rev.format.charAt(0).toUpperCase() + rev.format.slice(1)}
+                            {rev.format === 'pdf' ? 'PDF' : 'EPUB'}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">{dateStr}</span>
@@ -1031,19 +993,19 @@ export function BookDetailView({
                   </button>
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
-                      {formatKES(pairedEdition.price)} {formatLabel(recommendedFormat)}
+                      {formatUSD(pairedEdition.price)} {formatLabel(recommendedFormat)}
                     </span>
                     <button
                       type="button"
                       onClick={async () => {
-                        await addToCart(item.id, recommendedFormat, 1);
+                        await addToCart(item.id, recommendedFormat);
                         onOpenCart();
                       }}
                       aria-label={`Add ${item.title} ${formatLabel(recommendedFormat)} to cart`}
                       title="Add to Cart"
                       className="w-9 h-9 inline-flex items-center justify-center liquid-cta-red rounded-xl cursor-pointer shrink-0"
                     >
-                      <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                      <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -1056,9 +1018,11 @@ export function BookDetailView({
       {/* Sticky Mobile Bottom Buy Bar */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-30 liquid-glass-header px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs text-[#6E6E73] truncate">{edition.label}</p>
+          <p className="text-xs text-[#6E6E73] truncate">
+            {edition.label} · {edition.fileSize}
+          </p>
           <p className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-            {formatKES(edition.price * (selectedFormat === 'ebook' ? 1 : quantity))}
+            {formatUSD(edition.price)}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -1080,7 +1044,7 @@ export function BookDetailView({
             aria-label={`Add ${edition.label} to cart`}
             className="w-12 h-11 liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer"
           >
-            <ShoppingBag className="w-5 h-5" />
+            <ShoppingBasket className="w-5 h-5" />
           </button>
         </div>
       </div>

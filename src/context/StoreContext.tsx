@@ -29,27 +29,29 @@ import {
 } from '../lib/firebase';
 import {
   EDITORIAL_REVIEWS,
-  EXPRESS_SHIPPING_KES,
-  FREE_SHIPPING_THRESHOLD_KES,
   getBookById,
-  STANDARD_SHIPPING_KES,
+  normalizeBookFormat,
 } from '../data/books';
 import {
   getPurchaseRecommendations,
   type PurchaseRecommendationResult,
 } from '../utils/recommendations';
+import {
+  detectVisitorLocation,
+  inferLocationFromBrowser,
+  type VisitorLocation,
+} from '../utils/geolocation';
 import type {
   Book,
   BookCategory,
   BookFormat,
   CartItem,
-  DeliveryMethod,
+  CurrencyCode,
   OrderLineItem,
   OrderRecord,
   OrderStatus,
   PaymentMethod,
   ReviewItem,
-  ShippingAddress,
   UserProfile,
   WishlistItem,
 } from '../types/bookstore';
@@ -63,10 +65,9 @@ const NEWSLETTER_LOCAL_KEY = 'af_newsletter_emails_v1';
 interface PlaceOrderInput {
   customerName: string;
   customerEmail: string;
-  shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentLast4: string;
-  deliveryMethod: DeliveryMethod;
+  countryCode?: string;
 }
 
 interface StoreContextValue {
@@ -83,13 +84,13 @@ interface StoreContextValue {
   purchaseRecommendations: PurchaseRecommendationResult;
   recentlyViewedIds: string[];
   favoriteCategories: BookCategory[];
+  visitorLocation: VisitorLocation;
   toastMessage: string | null;
   clearToast: () => void;
   showToast: (msg: string) => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
-  addToCart: (bookId: string, format: BookFormat, quantity?: number) => Promise<void>;
-  updateCartQuantity: (itemId: string, quantity: number) => Promise<void>;
+  addToCart: (bookId: string, format: BookFormat) => Promise<void>;
   removeFromCart: (itemId: string) => Promise<void>;
   toggleWishlist: (bookId: string, preferredFormat?: BookFormat) => Promise<void>;
   isInWishlist: (bookId: string) => boolean;
@@ -107,8 +108,6 @@ interface StoreContextValue {
   ) => Promise<void>;
   deleteReview: (reviewId: string) => Promise<void>;
   placeOrder: (input: PlaceOrderInput) => Promise<OrderRecord>;
-  advanceOrderStatus: (order: OrderRecord) => Promise<void>;
-  cancelOrder: (order: OrderRecord) => Promise<void>;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
   subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
@@ -137,6 +136,33 @@ function writeLocalJson<T>(key: string, value: T): void {
   }
 }
 
+function readNormalizedGuestCart(): CartItem[] {
+  const raw = readLocalJson<CartItem[]>(GUEST_CART_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const normalized: CartItem[] = [];
+  for (const item of raw) {
+    if (!item?.bookId) continue;
+    const format = normalizeBookFormat(item.format);
+    const id = sanitizeId(`${item.bookId}_${format}`);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    normalized.push({ id, bookId: item.bookId, format, quantity: 1 });
+  }
+  return normalized;
+}
+
+function readNormalizedGuestWishlist(): WishlistItem[] {
+  const raw = readLocalJson<WishlistItem[]>(GUEST_WISHLIST_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((w) => Boolean(w?.bookId))
+    .map((w) => ({
+      bookId: w.bookId,
+      preferredFormat: normalizeBookFormat(w.preferredFormat),
+    }));
+}
+
 function timestampToMs(ts: unknown): number {
   if (ts && typeof ts === 'object' && 'toMillis' in ts && typeof (ts as Timestamp).toMillis === 'function') {
     return (ts as Timestamp).toMillis();
@@ -151,10 +177,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [cart, setCart] = useState<CartItem[]>(() => readLocalJson<CartItem[]>(GUEST_CART_KEY, []));
-  const [wishlist, setWishlist] = useState<WishlistItem[]>(() =>
-    readLocalJson<WishlistItem[]>(GUEST_WISHLIST_KEY, [])
-  );
+  const [cart, setCart] = useState<CartItem[]>(readNormalizedGuestCart);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>(readNormalizedGuestWishlist);
   const [guestRecent, setGuestRecent] = useState<string[]>(() =>
     readLocalJson<string[]>(GUEST_RECENT_KEY, [])
   );
@@ -164,6 +188,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const [firestoreReviews, setFirestoreReviews] = useState<ReviewItem[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [visitorLocation, setVisitorLocation] = useState<VisitorLocation>(inferLocationFromBrowser);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -171,6 +196,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearToast = () => setToastMessage(null);
+
+  useEffect(() => {
+    let active = true;
+    void detectVisitorLocation().then((detected) => {
+      if (active) setVisitorLocation(detected);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -186,7 +221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!snap.exists()) {
         const displayName = (firebaseUser.displayName || 'Reader').trim().slice(0, 120) || 'Reader';
         const rawEmail = (firebaseUser.email || '').trim().slice(0, 254);
-        const email = rawEmail.length >= 3 ? rawEmail : 'reader@alderfolio.local';
+        const email = rawEmail.length >= 3 ? rawEmail : 'reader@melibrary.local';
         const safeCategories = guestPrefs
           .filter((c): c is BookCategory => typeof c === 'string' && c.length > 0 && c.length <= 60)
           .slice(0, 6);
@@ -218,8 +253,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const mergeGuestData = async (firebaseUser: User): Promise<void> => {
-    const localCart = readLocalJson<CartItem[]>(GUEST_CART_KEY, []);
-    const localWishlist = readLocalJson<WishlistItem[]>(GUEST_WISHLIST_KEY, []);
+    const localCart = readNormalizedGuestCart();
+    const localWishlist = readNormalizedGuestWishlist();
     if (localCart.length === 0 && localWishlist.length === 0) return;
 
     try {
@@ -227,29 +262,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let hasWrites = false;
 
       for (const item of localCart.slice(0, 20)) {
-        if (!item?.bookId || !item?.format) continue;
-        const itemId = sanitizeId(`${item.bookId}_${item.format}`);
+        if (!item?.bookId) continue;
+        const format = normalizeBookFormat(item.format);
+        const itemId = sanitizeId(`${item.bookId}_${format}`);
         const ref = doc(db, 'users', firebaseUser.uid, 'cart', itemId);
         const existingSnap = await getDoc(ref);
-        const qtyToAdd = Math.min(20, Math.max(1, Math.round(item.quantity || 1)));
 
-        if (existingSnap.exists()) {
-          const prevQty = Number(existingSnap.data().quantity || 0);
-          batch.update(ref, {
-            quantity: Math.min(20, Math.max(1, prevQty + qtyToAdd)),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
+        if (!existingSnap.exists()) {
           batch.set(ref, {
             userId: firebaseUser.uid,
             bookId: sanitizeId(item.bookId),
-            format: item.format,
-            quantity: qtyToAdd,
+            format,
+            quantity: 1,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          hasWrites = true;
         }
-        hasWrites = true;
       }
 
       for (const wish of localWishlist.slice(0, 20)) {
@@ -257,7 +286,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const bookId = sanitizeId(wish.bookId);
         const ref = doc(db, 'users', firebaseUser.uid, 'wishlist', bookId);
         const existingSnap = await getDoc(ref);
-        const preferredFormat = wish.preferredFormat || 'hardcover';
+        const preferredFormat = normalizeBookFormat(wish.preferredFormat);
 
         if (existingSnap.exists()) {
           if (existingSnap.data().preferredFormat !== preferredFormat) {
@@ -305,8 +334,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } else {
         setProfile(null);
         setOrders([]);
-        setCart(readLocalJson<CartItem[]>(GUEST_CART_KEY, []));
-        setWishlist(readLocalJson<WishlistItem[]>(GUEST_WISHLIST_KEY, []));
+        setCart(readNormalizedGuestCart());
+        setWishlist(readNormalizedGuestWishlist());
       }
     });
     return () => unsub();
@@ -329,7 +358,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             userId: String(data.userId || ''),
             authorName: String(data.authorName || 'Reader'),
             rating: Number(data.rating || 5),
-            format: (data.format as BookFormat) || 'hardcover',
+            format: normalizeBookFormat(data.format),
             title: String(data.title || ''),
             comment: String(data.comment || ''),
             isPublished: Boolean(data.isPublished),
@@ -390,8 +419,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return {
             id: d.id,
             bookId: String(data.bookId),
-            format: data.format as BookFormat,
-            quantity: Number(data.quantity || 1),
+            format: normalizeBookFormat(data.format),
+            quantity: 1,
           };
         });
         setCart(items);
@@ -413,7 +442,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const data = d.data();
           return {
             bookId: String(data.bookId),
-            preferredFormat: (data.preferredFormat as BookFormat) || 'hardcover',
+            preferredFormat: normalizeBookFormat(data.preferredFormat),
           };
         });
         setWishlist(items);
@@ -431,26 +460,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const list: OrderRecord[] = snap.docs
           .map((d) => {
             const data = d.data();
+            const rawItems = Array.isArray(data.items) ? data.items : [];
+            const items: OrderLineItem[] = rawItems.map((it: Record<string, unknown>) => ({
+              bookId: String(it.bookId || ''),
+              title: String(it.title || ''),
+              author: String(it.author || ''),
+              format: normalizeBookFormat(it.format),
+              quantity: Math.max(1, Number(it.quantity || 1)),
+              unitPrice: Number(it.unitPrice || 0),
+              coverImage: String(it.coverImage || ''),
+            }));
+
+            const rawPayment = String(data.paymentMethod || 'mpesa');
+            const paymentMethod: PaymentMethod =
+              rawPayment === 'card' || rawPayment === 'paypal' || rawPayment === 'express_wallet'
+                ? rawPayment
+                : 'mpesa';
+
+            const currency: CurrencyCode = data.currency === 'USD' ? 'USD' : 'KES';
+            const countryCode =
+              typeof data.countryCode === 'string' && data.countryCode.length >= 2
+                ? data.countryCode
+                : undefined;
+
+            const rawStatus = String(data.status || 'Completed');
+            const status: OrderStatus =
+              rawStatus === 'Cancelled'
+                ? 'Cancelled'
+                : rawStatus === 'Confirmed'
+                  ? 'Confirmed'
+                  : rawStatus === 'Delivered'
+                    ? 'Delivered'
+                    : 'Completed';
+
             return {
               id: d.id,
-              orderNumber: String(data.orderNumber),
-              userId: String(data.userId),
-              customerName: String(data.customerName),
-              customerEmail: String(data.customerEmail),
-              shippingAddress: data.shippingAddress as ShippingAddress,
-              paymentMethod: data.paymentMethod as PaymentMethod,
+              orderNumber: String(data.orderNumber || ''),
+              userId: String(data.userId || uid),
+              customerName: String(data.customerName || ''),
+              customerEmail: String(data.customerEmail || ''),
+              paymentMethod,
               paymentLast4: String(data.paymentLast4 || ''),
-              deliveryMethod: data.deliveryMethod as DeliveryMethod,
-              status: data.status as OrderStatus,
-              trackingNumber: String(data.trackingNumber),
-              carrier: String(data.carrier),
-              estimatedDelivery: String(data.estimatedDelivery),
-              items: Array.isArray(data.items) ? (data.items as OrderLineItem[]) : [],
+              deliveryMethod: 'digital' as const,
+              currency,
+              countryCode,
+              status,
+              items,
               subtotal: Number(data.subtotal || 0),
-              shippingCost: Number(data.shippingCost || 0),
               total: Number(data.total || 0),
-              hasPhysicalItems: Boolean(data.hasPhysicalItems),
-              hasDigitalItems: Boolean(data.hasDigitalItems),
               createdAt: data.createdAt,
               updatedAt: data.updatedAt,
               createdAtMs: timestampToMs(data.createdAt),
@@ -494,12 +551,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast('Signed out');
   };
 
-  const addToCart = async (bookId: string, format: BookFormat, quantity = 1) => {
+  const addToCart = async (bookId: string, rawFormat: BookFormat) => {
     const book = getBookById(bookId);
     if (!book) return;
+    const format = normalizeBookFormat(rawFormat);
     const itemId = sanitizeId(`${bookId}_${format}`);
     const existing = cart.find((c) => c.id === itemId);
-    const nextQty = Math.min(20, (existing?.quantity || 0) + quantity);
+
+    if (existing) {
+      showToast(`"${book.title}" (${book.editions[format].label}) is already in your bag`);
+      return;
+    }
 
     if (user) {
       const ready = await ensureUserProfile(user);
@@ -509,21 +571,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       const path = `users/${user.uid}/cart/${itemId}`;
       try {
-        if (existing) {
-          await updateDoc(doc(db, 'users', user.uid, 'cart', itemId), {
-            quantity: nextQty,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(doc(db, 'users', user.uid, 'cart', itemId), {
-            userId: user.uid,
-            bookId: sanitizeId(bookId),
-            format,
-            quantity: Math.min(20, Math.max(1, quantity)),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        await setDoc(doc(db, 'users', user.uid, 'cart', itemId), {
+          userId: user.uid,
+          bookId: sanitizeId(bookId),
+          format,
+          quantity: 1,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       } catch (err) {
         if (isOfflineFirestoreError(err)) {
           showToast('Connection interrupted — please try adding to bag again.');
@@ -532,40 +587,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     } else {
-      const next = existing
-        ? cart.map((c) => (c.id === itemId ? { ...c, quantity: nextQty } : c))
-        : [...cart, { id: itemId, bookId, format, quantity: Math.min(20, quantity) }];
+      const next = [...cart, { id: itemId, bookId, format, quantity: 1 }];
       setCart(next);
       writeLocalJson(GUEST_CART_KEY, next);
     }
     showToast(`Added "${book.title}" (${book.editions[format].label}) to bag`);
-  };
-
-  const updateCartQuantity = async (itemId: string, quantity: number) => {
-    if (quantity <= 0) {
-      await removeFromCart(itemId);
-      return;
-    }
-    const clamped = Math.min(20, Math.max(1, Math.round(quantity)));
-    if (user) {
-      const path = `users/${user.uid}/cart/${itemId}`;
-      try {
-        await updateDoc(doc(db, 'users', user.uid, 'cart', itemId), {
-          quantity: clamped,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        if (isOfflineFirestoreError(err)) {
-          showToast('Connection interrupted — unable to update quantity right now.');
-          return;
-        }
-        handleFirestoreError(err, OperationType.UPDATE, path);
-      }
-    } else {
-      const next = cart.map((c) => (c.id === itemId ? { ...c, quantity: clamped } : c));
-      setCart(next);
-      writeLocalJson(GUEST_CART_KEY, next);
-    }
   };
 
   const removeFromCart = async (itemId: string) => {
@@ -589,9 +615,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const isInWishlist = (bookId: string) => wishlist.some((w) => w.bookId === bookId);
 
-  const toggleWishlist = async (bookId: string, preferredFormat: BookFormat = 'hardcover') => {
+  const toggleWishlist = async (bookId: string, preferredFormat: BookFormat = 'epub') => {
     const book = getBookById(bookId);
     if (!book) return;
+    const safeFormat = normalizeBookFormat(preferredFormat);
     const exists = isInWishlist(bookId);
 
     if (user) {
@@ -610,7 +637,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await setDoc(doc(db, 'users', user.uid, 'wishlist', cleanId), {
             userId: user.uid,
             bookId: cleanId,
-            preferredFormat,
+            preferredFormat: safeFormat,
             createdAt: serverTimestamp(),
           });
           showToast(`Saved "${book.title}" to wishlist`);
@@ -625,7 +652,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } else {
       const next = exists
         ? wishlist.filter((w) => w.bookId !== bookId)
-        : [...wishlist, { bookId, preferredFormat }];
+        : [...wishlist, { bookId, preferredFormat: safeFormat }];
       setWishlist(next);
       writeLocalJson(GUEST_WISHLIST_KEY, next);
       showToast(exists ? `Removed "${book.title}" from wishlist` : `Saved "${book.title}" to wishlist`);
@@ -659,7 +686,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         userId: user.uid,
         authorName,
         rating: Math.min(5, Math.max(1, Math.round(input.rating))),
-        format: input.format,
+        format: normalizeBookFormat(input.format),
         title: cleanTitle,
         comment: cleanComment,
         isPublished: true,
@@ -681,7 +708,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       await updateDoc(doc(db, 'reviews', reviewId), {
         rating: Math.min(5, Math.max(1, Math.round(input.rating))),
-        format: input.format,
+        format: normalizeBookFormat(input.format),
         title: input.title.trim().slice(0, 120),
         comment: input.comment.trim().slice(0, 2000),
         updatedAt: serverTimestamp(),
@@ -705,7 +732,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const placeOrder = async (input: PlaceOrderInput): Promise<OrderRecord> => {
     if (!user) {
-      throw new Error('Sign in with Google to complete checkout and track your order.');
+      throw new Error('Sign in with Google to complete checkout and unlock your downloads.');
     }
     if (cart.length === 0) {
       throw new Error('Your bag is empty.');
@@ -720,13 +747,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .map((item) => {
         const book = getBookById(item.bookId);
         if (!book) return null;
+        const safeFormat = normalizeBookFormat(item.format);
         return {
           bookId: book.id,
           title: book.title,
           author: book.author,
-          format: item.format,
-          quantity: item.quantity,
-          unitPrice: book.editions[item.format].price,
+          format: safeFormat,
+          quantity: 1,
+          unitPrice: book.editions[safeFormat].price,
           coverImage: book.coverImage,
         };
       })
@@ -737,64 +765,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Your bag has no valid items.');
     }
 
-    const hasPhysicalItems = lineItems.some((item) => item.format !== 'ebook');
-    const hasDigitalItems = lineItems.some((item) => item.format === 'ebook');
-    const subtotal = lineItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-
-    let shippingCost = 0;
-    if (hasPhysicalItems) {
-      if (input.deliveryMethod === 'express') shippingCost = EXPRESS_SHIPPING_KES;
-      else if (subtotal < FREE_SHIPPING_THRESHOLD_KES) shippingCost = STANDARD_SHIPPING_KES;
-    }
-    const total = subtotal + shippingCost;
+    const rawSubtotal = lineItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+    const subtotal = Math.round(rawSubtotal * 100) / 100;
+    const total = subtotal;
 
     const orderId = sanitizeId(`ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-    const orderNumber = `AF-${String(Math.floor(100000 + Math.random() * 900000))}`;
-    const trackingNumber = hasPhysicalItems
-      ? `TRK-${Math.random().toString(36).slice(2, 10).toUpperCase()}`
-      : `DIGI-${orderNumber}`;
-    const carrier = hasPhysicalItems
-      ? input.deliveryMethod === 'express'
-        ? 'DHL Express Courier'
-        : 'Alder Archival Post'
-      : 'Instant Digital Vault';
-
-    const etaDate = new Date(
-      Date.now() + (input.deliveryMethod === 'express' ? 2 : 5) * 24 * 60 * 60 * 1000
-    );
-    const estimatedDelivery = hasPhysicalItems
-      ? etaDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-      : 'Immediate Download';
-
-    const cleanAddress: ShippingAddress = {
-      street: input.shippingAddress.street.trim().slice(0, 200),
-      city: input.shippingAddress.city.trim().slice(0, 100),
-      postalCode: input.shippingAddress.postalCode.trim().slice(0, 30),
-      country: input.shippingAddress.country.trim().slice(0, 100),
-      ...(input.shippingAddress.phone
-        ? { phone: input.shippingAddress.phone.trim().slice(0, 30) }
-        : {}),
-    };
+    const orderNumber = `ML-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    const safeCountryCode =
+      (input.countryCode || visitorLocation.countryCode || 'US')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .slice(0, 8) || 'US';
 
     const orderPayload = {
       orderNumber,
       userId: user.uid,
       customerName: input.customerName.trim().slice(0, 120),
       customerEmail: input.customerEmail.trim().slice(0, 254),
-      shippingAddress: cleanAddress,
       paymentMethod: input.paymentMethod,
       paymentLast4: input.paymentLast4.slice(0, 4),
-      deliveryMethod: (hasPhysicalItems ? input.deliveryMethod : 'digital') as DeliveryMethod,
-      status: 'Confirmed' as OrderStatus,
-      trackingNumber,
-      carrier,
-      estimatedDelivery,
+      deliveryMethod: 'digital' as const,
+      currency: 'USD' as const,
+      countryCode: safeCountryCode,
+      status: 'Completed' as OrderStatus,
       items: lineItems,
       subtotal,
-      shippingCost,
       total,
-      hasPhysicalItems,
-      hasDigitalItems,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -807,7 +803,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         batch.delete(doc(db, 'users', user.uid, 'cart', item.id));
       }
       await batch.commit();
-      showToast(`Order ${orderNumber} confirmed`);
+      showToast(`Order ${orderNumber} complete — downloads unlocked in My Library`);
       return {
         ...orderPayload,
         id: orderId,
@@ -817,45 +813,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
     } catch (err) {
       if (isOfflineFirestoreError(err)) {
-        throw new Error('Unable to submit order while offline. Please check your connection and try again.');
+        throw new Error('Unable to complete checkout while offline. Please check your connection and try again.');
       }
       handleFirestoreError(err, OperationType.CREATE, path);
-    }
-  };
-
-  const advanceOrderStatus = async (order: OrderRecord) => {
-    if (!user) return;
-    const transitions: Partial<Record<OrderStatus, OrderStatus>> = {
-      Confirmed: 'Packed',
-      Packed: 'In Transit',
-      'In Transit': 'Delivered',
-    };
-    const nextStatus = transitions[order.status];
-    if (!nextStatus) return;
-
-    const path = `orders/${order.id}`;
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        status: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
-      showToast(`Order ${order.orderNumber} updated to ${nextStatus}`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
-    }
-  };
-
-  const cancelOrder = async (order: OrderRecord) => {
-    if (!user || order.status !== 'Confirmed') return;
-    const path = `orders/${order.id}`;
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        status: 'Cancelled',
-        updatedAt: serverTimestamp(),
-      });
-      showToast(`Order ${order.orderNumber} cancelled`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
     }
   };
 
@@ -931,7 +891,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const existingLocal = readLocalJson<string[]>(NEWSLETTER_LOCAL_KEY, []);
     if (existingLocal.includes(email)) {
-      showToast('This email is already subscribed to the Alder & Folio Dispatch');
+      showToast('This email is already subscribed to the MeLibrary Dispatch');
       return 'already-subscribed';
     }
 
@@ -951,7 +911,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       await setDoc(doc(db, 'newsletter_subscribers', subId), payload);
       writeLocalJson(NEWSLETTER_LOCAL_KEY, [email, ...existingLocal.slice(0, 19)]);
-      showToast('Subscribed to the Alder & Folio Dispatch');
+      showToast('Subscribed to the MeLibrary Dispatch');
       return 'subscribed';
     } catch (err) {
       if (isOfflineFirestoreError(err)) {
@@ -995,13 +955,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         purchaseRecommendations,
         recentlyViewedIds,
         favoriteCategories,
+        visitorLocation,
         toastMessage,
         clearToast,
         showToast,
         signInWithGoogle,
         signOutUser,
         addToCart,
-        updateCartQuantity,
         removeFromCart,
         toggleWishlist,
         isInWishlist,
@@ -1010,8 +970,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateReview,
         deleteReview,
         placeOrder,
-        advanceOrderStatus,
-        cancelOrder,
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,

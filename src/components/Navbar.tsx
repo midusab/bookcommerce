@@ -4,6 +4,7 @@ import {
   BookOpen,
   BookText,
   Compass,
+  Download,
   Feather,
   Heart,
   Landmark,
@@ -12,8 +13,7 @@ import {
   LogIn,
   Menu,
   Search,
-  ShoppingBag,
-  Truck,
+  ShoppingBasket,
   User,
   Utensils,
   X,
@@ -84,7 +84,7 @@ export function Navbar({
             }}
             className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E4000F]"
           >
-            Alder &amp; Folio
+            MeLibrary
           </button>
 
           {/* Zone 2: Concise single-line nav links (Desktop) */}
@@ -113,8 +113,8 @@ export function Navbar({
                   : 'border-transparent hover:border-[#D2D2D7]'
               }`}
             >
-              <Truck className="w-4 h-4" strokeWidth={1.75} />
-              <span>Track Order</span>
+              <Download className="w-4 h-4" strokeWidth={1.75} />
+              <span>My Library</span>
             </button>
           </nav>
 
@@ -175,7 +175,7 @@ export function Navbar({
               title="Cart"
               className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-red rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E4000F]"
             >
-              <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+              <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
               {totalBagCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1D1D1F] border border-white text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {totalBagCount}
@@ -214,7 +214,7 @@ export function Navbar({
             <div className="p-5 space-y-6">
               <div className="flex items-center justify-between border-b border-black/[0.08] pb-4">
                 <span className="font-serif text-xl font-semibold text-[#1D1D1F]">
-                  Alder &amp; Folio
+                  MeLibrary
                 </span>
                 <button
                   type="button"
@@ -279,8 +279,8 @@ export function Navbar({
                   }}
                   className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
-                  <Truck className="w-4 h-4 text-[#D1000D]" />
-                  <span>Orders &amp; Shipping Tracking</span>
+                  <Download className="w-4 h-4 text-[#D1000D]" />
+                  <span>My Library &amp; Downloads</span>
                 </button>
                 <button
                   type="button"

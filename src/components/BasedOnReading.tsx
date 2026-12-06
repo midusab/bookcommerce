@@ -100,7 +100,7 @@ export function BasedOnReading({
                   onClick={onNavigateOrders}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#D1000D] transition-colors cursor-pointer py-2 whitespace-nowrap"
                 >
-                  <span>Order History</span>
+                  <span>My Library</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               ) : !user ? (

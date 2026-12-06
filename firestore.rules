@@ -37,7 +37,7 @@ service cloud.firestore {
       );
     }
     function isValidFormat(fmt) {
-      return fmt in ['hardcover', 'paperback', 'ebook'];
+      return fmt in ['epub', 'pdf'];
     }
 
     // --- Validation Blueprints ---
@@ -91,49 +91,32 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidOrderAddress(addr) {
-      return addr is map
-        && addr.keys().hasAll(['street', 'city', 'postalCode', 'country'])
-        && addr.keys().hasOnly(['street', 'city', 'postalCode', 'country', 'phone'])
-        && addr.street is string && addr.street.size() <= 200
-        && addr.city is string && addr.city.size() <= 100
-        && addr.postalCode is string && addr.postalCode.size() <= 30
-        && addr.country is string && addr.country.size() <= 100
-        && (!('phone' in addr) || (addr.phone is string && addr.phone.size() <= 30));
-    }
-
     function isValidOrder(data) {
       return data.keys().hasAll([
-          'orderNumber', 'userId', 'customerName', 'customerEmail', 'shippingAddress',
-          'paymentMethod', 'paymentLast4', 'deliveryMethod', 'status', 'trackingNumber',
-          'carrier', 'estimatedDelivery', 'items', 'subtotal', 'shippingCost', 'total',
-          'hasPhysicalItems', 'hasDigitalItems', 'createdAt', 'updatedAt'
+          'orderNumber', 'userId', 'customerName', 'customerEmail',
+          'paymentMethod', 'paymentLast4', 'deliveryMethod', 'status',
+          'items', 'subtotal', 'total', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'orderNumber', 'userId', 'customerName', 'customerEmail', 'shippingAddress',
-          'paymentMethod', 'paymentLast4', 'deliveryMethod', 'status', 'trackingNumber',
-          'carrier', 'estimatedDelivery', 'items', 'subtotal', 'shippingCost', 'total',
-          'hasPhysicalItems', 'hasDigitalItems', 'createdAt', 'updatedAt'
+          'orderNumber', 'userId', 'customerName', 'customerEmail',
+          'paymentMethod', 'paymentLast4', 'deliveryMethod', 'currency',
+          'countryCode', 'status', 'items', 'subtotal', 'total',
+          'createdAt', 'updatedAt'
         ])
-        && data.orderNumber is string && data.orderNumber.size() >= 6 && data.orderNumber.size() <= 32 && data.orderNumber.matches('^AF-[0-9]{6}$')
+        && data.orderNumber is string && data.orderNumber.size() >= 6 && data.orderNumber.size() <= 32 && data.orderNumber.matches('^(ML|AF)-[0-9]{6}$')
         && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
         && data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 254
-        && isValidOrderAddress(data.shippingAddress)
-        && data.paymentMethod is string && data.paymentMethod in ['mpesa', 'card', 'express_wallet', 'cod']
+        && data.paymentMethod is string && data.paymentMethod in ['mpesa', 'card', 'paypal', 'express_wallet']
         && data.paymentLast4 is string && data.paymentLast4.size() <= 4
-        && data.deliveryMethod is string && data.deliveryMethod in ['standard', 'express', 'digital']
-        && data.status is string && data.status in ['Confirmed', 'Packed', 'In Transit', 'Delivered', 'Cancelled']
-        && data.trackingNumber is string && data.trackingNumber.size() >= 4 && data.trackingNumber.size() <= 40
-        && data.carrier is string && data.carrier.size() >= 2 && data.carrier.size() <= 60
-        && data.estimatedDelivery is string && data.estimatedDelivery.size() >= 4 && data.estimatedDelivery.size() <= 60
+        && data.deliveryMethod is string && data.deliveryMethod == 'digital'
+        && (!('currency' in data) || (data.currency is string && data.currency in ['USD', 'KES']))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8 && data.countryCode.matches('^[A-Z]{2,8}$')))
+        && data.status is string && data.status in ['Completed', 'Confirmed', 'Delivered', 'Cancelled']
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
         && data.items[0] is map
         && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 10000000
-        && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 100000
-        && data.total is number && data.total > 0 && data.total <= 10100000
-        && data.hasPhysicalItems is bool
-        && data.hasDigitalItems is bool
+        && data.total is number && data.total > 0 && data.total <= 10000000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -171,7 +154,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'favoriteCategories', 'recentlyViewed', 'updatedAt']);
 
-      // Persistent Shopping Bag
+      // Persistent Digital Bag
       match /cart/{itemId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId)
           && existing().userId == request.auth.uid;
@@ -241,7 +224,7 @@ service cloud.firestore {
         && (isAdmin() || existing().userId == request.auth.uid);
     }
 
-    // Customer Orders & Shipping Status
+    // Customer Digital Orders (instant online fulfillment; owner/admin readable)
     match /orders/{orderId} {
       allow get: if isSignedIn() && isValidId(orderId)
         && (existing().userId == request.auth.uid || isAdmin());
@@ -249,32 +232,16 @@ service cloud.firestore {
         && (resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isVerifiedUser() && isValidId(orderId)
         && isValidOrder(incoming())
-        && incoming().status == 'Confirmed'
+        && incoming().status == 'Completed'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser() && isValidId(orderId)
+      allow update: if isAdmin() && isValidId(orderId)
         && isValidOrder(incoming())
-        && (
-          isAdmin() || (
-            existing().userId == request.auth.uid
-            && incoming().userId == existing().userId
-            && incoming().orderNumber == existing().orderNumber
-            && incoming().createdAt == existing().createdAt
-            && incoming().updatedAt == request.time
-            && !(existing().status in ['Delivered', 'Cancelled'])
-            && (
-              // Action: Cancel before shipment
-              (existing().status == 'Confirmed' && incoming().status == 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-              // Action: Advance shipping stage sequentially
-              (
-                ((existing().status == 'Confirmed' && incoming().status == 'Packed') ||
-                 (existing().status == 'Packed' && incoming().status == 'In Transit') ||
-                 (existing().status == 'In Transit' && incoming().status == 'Delivered'))
-                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-              )
-            )
-          )
-        );
+        && incoming().userId == existing().userId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
     }
 
     // Editorial Newsletter Subscriptions (write-once intake; PII strictly isolated)

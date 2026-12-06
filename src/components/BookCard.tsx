@@ -1,18 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Book as BookIcon,
-  BookOpen,
   Check,
   Download,
   Eye,
+  FileText,
   Heart,
-  PackageCheck,
-  ShoppingBag,
+  ShoppingBasket,
   Star,
   Tablet,
 } from 'lucide-react';
-import { formatKES } from '../data/books';
+import { formatUSD } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -25,19 +23,18 @@ interface BookCardProps {
   recommendationNote?: string;
 }
 
-const FORMATS: BookFormat[] = ['hardcover', 'paperback', 'ebook'];
+const FORMATS: BookFormat[] = ['epub', 'pdf'];
 
-const FORMAT_ICONS: Record<BookFormat, typeof BookIcon> = {
-  hardcover: BookIcon,
-  paperback: BookOpen,
-  ebook: Tablet,
+const FORMAT_ICONS: Record<BookFormat, typeof Tablet> = {
+  epub: Tablet,
+  pdf: FileText,
 };
 
 export function BookCard({
   book,
   onSelect,
   onOpenCart,
-  defaultFormat = 'hardcover',
+  defaultFormat = 'epub',
   recommendationNote,
 }: BookCardProps) {
   const { isInWishlist, toggleWishlist, getReviewsForBook, addToCart } = useStore();
@@ -68,7 +65,7 @@ export function BookCard({
 
   const handleQuickAdd = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    await addToCart(book.id, selectedFormat, 1);
+    await addToCart(book.id, selectedFormat);
     setJustAdded(true);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
@@ -94,7 +91,7 @@ export function BookCard({
         >
           <BookImage
             src={book.coverImage}
-            alt={`${book.title} hardcover edition by ${book.author}`}
+            alt={`${book.title} by ${book.author}`}
             title={book.title}
             author={book.author}
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
@@ -149,12 +146,12 @@ export function BookCard({
           )}
         </div>
 
-        {/* Interactive Format Switcher + Direct Add to Bag */}
+        {/* Interactive EPUB / PDF Switcher + Direct Add to Bag */}
         <div className="space-y-3 pt-3 border-t border-black/[0.06]">
           <div
             role="group"
             aria-label={`Select format for ${book.title}`}
-            className="grid grid-cols-3 gap-1 p-1 bg-[#F5F5F7] border border-black/[0.05] rounded-xl"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#F5F5F7] border border-black/[0.05] rounded-xl"
           >
             {FORMATS.map((fmt) => {
               const active = selectedFormat === fmt;
@@ -164,7 +161,7 @@ export function BookCard({
                   key={fmt}
                   type="button"
                   onClick={() => setSelectedFormat(fmt)}
-                  className={`relative py-1.5 px-1.5 text-[11px] xl:text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`relative py-1.5 px-2 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap tabular-nums ${
                     active
                       ? 'text-[#1D1D1F]'
                       : 'text-[#515154] hover:text-[#1D1D1F]'
@@ -177,27 +174,17 @@ export function BookCard({
                       className="absolute inset-0 bg-white rounded-lg shadow-xs border border-black/[0.06]"
                     />
                   )}
-                  <FormatIcon className="relative z-10 w-3 h-3 shrink-0 hidden xl:block" />
-                  <span className="relative z-10">
-                    {fmt === 'ebook' ? 'E-Book' : fmt === 'hardcover' ? 'Hardcover' : 'Paperback'}
-                  </span>
+                  <FormatIcon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                  <span className="relative z-10">{book.editions[fmt].label}</span>
                 </button>
               );
             })}
           </div>
 
           <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
-            <span className="inline-flex items-center gap-1.5">
-              {selectedFormat === 'ebook' ? (
-                <Download className="w-3.5 h-3.5 text-[#D1000D]" />
-              ) : (
-                <PackageCheck className="w-3.5 h-3.5 text-[#D1000D]" />
-              )}
-              <span>
-                {edition.stockStatus === 'Low Stock'
-                  ? `Only ${edition.stockCount} left`
-                  : edition.stockStatus}
-              </span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <Download className="w-3.5 h-3.5 text-[#D1000D]" />
+              <span>Instant · {edition.fileSize}</span>
             </span>
             <motion.span
               key={`${selectedFormat}-${edition.price}`}
@@ -206,7 +193,7 @@ export function BookCard({
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               className="text-base font-semibold text-[#1D1D1F] tabular-nums"
             >
-              {formatKES(edition.price)}
+              {formatUSD(edition.price)}
             </motion.span>
           </div>
 
@@ -224,14 +211,14 @@ export function BookCard({
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={handleQuickAdd}
-              aria-label={`Add ${book.title} (${edition.label}) to cart`}
-              title={`Add ${edition.label} — ${formatKES(edition.price)}`}
+              aria-label={`Add ${book.title} (${edition.label}) to bag`}
+              title={`Add ${edition.label} — ${formatUSD(edition.price)}`}
               className="w-11 min-h-[42px] liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               {justAdded ? (
                 <Check className="w-4 h-4" strokeWidth={2} />
               ) : (
-                <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
               )}
             </motion.button>
           </div>

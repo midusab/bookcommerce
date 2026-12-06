@@ -63,7 +63,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
                 onClick={onNavigateOrders}
                 className="px-4 py-2.5 bg-[#F5F5F7] border border-black/10 hover:bg-black/[0.06] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
               >
-                View Orders
+                My Library
               </button>
               <button
                 type="button"

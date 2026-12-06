@@ -1,6 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type BookFormat = 'hardcover' | 'paperback' | 'ebook';
+export type BookFormat = 'epub' | 'pdf';
 
 export type BookCategory =
   | 'Fiction'
@@ -13,12 +13,11 @@ export type BookCategory =
 export interface BookEdition {
   format: BookFormat;
   label: string;
-  price: number;
-  originalPrice?: number;
+  price: number; // USD display & checkout price
+  kesPrice: number; // Base Kenyan Shillings price (60–120 KES)
   isbn: string;
   sku: string;
-  stockStatus: 'In Stock' | 'Low Stock' | 'Instant Download';
-  stockCount: number;
+  fileSize: string;
   deliveryNote: string;
   specs: string;
 }
@@ -35,7 +34,6 @@ export interface Book {
   publisher: string;
   pages: number;
   language: string;
-  dimensions: string;
   coverImage: string;
   tagline: string;
   description: string;
@@ -75,9 +73,10 @@ export interface ReviewItem {
   isEditorial?: boolean;
 }
 
-export type OrderStatus = 'Confirmed' | 'Packed' | 'In Transit' | 'Delivered' | 'Cancelled';
-export type PaymentMethod = 'mpesa' | 'card' | 'express_wallet' | 'cod';
-export type DeliveryMethod = 'standard' | 'express' | 'digital';
+export type OrderStatus = 'Completed' | 'Confirmed' | 'Delivered' | 'Cancelled';
+export type PaymentMethod = 'mpesa' | 'card' | 'paypal' | 'express_wallet';
+export type DeliveryMethod = 'digital';
+export type CurrencyCode = 'USD' | 'KES';
 
 export interface OrderLineItem {
   bookId: string;
@@ -89,34 +88,21 @@ export interface OrderLineItem {
   coverImage: string;
 }
 
-export interface ShippingAddress {
-  street: string;
-  city: string;
-  postalCode: string;
-  country: string;
-  phone?: string;
-}
-
 export interface OrderRecord {
   id: string;
   orderNumber: string;
   userId: string;
   customerName: string;
   customerEmail: string;
-  shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentLast4: string;
   deliveryMethod: DeliveryMethod;
+  currency: CurrencyCode;
+  countryCode?: string;
   status: OrderStatus;
-  trackingNumber: string;
-  carrier: string;
-  estimatedDelivery: string;
   items: OrderLineItem[];
   subtotal: number;
-  shippingCost: number;
   total: number;
-  hasPhysicalItems: boolean;
-  hasDigitalItems: boolean;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   createdAtMs: number;

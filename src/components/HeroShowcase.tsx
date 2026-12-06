@@ -4,7 +4,7 @@ import {
   ChevronRight,
   Flame,
   Heart,
-  ShoppingBag,
+  ShoppingBasket,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -16,7 +16,7 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import { BOOKS, formatKES, getBookStartingPrice } from '../data/books';
+import { BOOKS, formatUSD, getBookStartingPrice } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -233,7 +233,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                       <button
                         type="button"
                         tabIndex={isDuplicate ? -1 : 0}
-                        onClick={() => toggleWishlist(book.id, 'hardcover')}
+                        onClick={() => toggleWishlist(book.id, 'epub')}
                         aria-label={
                           saved
                             ? `Remove ${book.title} from wishlist`
@@ -274,20 +274,20 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
 
                       <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-black/[0.06]">
                         <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
-                          From {formatKES(getBookStartingPrice(book))}
+                          From {formatUSD(getBookStartingPrice(book))}
                         </span>
                         <button
                           type="button"
                           tabIndex={isDuplicate ? -1 : 0}
                           onClick={async () => {
-                            await addToCart(book.id, 'hardcover', 1);
+                            await addToCart(book.id, 'epub');
                             onOpenCart();
                           }}
                           aria-label={`Add ${book.title} to cart`}
-                          title={`Add Hardcover (${formatKES(book.editions.hardcover.price)})`}
+                          title={`Add EPUB (${formatUSD(book.editions.epub.price)})`}
                           className="w-9 h-9 inline-flex items-center justify-center liquid-cta-red rounded-xl cursor-pointer shrink-0"
                         >
-                          <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                          <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
                         </button>
                       </div>
                     </div>

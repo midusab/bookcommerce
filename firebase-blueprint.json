@@ -47,7 +47,7 @@
     },
     "CartItem": {
       "title": "CartItem",
-      "description": "Persistent shopping bag line item bound to an authenticated user.",
+      "description": "Persistent digital reading bag item bound to an authenticated user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -64,11 +64,11 @@
         },
         "format": {
           "type": "string",
-          "enum": ["hardcover", "paperback", "ebook"]
+          "enum": ["epub", "pdf"]
         },
         "quantity": {
           "type": "integer",
-          "description": "Item quantity between 1 and 20."
+          "description": "Digital edition license quantity (1)."
         },
         "createdAt": {
           "type": "string",
@@ -83,7 +83,7 @@
     },
     "WishlistItem": {
       "title": "WishlistItem",
-      "description": "Saved book in a customer's personal reading wishlist.",
+      "description": "Saved digital book in a customer's personal reading wishlist.",
       "type": "object",
       "properties": {
         "userId": {
@@ -100,7 +100,7 @@
         },
         "preferredFormat": {
           "type": "string",
-          "enum": ["hardcover", "paperback", "ebook"]
+          "enum": ["epub", "pdf"]
         },
         "createdAt": {
           "type": "string",
@@ -111,7 +111,7 @@
     },
     "Review": {
       "title": "Review",
-      "description": "Verified customer review for a book edition.",
+      "description": "Verified reader review for an EPUB or PDF edition.",
       "type": "object",
       "properties": {
         "bookId": {
@@ -137,7 +137,7 @@
         },
         "format": {
           "type": "string",
-          "enum": ["hardcover", "paperback", "ebook"]
+          "enum": ["epub", "pdf"]
         },
         "title": {
           "type": "string",
@@ -165,14 +165,14 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Customer book order with payment summary and shipping tracking state.",
+      "description": "Customer online digital e-book purchase unlocking instant EPUB and PDF access.",
       "type": "object",
       "properties": {
         "orderNumber": {
           "type": "string",
           "minLength": 6,
           "maxLength": 32,
-          "pattern": "^AF-[0-9]{6}$"
+          "pattern": "^(ML|AF)-[0-9]{6}$"
         },
         "userId": {
           "type": "string",
@@ -191,12 +191,9 @@
           "minLength": 3,
           "maxLength": 254
         },
-        "shippingAddress": {
-          "type": "object"
-        },
         "paymentMethod": {
           "type": "string",
-          "enum": ["mpesa", "card", "express_wallet", "cod"]
+          "enum": ["mpesa", "card", "paypal", "express_wallet"]
         },
         "paymentLast4": {
           "type": "string",
@@ -204,45 +201,31 @@
         },
         "deliveryMethod": {
           "type": "string",
-          "enum": ["standard", "express", "digital"]
+          "enum": ["digital"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "KES"]
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z]{2,8}$"
         },
         "status": {
           "type": "string",
-          "enum": ["Confirmed", "Packed", "In Transit", "Delivered", "Cancelled"]
-        },
-        "trackingNumber": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 40
-        },
-        "carrier": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 60
-        },
-        "estimatedDelivery": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 60
+          "enum": ["Completed", "Confirmed", "Delivered", "Cancelled"]
         },
         "items": {
           "type": "array",
-          "description": "Ordered line items (1 to 20 items)."
+          "description": "Purchased e-book line items (1 to 20 items)."
         },
         "subtotal": {
           "type": "number"
         },
-        "shippingCost": {
-          "type": "number"
-        },
         "total": {
           "type": "number"
-        },
-        "hasPhysicalItems": {
-          "type": "boolean"
-        },
-        "hasDigitalItems": {
-          "type": "boolean"
         },
         "createdAt": {
           "type": "string",
@@ -258,20 +241,15 @@
         "userId",
         "customerName",
         "customerEmail",
-        "shippingAddress",
         "paymentMethod",
         "paymentLast4",
         "deliveryMethod",
+        "currency",
+        "countryCode",
         "status",
-        "trackingNumber",
-        "carrier",
-        "estimatedDelivery",
         "items",
         "subtotal",
-        "shippingCost",
         "total",
-        "hasPhysicalItems",
-        "hasDigitalItems",
         "createdAt",
         "updatedAt"
       ]
@@ -321,7 +299,7 @@
     },
     "/users/{userId}/cart/{itemId}": {
       "schema": { "$ref": "#/entities/CartItem" },
-      "description": "Customer shopping bag items scoped to the authenticated owner."
+      "description": "Customer digital bag items scoped to the authenticated owner."
     },
     "/users/{userId}/wishlist/{bookId}": {
       "schema": { "$ref": "#/entities/WishlistItem" },
@@ -329,11 +307,11 @@
     },
     "/reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/Review" },
-      "description": "Published reader reviews per book, publicly readable and editable only by the review author."
+      "description": "Published reader reviews per e-book, publicly readable and editable only by the review author."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Customer orders with shipping tracking status, accessible only to the order owner or admin."
+      "description": "Customer online e-book purchases unlocking EPUB and PDF downloads, accessible only to the owner or admin."
     },
     "/newsletter_subscribers/{subscriptionId}": {
       "schema": { "$ref": "#/entities/NewsletterSubscription" },

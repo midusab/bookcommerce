@@ -1,6 +1,6 @@
-import { Heart, ShoppingBag, Trash2 } from 'lucide-react';
+import { Heart, ShoppingBasket, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { formatKES, getBookById } from '../data/books';
+import { formatUSD, getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -98,7 +98,7 @@ export function WishlistView({
                       {book.title}
                     </button>
                     <p className="text-xs text-[#515154] mt-1 tabular-nums">
-                      Preferred: {edition.label} · {formatKES(edition.price)}
+                      Preferred: {edition.label} · {formatUSD(edition.price)}
                     </p>
                   </div>
 
@@ -106,14 +106,14 @@ export function WishlistView({
                     <button
                       type="button"
                       onClick={async () => {
-                        await addToCart(book.id, preferredFormat, 1);
+                        await addToCart(book.id, preferredFormat);
                         onOpenCart();
                       }}
                       aria-label={`Add ${book.title} (${edition.label}) to cart`}
                       title={`Add ${edition.label} to Cart`}
                       className="flex-1 h-10 liquid-cta-red rounded-xl inline-flex items-center justify-center cursor-pointer"
                     >
-                      <ShoppingBag className="w-4 h-4" strokeWidth={1.75} />
+                      <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
                     </button>
                     <button
                       type="button"

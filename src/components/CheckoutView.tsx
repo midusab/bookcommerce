@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -7,18 +7,16 @@ import {
   Lock,
   ShieldCheck,
   Smartphone,
-  Truck,
+  Wallet,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  EXPRESS_SHIPPING_KES,
-  formatKES,
-  FREE_SHIPPING_THRESHOLD_KES,
-  getBookById,
-  STANDARD_SHIPPING_KES,
-} from '../data/books';
+import { formatKES, formatUSD, getBookById, usdToKes } from '../data/books';
 import { useStore } from '../context/StoreContext';
-import type { DeliveryMethod, OrderRecord, PaymentMethod } from '../types/bookstore';
+import type { OrderRecord, PaymentMethod } from '../types/bookstore';
+import {
+  getAvailablePaymentMethods,
+  getDefaultPaymentMethod,
+} from '../utils/geolocation';
 import { BookImage } from './BookImage';
 
 interface CheckoutViewProps {
@@ -27,21 +25,40 @@ interface CheckoutViewProps {
   onOrderComplete: (order: OrderRecord) => void;
 }
 
-type CheckoutStep = 'contact' | 'shipping' | 'payment';
+type CheckoutStep = 'contact' | 'payment';
 
-function normalizeKenyanPhone(raw: string): string | null {
+const STEPS: { id: CheckoutStep; label: string }[] = [
+  { id: 'contact', label: 'Contact' },
+  { id: 'payment', label: 'Payment' },
+];
+
+function normalizeMpesaPhone(raw: string, countryCode: string): { digits: string; displayPrefix: string } | null {
   const digits = raw.replace(/\D/g, '');
-  if (/^0[17]\d{8}$/.test(digits)) {
-    return `254${digits.slice(1)}`;
+  if (countryCode === 'KE') {
+    if (/^0[17]\d{8}$/.test(digits)) {
+      return { digits: `254${digits.slice(1)}`, displayPrefix: '+254' };
+    }
+    if (/^254[17]\d{8}$/.test(digits)) {
+      return { digits, displayPrefix: '+254' };
+    }
+    return null;
   }
-  if (/^254[17]\d{8}$/.test(digits)) {
-    return digits;
+  // East African / regional M-Pesa corridors (7 to 14 digits)
+  if (digits.length >= 9 && digits.length <= 14) {
+    return { digits, displayPrefix: `+${digits.slice(0, 3)}` };
   }
   return null;
 }
 
 export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutViewProps) {
-  const { user, cart, signInWithGoogle, authLoading, placeOrder } = useStore();
+  const {
+    user,
+    cart,
+    signInWithGoogle,
+    authLoading,
+    placeOrder,
+    visitorLocation,
+  } = useStore();
 
   const enrichedItems = cart
     .map((item) => {
@@ -51,22 +68,13 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  const hasPhysicalItems = enrichedItems.some((e) => e.item.format !== 'ebook');
-  const subtotal = enrichedItems.reduce(
-    (sum, e) => sum + e.edition.price * e.item.quantity,
+  const subtotal =
+    Math.round(enrichedItems.reduce((sum, e) => sum + e.edition.price, 0) * 100) / 100;
+  const total = subtotal;
+  const totalKes = enrichedItems.reduce(
+    (sum, e) => sum + (e.edition.kesPrice || usdToKes(e.edition.price)),
     0
   );
-
-  const steps: { id: CheckoutStep; label: string }[] = hasPhysicalItems
-    ? [
-        { id: 'contact', label: 'Contact' },
-        { id: 'shipping', label: 'Shipping' },
-        { id: 'payment', label: 'Payment' },
-      ]
-    : [
-        { id: 'contact', label: 'Contact' },
-        { id: 'payment', label: 'Payment' },
-      ];
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('contact');
 
@@ -85,40 +93,48 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
       if (user.email) setCustomerEmail(user.email);
     }
   }, [user]);
-  const [street, setStreet] = useState('');
-  const [city, setCity] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [country, setCountry] = useState('Kenya');
-  const [phone, setPhone] = useState('');
 
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
-    hasPhysicalItems ? 'standard' : 'digital'
+  const availableMethods = useMemo(
+    () => getAvailablePaymentMethods(visitorLocation),
+    [visitorLocation]
   );
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('mpesa');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() =>
+    getDefaultPaymentMethod(visitorLocation)
+  );
+  const prevCountryRef = useRef<string>(visitorLocation.countryCode);
+
+  useEffect(() => {
+    if (prevCountryRef.current !== visitorLocation.countryCode) {
+      prevCountryRef.current = visitorLocation.countryCode;
+      setPaymentMethod(getDefaultPaymentMethod(visitorLocation));
+      setError(null);
+    } else if (!availableMethods.includes(paymentMethod)) {
+      setPaymentMethod(getDefaultPaymentMethod(visitorLocation));
+    }
+  }, [visitorLocation, availableMethods, paymentMethod]);
+
   const [mpesaPhone, setMpesaPhone] = useState('');
   const [stkPromptStatus, setStkPromptStatus] = useState<string | null>(null);
 
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvc, setCardCvc] = useState('');
+  const [paypalEmail, setPaypalEmail] = useState(user?.email || '');
+
+  useEffect(() => {
+    if (user?.email && !paypalEmail) {
+      setPaypalEmail(user.email);
+    }
+  }, [user?.email, paypalEmail]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const currentStepIndex = Math.max(
     0,
-    steps.findIndex((s) => s.id === currentStep)
+    STEPS.findIndex((s) => s.id === currentStep)
   );
-  const activeStep = steps[currentStepIndex] || steps[0];
-
-  const shippingCost = !hasPhysicalItems
-    ? 0
-    : deliveryMethod === 'express'
-      ? EXPRESS_SHIPPING_KES
-      : subtotal >= FREE_SHIPPING_THRESHOLD_KES
-        ? 0
-        : STANDARD_SHIPPING_KES;
-  const total = subtotal + shippingCost;
+  const activeStep = STEPS[currentStepIndex] || STEPS[0];
 
   const formatCardInput = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 16);
@@ -135,7 +151,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
     const activeName = (customerName || user?.displayName || '').trim();
     const activeEmail = (customerEmail || user?.email || '').trim();
     if (activeName.length < 2) {
-      setError('Please enter your full name for the order.');
+      setError('Please enter your full name for your digital receipt.');
       return false;
     }
     if (!activeEmail.includes('@')) {
@@ -145,24 +161,10 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
     return true;
   };
 
-  const validateShipping = (): boolean => {
-    if (!hasPhysicalItems) return true;
-    if (!street.trim() || !city.trim() || !postalCode.trim() || !country.trim()) {
-      setError('Please complete your full shipping address for physical book delivery.');
-      return false;
-    }
-    return true;
-  };
-
   const handleNextStep = () => {
     setError(null);
     if (activeStep.id === 'contact') {
       if (!validateContact()) return;
-      setCurrentStep(hasPhysicalItems ? 'shipping' : 'payment');
-      return;
-    }
-    if (activeStep.id === 'shipping') {
-      if (!validateShipping()) return;
       setCurrentStep('payment');
     }
   };
@@ -180,33 +182,24 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
       setCurrentStep('contact');
       return;
     }
-    if (!validateShipping()) {
-      setCurrentStep('shipping');
-      return;
-    }
-
-    if (hasPhysicalItems && paymentMethod === 'cod' && !phone.trim()) {
-      setError('Please provide a contact phone number for Cash on Delivery verification.');
-      return;
-    }
 
     let last4 = '';
-    let resolvedPhone = phone.trim();
 
     if (paymentMethod === 'mpesa') {
-      const normalized = normalizeKenyanPhone(mpesaPhone);
+      const normalized = normalizeMpesaPhone(mpesaPhone, visitorLocation.countryCode);
       if (!normalized) {
-        setError('Please enter a valid Kenyan M-Pesa number (e.g. 0712 345 678 or +254 712 345 678).');
+        setError(
+          visitorLocation.countryCode === 'KE'
+            ? 'Please enter a valid Kenyan M-Pesa number (e.g. 0712 345 678 or +254 712 345 678).'
+            : `Please enter a valid M-Pesa mobile number (${visitorLocation.dialPrefix} ...).`
+        );
         return;
       }
-      last4 = normalized.slice(-4);
-      if (!resolvedPhone) {
-        resolvedPhone = `+${normalized}`;
-      }
+      last4 = normalized.digits.slice(-4);
     } else if (paymentMethod === 'card') {
       const digits = cardNumber.replace(/\D/g, '');
       if (digits.length < 13 || digits.length > 16) {
-        setError('Please enter a valid 13–16 digit card number.');
+        setError('Please enter a valid 13–16 digit international card number.');
         return;
       }
       if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) {
@@ -218,6 +211,13 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
         return;
       }
       last4 = digits.slice(-4);
+    } else if (paymentMethod === 'paypal') {
+      const cleanedPaypal = paypalEmail.trim();
+      if (!cleanedPaypal.includes('@') || cleanedPaypal.length < 5) {
+        setError('Please enter a valid PayPal account email.');
+        return;
+      }
+      last4 = 'PPAL';
     } else if (paymentMethod === 'express_wallet') {
       last4 = 'GPAY';
     }
@@ -229,7 +229,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
     try {
       if (paymentMethod === 'mpesa') {
         setStkPromptStatus(
-          `Sending M-Pesa STK Push for ${formatKES(total)} to +254 ••••${last4}...`
+          `Sending M-Pesa STK Push for ${formatKES(totalKes)} (${formatUSD(total)}) to ${visitorLocation.dialPrefix} ••••${last4}...`
         );
         await new Promise((resolve) => window.setTimeout(resolve, 950));
       }
@@ -237,17 +237,9 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
       const order = await placeOrder({
         customerName: activeName,
         customerEmail: activeEmail,
-        shippingAddress: hasPhysicalItems
-          ? { street, city, postalCode, country, phone: resolvedPhone }
-          : {
-              street: 'Digital Vault Delivery',
-              city: 'Nairobi',
-              postalCode: '00100',
-              country: 'Kenya',
-            },
         paymentMethod,
         paymentLast4: last4,
-        deliveryMethod: hasPhysicalItems ? deliveryMethod : 'digital',
+        countryCode: visitorLocation.countryCode,
       });
       onOrderComplete(order);
     } catch (err) {
@@ -275,7 +267,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
             Bag is empty
           </h1>
           <p className="text-sm text-[#515154]">
-            Add a book before checking out.
+            Add an EPUB or PDF edition before checking out.
           </p>
           <button
             type="button"
@@ -288,6 +280,16 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
       </div>
     );
   }
+
+  const paymentMethodMeta: Record<
+    PaymentMethod,
+    { label: string; icon: typeof Smartphone; iconColor: string }
+  > = {
+    mpesa: { label: 'M-Pesa', icon: Smartphone, iconColor: 'text-[#16A34A]' },
+    card: { label: 'International Card', icon: CreditCard, iconColor: 'text-[#D1000D]' },
+    paypal: { label: 'PayPal', icon: Wallet, iconColor: 'text-[#0070BA]' },
+    express_wallet: { label: 'Express Pay', icon: ShieldCheck, iconColor: 'text-[#D1000D]' },
+  };
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 space-y-10">
@@ -321,7 +323,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
 
         {user && (
           <nav aria-label="Checkout progress" className="flex flex-wrap items-center gap-2">
-            {steps.map((step, idx) => {
+            {STEPS.map((step, idx) => {
               const isCompleted = idx < currentStepIndex;
               const isActive = idx === currentStepIndex;
               const canClick = idx < currentStepIndex;
@@ -380,7 +382,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
             </h2>
           </div>
           <p className="text-sm text-[#515154]">
-            Save your receipt, tracking, and digital downloads.
+            Save your receipt and unlock instant EPUB and PDF downloads in My Library.
           </p>
           <button
             type="button"
@@ -446,12 +448,10 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                     </div>
                   </div>
 
-                  {!hasPhysicalItems && (
-                    <p className="text-xs text-[#515154] inline-flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#D1000D] shrink-0" />
-                      <span>Instant digital delivery — no address needed.</span>
-                    </p>
-                  )}
+                  <p className="text-xs text-[#515154] inline-flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#D1000D] shrink-0" />
+                    <span>Instant online download — EPUB &amp; PDF files unlock immediately after payment.</span>
+                  </p>
 
                   <div className="flex items-center justify-between pt-2">
                     <button
@@ -460,191 +460,6 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                       className="text-sm font-medium text-[#515154] hover:text-[#1D1D1F] cursor-pointer"
                     >
                       Edit Bag
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      className="px-6 py-3 liquid-cta-red text-sm font-medium rounded-xl cursor-pointer"
-                    >
-                      Continue
-                    </button>
-                  </div>
-                </motion.section>
-              )}
-
-              {activeStep.id === 'shipping' && hasPhysicalItems && (
-                <motion.section
-                  key="step-shipping"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.2 }}
-                  className="space-y-6"
-                >
-                  <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
-                    Shipping
-                  </h2>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="checkout-street"
-                        className="block text-xs font-medium text-[#515154] mb-1.5"
-                      >
-                        Street
-                      </label>
-                      <input
-                        id="checkout-street"
-                        type="text"
-                        required
-                        value={street}
-                        onChange={(e) => setStreet(e.target.value)}
-                        placeholder="Kimathi Street, Suite 4B"
-                        className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="checkout-city"
-                        className="block text-xs font-medium text-[#515154] mb-1.5"
-                      >
-                        City
-                      </label>
-                      <input
-                        id="checkout-city"
-                        type="text"
-                        required
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="Nairobi"
-                        className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="checkout-postal"
-                        className="block text-xs font-medium text-[#515154] mb-1.5"
-                      >
-                        Postal Code
-                      </label>
-                      <input
-                        id="checkout-postal"
-                        type="text"
-                        required
-                        value={postalCode}
-                        onChange={(e) => setPostalCode(e.target.value)}
-                        placeholder="00100"
-                        className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="checkout-country"
-                        className="block text-xs font-medium text-[#515154] mb-1.5"
-                      >
-                        Country
-                      </label>
-                      <input
-                        id="checkout-country"
-                        type="text"
-                        required
-                        value={country}
-                        onChange={(e) => setCountry(e.target.value)}
-                        className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="checkout-phone"
-                        className="block text-xs font-medium text-[#515154] mb-1.5"
-                      >
-                        Phone (Optional)
-                      </label>
-                      <input
-                        id="checkout-phone"
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+254 712 345 678"
-                        className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Flat borderless delivery selector */}
-                  <div className="pt-2 space-y-2">
-                    <span className="block text-xs font-medium text-[#515154]">
-                      Delivery
-                    </span>
-                    <div className="divide-y divide-black/[0.08] border-y border-black/[0.08]">
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMethod('standard')}
-                        className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-                              deliveryMethod === 'standard'
-                                ? 'border-[#E4000F]'
-                                : 'border-black/25 group-hover:border-black/50'
-                            }`}
-                          >
-                            {deliveryMethod === 'standard' && (
-                              <span className="w-2 h-2 rounded-full bg-[#E4000F]" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium text-[#1D1D1F]">Standard</p>
-                            <p className="text-xs text-[#6E6E73]">2–4 days</p>
-                          </div>
-                        </div>
-                        <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                          {subtotal >= FREE_SHIPPING_THRESHOLD_KES
-                            ? 'Free'
-                            : formatKES(STANDARD_SHIPPING_KES)}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMethod('express')}
-                        className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-                              deliveryMethod === 'express'
-                                ? 'border-[#E4000F]'
-                                : 'border-black/25 group-hover:border-black/50'
-                            }`}
-                          >
-                            {deliveryMethod === 'express' && (
-                              <span className="w-2 h-2 rounded-full bg-[#E4000F]" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium text-[#1D1D1F]">Express</p>
-                            <p className="text-xs text-[#6E6E73]">Same-day / next-day</p>
-                          </div>
-                        </div>
-                        <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                          {formatKES(EXPRESS_SHIPPING_KES)}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setCurrentStep('contact');
-                      }}
-                      className="text-sm font-medium text-[#515154] hover:text-[#1D1D1F] cursor-pointer"
-                    >
-                      Back
                     </button>
                     <button
                       type="button"
@@ -670,34 +485,15 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                     Payment
                   </h2>
 
-                  {/* Flat underline payment method tabs */}
+                  {/* Geolocation-Adapted Payment Method Tabs */}
                   <div
                     role="tablist"
                     aria-label="Payment method"
                     className="flex flex-wrap items-center gap-6 border-b border-black/[0.08]"
                   >
-                    {(
-                      [
-                        { id: 'mpesa', label: 'M-Pesa', icon: Smartphone, iconColor: 'text-[#16A34A]' },
-                        { id: 'card', label: 'Card', icon: CreditCard, iconColor: 'text-[#D1000D]' },
-                        {
-                          id: 'express_wallet',
-                          label: 'Express',
-                          icon: ShieldCheck,
-                          iconColor: 'text-[#D1000D]',
-                        },
-                        ...(hasPhysicalItems
-                          ? [
-                              {
-                                id: 'cod' as PaymentMethod,
-                                label: 'On Delivery',
-                                icon: Truck,
-                                iconColor: 'text-[#D1000D]',
-                              },
-                            ]
-                          : []),
-                      ] as const
-                    ).map(({ id, label, icon: Icon, iconColor }) => {
+                    {availableMethods.map((id) => {
+                      const meta = paymentMethodMeta[id];
+                      const Icon = meta.icon;
                       const active = paymentMethod === id;
                       return (
                         <button
@@ -715,8 +511,8 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                               : 'font-medium text-[#6E6E73] hover:text-[#1D1D1F]'
                           }`}
                         >
-                          <Icon className={`w-4 h-4 ${iconColor} shrink-0`} />
-                          <span>{label}</span>
+                          <Icon className={`w-4 h-4 ${meta.iconColor} shrink-0`} />
+                          <span>{meta.label}</span>
                           {active && (
                             <motion.span
                               layoutId="payment-method-underline"
@@ -744,7 +540,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                             htmlFor="mpesa-phone"
                             className="block text-xs font-medium text-[#515154] mb-1.5"
                           >
-                            M-Pesa Number
+                            M-Pesa Number ({visitorLocation.countryName})
                           </label>
                           <input
                             id="mpesa-phone"
@@ -753,11 +549,15 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                             required
                             value={mpesaPhone}
                             onChange={(e) => setMpesaPhone(e.target.value)}
-                            placeholder="0712 345 678"
+                            placeholder={
+                              visitorLocation.countryCode === 'KE'
+                                ? '0712 345 678'
+                                : `${visitorLocation.dialPrefix} 712 345 678`
+                            }
                             className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
                           />
                           <p className="text-xs text-[#6E6E73] mt-1.5 tabular-nums">
-                            STK prompt for {formatKES(total)} sent to your phone.
+                            STK prompt for {formatKES(totalKes)} ({formatUSD(total)}) sent to your phone.
                           </p>
                         </div>
 
@@ -780,65 +580,100 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
                         transition={{ duration: 0.16 }}
-                        className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                        className="space-y-4"
                       >
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="card-number"
-                            className="block text-xs font-medium text-[#515154] mb-1.5"
-                          >
-                            Card Number
-                          </label>
-                          <input
-                            id="card-number"
-                            type="text"
-                            inputMode="numeric"
-                            required
-                            value={cardNumber}
-                            onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
-                            placeholder="4242 4242 4242 4242"
-                            className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
-                          />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="sm:col-span-2">
+                            <label
+                              htmlFor="card-number"
+                              className="block text-xs font-medium text-[#515154] mb-1.5"
+                            >
+                              Card Number (Visa · Mastercard · Amex)
+                            </label>
+                            <input
+                              id="card-number"
+                              type="text"
+                              inputMode="numeric"
+                              required
+                              value={cardNumber}
+                              onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
+                              placeholder="4242 4242 4242 4242"
+                              className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="card-expiry"
+                              className="block text-xs font-medium text-[#515154] mb-1.5"
+                            >
+                              MM/YY
+                            </label>
+                            <input
+                              id="card-expiry"
+                              type="text"
+                              inputMode="numeric"
+                              required
+                              value={cardExpiry}
+                              onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
+                              placeholder="09/29"
+                              className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="card-cvc"
+                              className="block text-xs font-medium text-[#515154] mb-1.5"
+                            >
+                              CVC
+                            </label>
+                            <input
+                              id="card-cvc"
+                              type="password"
+                              inputMode="numeric"
+                              required
+                              maxLength={4}
+                              value={cardCvc}
+                              onChange={(e) =>
+                                setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))
+                              }
+                              placeholder="123"
+                              className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
+                            />
+                          </div>
                         </div>
-                        <div>
-                          <label
-                            htmlFor="card-expiry"
-                            className="block text-xs font-medium text-[#515154] mb-1.5"
-                          >
-                            MM/YY
-                          </label>
-                          <input
-                            id="card-expiry"
-                            type="text"
-                            inputMode="numeric"
-                            required
-                            value={cardExpiry}
-                            onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
-                            placeholder="09/29"
-                            className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="card-cvc"
-                            className="block text-xs font-medium text-[#515154] mb-1.5"
-                          >
-                            CVC
-                          </label>
-                          <input
-                            id="card-cvc"
-                            type="password"
-                            inputMode="numeric"
-                            required
-                            maxLength={4}
-                            value={cardCvc}
-                            onChange={(e) =>
-                              setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))
-                            }
-                            placeholder="123"
-                            className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm font-mono tabular-nums"
-                          />
-                        </div>
+                        <p className="text-xs text-[#6E6E73] tabular-nums">
+                          Processed globally in USD ({formatUSD(total)}) for {visitorLocation.countryName}.
+                        </p>
+                      </motion.div>
+                    )}
+
+                    {paymentMethod === 'paypal' && (
+                      <motion.div
+                        key="pay-paypal"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.16 }}
+                        className="space-y-2"
+                      >
+                        <label
+                          htmlFor="paypal-email"
+                          className="block text-xs font-medium text-[#515154]"
+                        >
+                          PayPal Account Email
+                        </label>
+                        <input
+                          id="paypal-email"
+                          type="email"
+                          required
+                          value={paypalEmail}
+                          onChange={(e) => setPaypalEmail(e.target.value)}
+                          placeholder="reader@domain.com"
+                          className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
+                        />
+                        <p className="text-xs text-[#6E6E73] tabular-nums">
+                          Authorize {formatUSD(total)} internationally with PayPal.
+                        </p>
                       </motion.div>
                     )}
 
@@ -849,37 +684,10 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
                         transition={{ duration: 0.16 }}
-                        className="text-sm text-[#515154]"
+                        className="text-sm text-[#515154] tabular-nums"
                       >
-                        Pay instantly using {user.email}.
+                        Pay {formatUSD(total)} instantly using Apple Pay / Google Pay linked to {user.email}.
                       </motion.p>
-                    )}
-
-                    {paymentMethod === 'cod' && (
-                      <motion.div
-                        key="pay-cod"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.16 }}
-                        className="space-y-2"
-                      >
-                        <label
-                          htmlFor="cod-phone"
-                          className="block text-xs font-medium text-[#515154]"
-                        >
-                          Phone for courier ({formatKES(total)} on delivery)
-                        </label>
-                        <input
-                          id="cod-phone"
-                          type="tel"
-                          required
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+254 712 345 678"
-                          className="w-full px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
-                        />
-                      </motion.div>
                     )}
                   </AnimatePresence>
 
@@ -888,7 +696,7 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                       type="button"
                       onClick={() => {
                         setError(null);
-                        setCurrentStep(hasPhysicalItems ? 'shipping' : 'contact');
+                        setCurrentStep('contact');
                       }}
                       className="text-sm font-medium text-[#515154] hover:text-[#1D1D1F] cursor-pointer"
                     >
@@ -930,11 +738,11 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                       {book.title}
                     </p>
                     <p className="text-xs text-[#6E6E73] tabular-nums">
-                      {edition.label} × {item.quantity}
+                      {edition.label} · {edition.fileSize}
                     </p>
                   </div>
                   <span className="text-sm font-medium text-[#1D1D1F] tabular-nums">
-                    {formatKES(edition.price * item.quantity)}
+                    {formatUSD(edition.price)}
                   </span>
                 </div>
               ))}
@@ -943,17 +751,21 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
             <div className="pt-3 border-t border-black/[0.08] space-y-2 text-sm">
               <div className="flex justify-between text-[#515154]">
                 <span>Subtotal</span>
-                <span className="tabular-nums">{formatKES(subtotal)}</span>
+                <span className="tabular-nums">{formatUSD(subtotal)}</span>
               </div>
               <div className="flex justify-between text-[#515154]">
-                <span>Shipping</span>
-                <span className="tabular-nums">
-                  {shippingCost === 0 ? 'Free' : formatKES(shippingCost)}
-                </span>
+                <span>Delivery</span>
+                <span>Instant Online Access</span>
               </div>
+              {paymentMethod === 'mpesa' && (
+                <div className="flex justify-between text-[#515154]">
+                  <span>M-Pesa Settlement</span>
+                  <span className="tabular-nums">{formatKES(totalKes)}</span>
+                </div>
+              )}
               <div className="flex justify-between pt-2.5 border-t border-black/[0.08] text-base font-semibold text-[#1D1D1F]">
-                <span>Total</span>
-                <span className="tabular-nums">{formatKES(total)}</span>
+                <span>Total (USD)</span>
+                <span className="tabular-nums">{formatUSD(total)}</span>
               </div>
             </div>
 
@@ -967,7 +779,9 @@ export function CheckoutView({ onBack, onOpenCart, onOrderComplete }: CheckoutVi
                 <span>
                   {submitting
                     ? 'Processing...'
-                    : `Pay ${formatKES(total)}`}
+                    : paymentMethod === 'mpesa'
+                      ? `Pay ${formatUSD(total)} (${formatKES(totalKes)})`
+                      : `Pay ${formatUSD(total)}`}
                 </span>
               </button>
             ) : (

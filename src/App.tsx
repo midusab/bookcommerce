@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
-  Book as BookIcon,
   BookOpen,
   BookText,
   Check,
@@ -10,6 +9,7 @@ import {
   ChevronRight,
   Compass,
   Feather,
+  FileText,
   Flame,
   Landmark,
   Layers,
@@ -36,8 +36,6 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import {
   BOOK_CATEGORIES,
   BOOKS,
-  formatKES,
-  FREE_SHIPPING_THRESHOLD_KES,
   getBookStartingPrice,
 } from './data/books';
 import type { Book, BookCategory, BookFormat } from './types/bookstore';
@@ -171,9 +169,8 @@ function BookstoreShell() {
           book.subtitle,
           book.author,
           book.category,
-          book.editions.hardcover.isbn,
-          book.editions.paperback.isbn,
-          book.editions.ebook.isbn,
+          book.editions.epub.isbn,
+          book.editions.pdf.isbn,
         ]
           .join(' ')
           .toLowerCase();
@@ -446,7 +443,7 @@ function BookstoreShell() {
 
                   {/* Format quick filter */}
                   <div className="flex items-center gap-1 p-1 bg-[#F5F5F7] border border-black/[0.08] rounded-xl self-start lg:self-auto shrink-0">
-                    {(['all', 'hardcover', 'paperback', 'ebook'] as const).map((fmt) => (
+                    {(['all', 'epub', 'pdf'] as const).map((fmt) => (
                       <button
                         key={fmt}
                         type="button"
@@ -467,15 +464,10 @@ function BookstoreShell() {
                             className="absolute inset-0 bg-white rounded-lg shadow-sm"
                           />
                         )}
-                        {fmt === 'hardcover' && <BookIcon className="relative z-10 w-3.5 h-3.5" />}
-                        {fmt === 'paperback' && <BookOpen className="relative z-10 w-3.5 h-3.5" />}
-                        {fmt === 'ebook' && <Tablet className="relative z-10 w-3.5 h-3.5" />}
+                        {fmt === 'epub' && <Tablet className="relative z-10 w-3.5 h-3.5" />}
+                        {fmt === 'pdf' && <FileText className="relative z-10 w-3.5 h-3.5" />}
                         <span className="relative z-10">
-                          {fmt === 'all'
-                            ? 'All Formats'
-                            : fmt === 'ebook'
-                              ? 'E-Book'
-                              : fmt.charAt(0).toUpperCase() + fmt.slice(1)}
+                          {fmt === 'all' ? 'All Formats' : fmt.toUpperCase()}
                         </span>
                       </button>
                     ))}
@@ -662,11 +654,11 @@ function BookstoreShell() {
             <div className="lg:col-span-5 space-y-5">
               <div className="space-y-2">
                 <p className="font-serif text-xl font-semibold tracking-tight text-[#1D1D1F]">
-                  Alder &amp; Folio
+                  MeLibrary
                 </p>
                 <p className="text-sm text-[#515154] max-w-sm leading-relaxed">
-                  Archival print editions and DRM-free digital publishing. Complimentary courier
-                  shipping on physical orders over {formatKES(FREE_SHIPPING_THRESHOLD_KES)}.
+                  Curated DRM-free EPUB and print-grade PDF editions with instant online library
+                  access across your devices.
                 </p>
               </div>
 
@@ -693,7 +685,7 @@ function BookstoreShell() {
                   onClick={() => navigateTo('orders')}
                   className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Track Order
+                  My Library
                 </button>
                 <button
                   type="button"
@@ -718,11 +710,11 @@ function BookstoreShell() {
                   id="footer-newsletter-heading"
                   className="font-serif text-2xl font-semibold text-[#1D1D1F] leading-snug text-balance"
                 >
-                  Letters from the bindery &amp; new pressings
+                  New digital releases &amp; editorial dispatches
                 </h2>
                 <p className="text-sm text-[#515154] leading-relaxed max-w-xl">
-                  Receive quarterly notes on upcoming clothbound editions, limited archival
-                  reprints, and long-form essays from our editors.
+                  Receive quarterly notes on upcoming EPUB and PDF releases, archival monographs,
+                  and long-form essays from our editors.
                 </p>
               </div>
 
@@ -781,7 +773,7 @@ function BookstoreShell() {
                   <Check className="w-3.5 h-3.5 text-[#D1000D] shrink-0" strokeWidth={2} />
                   <span>
                     {newsletterStatus === 'already-subscribed'
-                      ? 'You are already subscribed to the Alder & Folio Dispatch.'
+                      ? 'You are already subscribed to the MeLibrary Dispatch.'
                       : 'You are on the list — look out for our next seasonal letter.'}
                   </span>
                 </p>
@@ -794,8 +786,8 @@ function BookstoreShell() {
           </div>
 
           <div className="pt-6 border-t border-black/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#6E6E73]">
-            <span>© 2026 Alder &amp; Folio Press. All rights reserved.</span>
-            <span>Secure Checkout · Tracked Dispatch</span>
+            <span>© 2026 MeLibrary. All rights reserved.</span>
+            <span>Secure Online Checkout · Instant PDF &amp; EPUB Access</span>
           </div>
         </div>
       </footer>

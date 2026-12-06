@@ -39,11 +39,6 @@ interface AffinityLink {
   reason: string;
 }
 
-/**
- * Curatorial thematic affinity graph across Alder & Folio titles so every
- * purchased book produces rich, authentic companion recommendations even across
- * distinct literary and visual categories.
- */
 const BOOK_AFFINITIES: Record<string, AffinityLink[]> = {
   'silent-tides': [
     {
@@ -150,8 +145,7 @@ const BOOK_AFFINITIES: Record<string, AffinityLink[]> = {
 };
 
 export function formatLabel(fmt: BookFormat): string {
-  if (fmt === 'ebook') return 'E-Book';
-  return fmt === 'hardcover' ? 'Hardcover' : 'Paperback';
+  return fmt === 'pdf' ? 'PDF' : 'EPUB';
 }
 
 export function extractPurchaseSummaries(orders: OrderRecord[]): {
@@ -165,15 +159,15 @@ export function extractPurchaseSummaries(orders: OrderRecord[]): {
 
   const byBook = new Map<string, PurchasedBookSummary>();
   const formatCounts: Record<BookFormat, number> = {
-    hardcover: 0,
-    paperback: 0,
-    ebook: 0,
+    epub: 0,
+    pdf: 0,
   };
 
   for (const order of activeOrders) {
     for (const item of order.items) {
       const qty = Math.max(1, item.quantity || 1);
-      formatCounts[item.format] = (formatCounts[item.format] || 0) + qty;
+      const safeFormat: BookFormat = item.format === 'pdf' ? 'pdf' : 'epub';
+      formatCounts[safeFormat] = (formatCounts[safeFormat] || 0) + qty;
 
       const existing = byBook.get(item.bookId);
       const catalogBook = getBookById(item.bookId);
@@ -181,7 +175,7 @@ export function extractPurchaseSummaries(orders: OrderRecord[]): {
         existing.totalQuantity += qty;
         if (order.createdAtMs > existing.lastPurchasedMs) {
           existing.lastPurchasedMs = order.createdAtMs;
-          existing.format = item.format;
+          existing.format = safeFormat;
         }
       } else {
         byBook.set(item.bookId, {
@@ -189,7 +183,7 @@ export function extractPurchaseSummaries(orders: OrderRecord[]): {
           title: catalogBook?.title || item.title,
           author: catalogBook?.author || item.author,
           category: catalogBook?.category,
-          format: item.format,
+          format: safeFormat,
           totalQuantity: qty,
           lastPurchasedMs: order.createdAtMs,
         });
@@ -197,13 +191,9 @@ export function extractPurchaseSummaries(orders: OrderRecord[]): {
     }
   }
 
-  let preferredFormat: BookFormat = 'hardcover';
-  let topCount = -1;
-  for (const fmt of ['hardcover', 'paperback', 'ebook'] as BookFormat[]) {
-    if (formatCounts[fmt] > topCount && formatCounts[fmt] > 0) {
-      topCount = formatCounts[fmt];
-      preferredFormat = fmt;
-    }
+  let preferredFormat: BookFormat = 'epub';
+  if (formatCounts.pdf > formatCounts.epub) {
+    preferredFormat = 'pdf';
   }
 
   const summaries = Array.from(byBook.values()).sort(
@@ -296,7 +286,7 @@ export function getPurchaseRecommendations(params: {
     if (purchasedIds.has(book.id)) score -= 50;
     if (wishlist.some((w) => w.bookId === book.id)) score -= 0.5;
 
-    let reason = 'Curated from the Alder & Folio catalog';
+    let reason = 'Curated from the MeLibrary catalog';
     if (hasPurchaseHistory) {
       if (matchedPurchaseTitle && bestAffinityReason) {
         reason = `Because you bought ${matchedPurchaseTitle} · ${bestAffinityReason}`;
