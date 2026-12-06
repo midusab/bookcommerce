@@ -76,25 +76,31 @@ export function Navbar({
       <header className="sticky top-0 z-40 w-full liquid-glass-header">
         <div className="w-full px-4 sm:px-6 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Title (single text element) */}
-          <button
-            type="button"
-            onClick={() => {
+          <a
+            href="/"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
               onNavigate('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E90FF]"
           >
             MeLibrary
-          </button>
+          </a>
 
           {/* Zone 2: Concise single-line nav links (Desktop) */}
           <nav
             aria-label="Primary Navigation"
             className="hidden md:flex items-center gap-7 text-sm font-medium text-[#515154]"
           >
-            <button
-              type="button"
-              onClick={handleCatalogClick}
+            <a
+              href="/"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                handleCatalogClick();
+              }}
               className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
                 activeView === 'home' || activeView === 'book'
                   ? 'border-[#1D1D1F] text-[#1D1D1F]'
@@ -103,7 +109,7 @@ export function Navbar({
             >
               <BookOpen className="w-4 h-4" strokeWidth={1.75} />
               <span>Catalog</span>
-            </button>
+            </a>
             <button
               type="button"
               onClick={() => onNavigate('orders')}

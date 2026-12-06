@@ -46,13 +46,17 @@ export function WishlistView({
           <p className="text-sm text-[#515154] max-w-md mx-auto">
             Save titles as you browse to keep track of editions you plan to collect or read next.
           </p>
-          <button
-            type="button"
-            onClick={onBrowseCatalog}
-            className="px-6 py-3 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
+          <a
+            href="/"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              onBrowseCatalog();
+            }}
+            className="inline-flex items-center justify-center px-6 py-3 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
           >
             Browse Catalog
-          </button>
+          </a>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -71,9 +75,13 @@ export function WishlistView({
                 }}
                 className="group liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
               >
-                <button
-                  type="button"
-                  onClick={() => onSelectBook(book)}
+                <a
+                  href={`/books/${book.slug}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onSelectBook(book);
+                  }}
                   className="aspect-[3/4] bg-[#F5F5F7] overflow-hidden cursor-pointer block"
                 >
                   <BookImage
@@ -83,20 +91,24 @@ export function WishlistView({
                     author={book.author}
                     className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500 ease-out"
                   />
-                </button>
+                </a>
 
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div>
                     <p className="text-xs text-[#6E6E73] mb-1">
                       {book.category} · {book.author}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => onSelectBook(book)}
-                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#1873CC] text-left cursor-pointer"
+                    <a
+                      href={`/books/${book.slug}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onSelectBook(book);
+                      }}
+                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#1873CC] text-left cursor-pointer block"
                     >
                       {book.title}
-                    </button>
+                    </a>
                     <p className="text-xs text-[#515154] mt-1 tabular-nums">
                       Preferred: {edition.label} · {formatBookAmount(edition.kesPrice)}
                     </p>

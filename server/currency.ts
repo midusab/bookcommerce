@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import process from 'node:process';
-import { getServerBookById, normalizeServerFormat, type ServerBookFormat } from './catalog.ts';
+import {
+  getEffectiveServerKesPrice,
+  getServerBookById,
+  normalizeServerFormat,
+  type ServerBookFormat,
+} from './catalog.ts';
 import {
   insertCurrencyQuote,
   type LedgerCurrencyQuote,
@@ -228,14 +233,14 @@ export async function createLockedCurrencyQuote(params: {
 
   for (const entry of deduped.values()) {
     const book = getServerBookById(entry.bookId)!;
-    const edition = book.editions[entry.format];
+    const effectiveKesPrice = getEffectiveServerKesPrice(book.id, entry.format);
     const unitConverted = convertKesAmount(
-      edition.kesPrice,
+      effectiveKesPrice,
       resolution.currency,
       fx.rates,
       rounding.step
     );
-    baseAmountKes += edition.kesPrice;
+    baseAmountKes += effectiveKesPrice;
     convertedTotal =
       resolution.currency === 'KES'
         ? baseAmountKes
@@ -247,7 +252,7 @@ export async function createLockedCurrencyQuote(params: {
       author: book.author,
       format: entry.format,
       quantity: 1,
-      baseKesPrice: edition.kesPrice,
+      baseKesPrice: effectiveKesPrice,
       unitAmount: unitConverted,
       coverImage: book.coverImage,
     });

@@ -1,0 +1,952 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Lock, ShieldCheck } from 'lucide-react';
+import { convertKesWithRates, formatCurrency, formatKES, getBookById } from '../../data/books';
+import { useStore } from '../../context/StoreContext';
+import type {
+  CurrencyCode,
+  CurrencyQuoteDto,
+  ServerOrderDto,
+  ServerPaymentDto,
+} from '../../types/bookstore';
+import { launchFlutterwaveInline } from '../../utils/flutterwave';
+import { getDefaultPaymentMethod } from '../../utils/geolocation';
+import { CheckoutError, type CheckoutErrorState } from './CheckoutError';
+import { CheckoutSuccess } from './CheckoutSuccess';
+import { CurrencySelector } from './CurrencySelector';
+import { normalizeKenyanPhone } from './MpesaCheckout';
+import { OrderSummary } from './OrderSummary';
+import { PaymentMethodSelector, type ActiveCheckoutMethod } from './PaymentMethodSelector';
+import { PaymentStatus } from './PaymentStatus';
+
+const LazyMpesaCheckout = lazy(() =>
+  import('./MpesaCheckout').then((m) => ({ default: m.MpesaCheckout }))
+);
+
+const LazyFlutterwaveCheckout = lazy(() =>
+  import('./FlutterwaveCheckout').then((m) => ({ default: m.FlutterwaveCheckout }))
+);
+
+interface CheckoutPageProps {
+  onBack: () => void;
+  onOpenCart: () => void;
+  onOrderComplete: () => void;
+}
+
+function maskPhoneNumber(normalized254: string): string {
+  if (normalized254.length < 6) return normalized254;
+  return `+${normalized254.slice(0, 3)} ••• ••${normalized254.slice(-2)}`;
+}
+
+export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPageProps) {
+  const {
+    user,
+    cart,
+    signInWithGoogle,
+    authLoading,
+    visitorLocation,
+    selectedCurrency,
+    setSelectedCurrency,
+    merchantCurrencies,
+    currencyFallbackNotice,
+    fxRates,
+    roundingStep,
+    gatewayConfig,
+    createCheckoutQuote,
+    initiateMpesaCheckout,
+    initiateFlutterwaveCheckout,
+    verifyFlutterwaveCheckout,
+    pollPaymentStatus,
+    showToast,
+  } = useStore();
+
+  // Customer info (minimal digital fields: full name & receipt email)
+  const [customerName, setCustomerName] = useState(user?.displayName || '');
+  const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+  const prefilledUidRef = useRef<string | null>(user?.uid || null);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      prefilledUidRef.current = null;
+      return;
+    }
+    if (prefilledUidRef.current !== user.uid) {
+      prefilledUidRef.current = user.uid;
+      if (user.displayName) setCustomerName(user.displayName);
+      if (user.email) setCustomerEmail(user.email);
+    }
+  }, [user]);
+
+  // Payment method selection (country-aware default)
+  const [paymentMethod, setPaymentMethod] = useState<ActiveCheckoutMethod>(() => {
+    const def = getDefaultPaymentMethod(visitorLocation);
+    return def === 'mpesa' ? 'mpesa' : 'flutterwave_card';
+  });
+
+  const prevCountryRef = useRef<string>(visitorLocation.countryCode);
+  useEffect(() => {
+    if (prevCountryRef.current !== visitorLocation.countryCode) {
+      prevCountryRef.current = visitorLocation.countryCode;
+      setPaymentMethod(visitorLocation.countryCode === 'KE' ? 'mpesa' : 'flutterwave_card');
+    }
+  }, [visitorLocation.countryCode]);
+
+  // Backend-locked quote state
+  const [lockedQuote, setLockedQuote] = useState<CurrencyQuoteDto | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Payment & lifecycle state
+  const [mpesaPhone, setMpesaPhone] = useState('');
+  const [processingMode, setProcessingMode] = useState<'idle' | 'processing' | 'awaiting_mpesa'>(
+    'idle'
+  );
+  const [processingDetail, setProcessingDetail] = useState<string | null>(null);
+  const [activeTxRef, setActiveTxRef] = useState<string | null>(null);
+  const [activeOrderNumber, setActiveOrderNumber] = useState<string | undefined>(undefined);
+  const [maskedMpesaPhone, setMaskedMpesaPhone] = useState<string | undefined>(undefined);
+  const [checkingTxStatus, setCheckingTxStatus] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<CheckoutErrorState | null>(null);
+  const [completedReceipt, setCompletedReceipt] = useState<{
+    order: ServerOrderDto;
+    payment: ServerPaymentDto | null;
+  } | null>(null);
+
+  const submissionLockRef = useRef(false);
+  const pollTimerRef = useRef<number | null>(null);
+  const pollStartedAtRef = useRef<number>(0);
+
+  const paymentInFlight = processingMode !== 'idle';
+
+  // Live 1s clock for locked quote countdown
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Cleanup M-Pesa polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const quoteRemainingMs = lockedQuote ? Math.max(0, lockedQuote.expiresAtMs - nowMs) : 0;
+  const isQuoteExpired = Boolean(lockedQuote && quoteRemainingMs <= 0);
+
+  const baseCartKes = useMemo(
+    () =>
+      cart.reduce((sum, item) => {
+        const book = getBookById(item.bookId);
+        return book ? sum + book.editions[item.format].kesPrice : sum;
+      }, 0),
+    [cart]
+  );
+
+  // Preview estimates for CurrencySelector options only (authoritative checkout total comes exclusively from lockedQuote)
+  const currencyPreviewAmounts = useMemo(() => {
+    const map: Partial<Record<CurrencyCode, number>> = {};
+    for (const code of merchantCurrencies) {
+      if (code === 'KES') {
+        map.KES = baseCartKes;
+      } else {
+        const sum = cart.reduce((acc, item) => {
+          const book = getBookById(item.bookId);
+          if (!book) return acc;
+          return acc + convertKesWithRates(book.editions[item.format].kesPrice, code, fxRates, roundingStep);
+        }, 0);
+        map[code] = Math.round(sum * 100) / 100;
+      }
+    }
+    return map;
+  }, [cart, baseCartKes, merchantCurrencies, fxRates, roundingStep]);
+
+  const cartFingerprint = useMemo(
+    () =>
+      cart
+        .map((c) => `${c.bookId}:${c.format}`)
+        .sort()
+        .join('|'),
+    [cart]
+  );
+
+  const lockQuote = useCallback(
+    async (currencyOverride?: CurrencyCode): Promise<CurrencyQuoteDto | null> => {
+      if (!user || cart.length === 0) return null;
+      setQuoteLoading(true);
+      try {
+        const quote = await createCheckoutQuote(currencyOverride);
+        setLockedQuote(quote);
+        return quote;
+      } catch (err) {
+        setCheckoutError({
+          kind: 'network',
+          title: 'Unable to fetch payment quote',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Could not reach the pricing server. Please check your connection and try again.',
+        });
+        return null;
+      } finally {
+        setQuoteLoading(false);
+      }
+    },
+    [user, cart.length, createCheckoutQuote]
+  );
+
+  // Automatically lock an authoritative backend quote on checkout entry & cart updates
+  useEffect(() => {
+    if (!user || cart.length === 0 || paymentInFlight || completedReceipt) return;
+    const effectiveCurrency: CurrencyCode =
+      paymentMethod === 'mpesa' ? 'KES' : selectedCurrency;
+    if (paymentMethod === 'mpesa' && selectedCurrency !== 'KES') {
+      setSelectedCurrency('KES');
+    }
+    void lockQuote(effectiveCurrency);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, cartFingerprint]);
+
+  // M-Pesa background status polling
+  useEffect(() => {
+    if (processingMode !== 'awaiting_mpesa' || !activeTxRef) return;
+
+    pollStartedAtRef.current = Date.now();
+    const poll = async () => {
+      try {
+        const result = await pollPaymentStatus(activeTxRef);
+        const orderStatus = result.order?.status;
+
+        if (orderStatus === 'PAID' && result.order) {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          submissionLockRef.current = false;
+          setProcessingMode('idle');
+          setProcessingDetail(null);
+          setActiveTxRef(null);
+          setCheckoutError(null);
+          setCompletedReceipt({ order: result.order, payment: result.payment });
+          showToast(`Payment confirmed for ${result.order.orderNumber}`);
+          return;
+        }
+
+        if (orderStatus === 'CANCELLED') {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          submissionLockRef.current = false;
+          setProcessingMode('idle');
+          setProcessingDetail(null);
+          setActiveTxRef(null);
+          setCheckoutError({
+            kind: 'cancelled',
+            title: 'M-Pesa prompt cancelled',
+            message:
+              'You cancelled the M-Pesa prompt on your phone. Your bag and details are preserved whenever you are ready to try again.',
+          });
+          return;
+        }
+
+        if (orderStatus === 'FAILED') {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          submissionLockRef.current = false;
+          setProcessingMode('idle');
+          setProcessingDetail(null);
+          setActiveTxRef(null);
+          setCheckoutError({
+            kind: 'failed',
+            title: 'M-Pesa payment was not completed',
+            message:
+              result.payment?.statusReason ||
+              'The transaction could not be completed. Confirm your M-Pesa PIN and balance, then try again.',
+          });
+          return;
+        }
+
+        if (Date.now() - pollStartedAtRef.current > 120_000) {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          submissionLockRef.current = false;
+          setProcessingMode('idle');
+          setProcessingDetail(null);
+          setCheckoutError({
+            kind: 'network',
+            title: 'Confirmation taking longer than usual',
+            message:
+              'If you already entered your M-Pesa PIN on your handset, check your transaction status before starting another payment.',
+            txRef: activeTxRef,
+          });
+        }
+      } catch {
+        // Keep polling through brief transient network hiccups
+      }
+    };
+
+    pollTimerRef.current = window.setInterval(() => {
+      void poll();
+    }, 2500);
+
+    return () => {
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [processingMode, activeTxRef, pollPaymentStatus, showToast]);
+
+  const handleManualCheckStatus = async (txRefToCheck: string) => {
+    setCheckingTxStatus(true);
+    try {
+      const res = await pollPaymentStatus(txRefToCheck);
+      if (res.order?.status === 'PAID') {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError(null);
+        setCompletedReceipt({ order: res.order, payment: res.payment });
+        showToast(`Payment confirmed for ${res.order.orderNumber}`);
+        return;
+      }
+      if (res.order?.status === 'CANCELLED') {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError({
+          kind: 'cancelled',
+          title: 'Payment cancelled',
+          message: 'This payment was cancelled. No charge was completed.',
+        });
+        return;
+      }
+      if (res.order?.status === 'FAILED') {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError({
+          kind: 'failed',
+          title: 'Payment declined',
+          message: res.payment?.statusReason || 'The provider could not complete this payment.',
+        });
+        return;
+      }
+
+      setCheckoutError({
+        kind: 'network',
+        title: 'Still awaiting provider confirmation',
+        message:
+          'We have not received final confirmation yet. Wait a few seconds and check status again, or check My Library.',
+        txRef: txRefToCheck,
+      });
+    } catch (err) {
+      setCheckoutError({
+        kind: 'network',
+        title: 'Network interruption while verifying',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach the verification server. Please check your connection and try again.',
+        txRef: txRefToCheck,
+      });
+    } finally {
+      setCheckingTxStatus(false);
+    }
+  };
+
+  const handleCurrencyChange = async (nextCurrency: CurrencyCode) => {
+    if (paymentInFlight || submissionLockRef.current) return;
+    setCheckoutError(null);
+    setSelectedCurrency(nextCurrency);
+    if (nextCurrency !== 'KES' && paymentMethod === 'mpesa') {
+      setPaymentMethod('flutterwave_card');
+    }
+    await lockQuote(nextCurrency);
+  };
+
+  const handlePaymentMethodChange = async (method: ActiveCheckoutMethod) => {
+    if (paymentInFlight || submissionLockRef.current) return;
+    setCheckoutError(null);
+    setPaymentMethod(method);
+    if (method === 'mpesa' && (selectedCurrency !== 'KES' || lockedQuote?.paymentCurrency !== 'KES')) {
+      setSelectedCurrency('KES');
+      await lockQuote('KES');
+    }
+  };
+
+  const validateCustomerFields = (): { name: string; email: string } | null => {
+    const cleanName = (customerName || user?.displayName || '').trim();
+    const cleanEmail = (customerEmail || user?.email || '').trim();
+    if (cleanName.length < 2) {
+      setCheckoutError({
+        kind: 'failed',
+        title: 'Full name required',
+        message: 'Please enter your full name for your digital receipt.',
+      });
+      return null;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setCheckoutError({
+        kind: 'failed',
+        title: 'Valid receipt email required',
+        message: 'Please enter a valid email address so we can attach your receipt.',
+      });
+      return null;
+    }
+    return { name: cleanName, email: cleanEmail };
+  };
+
+  const handleExpiredQuoteFlow = async (
+    targetCurrency: CurrencyCode,
+    previousAmount?: number
+  ) => {
+    const refreshed = await lockQuote(targetCurrency);
+    if (!refreshed) return;
+    setCheckoutError({
+      kind: 'expired_quote',
+      title: 'Exchange-rate quote refreshed',
+      message:
+        'Your 15-minute checkout quote expired before payment began. Please review and confirm the updated amount below before paying.',
+      previousAmount,
+      updatedAmount: refreshed.convertedAmount,
+      currency: refreshed.paymentCurrency,
+    });
+  };
+
+  const handleInitiatePayment = async () => {
+    if (submissionLockRef.current || paymentInFlight) return;
+    setCheckoutError(null);
+
+    if (!user) {
+      setCheckoutError({
+        kind: 'failed',
+        title: 'Sign in required',
+        message: 'Please sign in with Google to lock your price quote and complete checkout.',
+      });
+      return;
+    }
+
+    // Prevent opening a second parallel session if an unconfirmed txRef exists from a network drop
+    if (activeTxRef) {
+      setCheckoutError({
+        kind: 'network',
+        title: 'Previous payment check required',
+        message:
+          'You have a recent payment attempt waiting for verification. Check its transaction status first to avoid duplicate charges.',
+        txRef: activeTxRef,
+      });
+      return;
+    }
+
+    const contact = validateCustomerFields();
+    if (!contact) return;
+
+    const targetCurrency: CurrencyCode = paymentMethod === 'mpesa' ? 'KES' : selectedCurrency;
+    const activeQuote = lockedQuote;
+
+    if (
+      !activeQuote ||
+      activeQuote.paymentCurrency !== targetCurrency ||
+      activeQuote.expiresAtMs <= Date.now()
+    ) {
+      await handleExpiredQuoteFlow(targetCurrency, activeQuote?.convertedAmount);
+      return;
+    }
+
+    if (paymentMethod === 'mpesa') {
+      const normalized = normalizeKenyanPhone(mpesaPhone);
+      if (!normalized) {
+        setCheckoutError({
+          kind: 'failed',
+          title: 'Invalid Kenyan phone number',
+          message:
+            'Please enter a valid Safaricom M-Pesa phone number (e.g. +254 712 345 678 or 0712 345 678).',
+        });
+        return;
+      }
+
+      submissionLockRef.current = true;
+      setProcessingMode('processing');
+      setProcessingDetail(`Sending Safaricom STK Push for ${formatKES(activeQuote.baseAmountKes)}...`);
+      setMaskedMpesaPhone(maskPhoneNumber(normalized));
+
+      try {
+        const res = await initiateMpesaCheckout({
+          quoteId: activeQuote.id,
+          customerName: contact.name,
+          customerEmail: contact.email,
+          phoneNumber: normalized,
+          countryCode: visitorLocation.countryCode,
+        });
+        setActiveOrderNumber(res.order.orderNumber);
+        setActiveTxRef(res.payment.transactionRef);
+        setProcessingDetail(res.stkPrompt.customerMessage);
+        setProcessingMode('awaiting_mpesa');
+      } catch (err) {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+
+        const code = (err as Error & { code?: string })?.code;
+        if (code === 'QUOTE_EXPIRED') {
+          await handleExpiredQuoteFlow('KES', activeQuote.convertedAmount);
+          return;
+        }
+        const isNetworkFailure = err instanceof TypeError;
+        setCheckoutError({
+          kind: isNetworkFailure ? 'network' : 'failed',
+          title: isNetworkFailure ? 'Connection interrupted' : 'Unable to send M-Pesa prompt',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Could not reach M-Pesa Daraja. Please try again.',
+        });
+      }
+      return;
+    }
+
+    // International Card via Flutterwave Inline v3
+    submissionLockRef.current = true;
+    setProcessingMode('processing');
+    setProcessingDetail('Preparing secure card checkout...');
+
+    let initiatedTxRef: string | null = null;
+    try {
+      const init = await initiateFlutterwaveCheckout({
+        quoteId: activeQuote.id,
+        customerName: contact.name,
+        customerEmail: contact.email,
+        countryCode: visitorLocation.countryCode,
+      });
+
+      initiatedTxRef = init.payment.transactionRef;
+      setActiveOrderNumber(init.order.orderNumber);
+      setActiveTxRef(initiatedTxRef);
+      setProcessingDetail('Complete your card details in the secure Flutterwave window...');
+
+      const modalResult = await launchFlutterwaveInline(init.flutterwaveConfig);
+
+      if (modalResult.status === 'cancelled' || !modalResult.transactionId) {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError({
+          kind: 'cancelled',
+          title: 'Card checkout cancelled',
+          message:
+            'You closed the payment window before completing your card payment. Your bag and details are still saved.',
+        });
+        return;
+      }
+
+      setProcessingDetail('Verifying payment with Flutterwave...');
+      const verification = await verifyFlutterwaveCheckout({
+        transactionId: modalResult.transactionId,
+        txRef: modalResult.txRef || initiatedTxRef,
+      });
+
+      if (verification.verified && verification.order?.status === 'PAID') {
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError(null);
+        setCompletedReceipt({
+          order: verification.order,
+          payment: verification.payment ?? null,
+        });
+        showToast(`Payment verified for ${verification.order.orderNumber}`);
+        return;
+      }
+
+      submissionLockRef.current = false;
+      setProcessingMode('idle');
+      setProcessingDetail(null);
+      setActiveTxRef(null);
+      setCheckoutError({
+        kind: 'failed',
+        title: 'Card payment not verified',
+        message:
+          verification.error ||
+          'Flutterwave did not confirm this transaction. Please review your card details or try again.',
+      });
+    } catch (err) {
+      submissionLockRef.current = false;
+      setProcessingMode('idle');
+      setProcessingDetail(null);
+
+      const code = (err as Error & { code?: string })?.code;
+      if (code === 'QUOTE_EXPIRED') {
+        setActiveTxRef(null);
+        await handleExpiredQuoteFlow(targetCurrency, activeQuote.convertedAmount);
+        return;
+      }
+
+      const isNetworkOrPostInit = Boolean(initiatedTxRef) || err instanceof TypeError;
+      if (!isNetworkOrPostInit) {
+        setActiveTxRef(null);
+      }
+      setCheckoutError({
+        kind: isNetworkOrPostInit ? 'network' : 'failed',
+        title: isNetworkOrPostInit ? 'Verification interrupted' : 'Card checkout failed',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to complete Flutterwave checkout right now.',
+        txRef: initiatedTxRef,
+      });
+    }
+  };
+
+  // State D: Dedicated In-Place Success Screen (renders even after cart is cleared)
+  if (completedReceipt) {
+    return (
+      <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12">
+        <CheckoutSuccess
+          order={completedReceipt.order}
+          payment={completedReceipt.payment}
+          onViewLibrary={onOrderComplete}
+          onContinueBrowsing={onBack}
+        />
+      </div>
+    );
+  }
+
+  // Empty cart fallback
+  if (cart.length === 0) {
+    return (
+      <div className="w-full px-4 sm:px-6 lg:px-10 py-16">
+        <div className="max-w-md mx-auto text-center space-y-4">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
+            Your reading bag is empty
+          </h1>
+          <p className="text-sm text-[#515154]">
+            Choose a PDF or EPUB edition from the catalog to proceed with checkout.
+          </p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[44px] px-6 py-2.5 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
+          >
+            Browse catalog
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const displayCurrency: CurrencyCode =
+    paymentMethod === 'mpesa' ? 'KES' : lockedQuote?.paymentCurrency || selectedCurrency;
+  const activeQuoteMatches = Boolean(
+    lockedQuote && lockedQuote.paymentCurrency === displayCurrency
+  );
+  const mobileBarAmount =
+    activeQuoteMatches && lockedQuote
+      ? paymentMethod === 'mpesa'
+        ? formatKES(lockedQuote.baseAmountKes)
+        : formatCurrency(lockedQuote.convertedAmount, displayCurrency)
+      : displayCurrency;
+
+  return (
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 pb-28 lg:pb-14">
+      <div className="max-w-6xl mx-auto space-y-8">
+        {/* Minimal Brand & Breadcrumb Header */}
+        <header className="pb-5 border-b border-black/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-1.5">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6E6E73]">
+              <button
+                type="button"
+                onClick={onBack}
+                className="hover:text-[#1D1D1F] transition-colors cursor-pointer"
+              >
+                Catalog
+              </button>
+              <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={onOpenCart}
+                className="hover:text-[#1D1D1F] transition-colors cursor-pointer"
+              >
+                Bag
+              </button>
+              <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+              <span className="text-[#1D1D1F] font-medium">Checkout</span>
+            </nav>
+
+            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
+              MeLibrary Checkout
+            </h1>
+          </div>
+
+          <p className="inline-flex items-center gap-1.5 text-xs text-[#6E6E73]">
+            <Lock className="w-3.5 h-3.5 text-[#1873CC] shrink-0" aria-hidden="true" />
+            <span>Encrypted payment processing · Instant digital delivery</span>
+          </p>
+        </header>
+
+        {!user ? (
+          <section className="max-w-lg py-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-[#1873CC]" aria-hidden="true" />
+              <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
+                Sign in to lock your quote and pay
+              </h2>
+            </div>
+            <p className="text-sm text-[#515154] leading-relaxed">
+              Sign in with Google so MeLibrary can attach your verified receipt and unlock
+              permanent EPUB and PDF downloads in your library.
+            </p>
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={signInWithGoogle}
+              className="min-h-[48px] w-full sm:w-auto px-6 py-3 liquid-cta-blue text-sm font-semibold rounded-xl disabled:opacity-60 cursor-pointer"
+            >
+              {authLoading ? 'Connecting...' : 'Continue with Google'}
+            </button>
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* RIGHT ON DESKTOP / TOP COLLAPSIBLE ON MOBILE */}
+            <div className="lg:col-span-5 lg:order-2">
+              <OrderSummary
+                cart={cart}
+                lockedQuote={lockedQuote}
+                displayCurrency={displayCurrency}
+                quoteLoading={quoteLoading}
+                quoteRemainingMs={quoteRemainingMs}
+                isQuoteExpired={isQuoteExpired}
+                paymentInFlight={paymentInFlight}
+                onRefreshQuote={() => void lockQuote(displayCurrency)}
+                onEditBag={onOpenCart}
+              />
+            </div>
+
+            {/* LEFT SECTION: CUSTOMER, CURRENCY, PAYMENT METHOD, ACTIVE INTERFACE */}
+            <div className="lg:col-span-7 lg:order-1 space-y-7">
+              {/* States E / F / G / H Banner */}
+              {checkoutError && (
+                <CheckoutError
+                  error={checkoutError}
+                  checkingStatus={checkingTxStatus}
+                  refreshingQuote={quoteLoading}
+                  onRetry={() => {
+                    setCheckoutError(null);
+                    setActiveTxRef(null);
+                  }}
+                  onCheckTransactionStatus={(txRef) => void handleManualCheckStatus(txRef)}
+                  onConfirmUpdatedQuote={() => {
+                    setCheckoutError(null);
+                  }}
+                  onDismiss={() => setCheckoutError(null)}
+                />
+              )}
+
+              {/* States B & C: Processing / Awaiting M-Pesa PIN */}
+              {paymentInFlight ? (
+                <PaymentStatus
+                  mode={processingMode === 'awaiting_mpesa' ? 'awaiting_mpesa' : 'processing'}
+                  orderNumber={activeOrderNumber}
+                  txRef={activeTxRef}
+                  maskedPhone={maskedMpesaPhone}
+                  amount={
+                    lockedQuote
+                      ? paymentMethod === 'mpesa'
+                        ? lockedQuote.baseAmountKes
+                        : lockedQuote.convertedAmount
+                      : baseCartKes
+                  }
+                  currency={displayCurrency}
+                  statusDetail={processingDetail}
+                  checkingStatus={checkingTxStatus}
+                  onCheckStatus={
+                    activeTxRef ? () => void handleManualCheckStatus(activeTxRef) : undefined
+                  }
+                />
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleInitiatePayment();
+                  }}
+                  className="space-y-7"
+                >
+                  {/* 1. Customer Information (Minimal Digital Intake) */}
+                  <section aria-labelledby="checkout-customer-heading" className="space-y-3.5">
+                    <h2
+                      id="checkout-customer-heading"
+                      className="font-serif text-lg font-semibold text-[#1D1D1F]"
+                    >
+                      Customer information
+                    </h2>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="checkout-full-name"
+                          className="block text-xs font-medium text-[#515154] mb-1.5"
+                        >
+                          Full name
+                        </label>
+                        <input
+                          id="checkout-full-name"
+                          type="text"
+                          autoComplete="name"
+                          required
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="checkout-receipt-email"
+                          className="block text-xs font-medium text-[#515154] mb-1.5"
+                        >
+                          Receipt email
+                        </label>
+                        <input
+                          id="checkout-receipt-email"
+                          type="email"
+                          autoComplete="email"
+                          required
+                          value={customerEmail}
+                          onChange={(e) => setCustomerEmail(e.target.value)}
+                          className="w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* 2. Searchable Currency Selector */}
+                  <section aria-label="Currency selection" className="pt-5 border-t border-black/[0.08]">
+                    <CurrencySelector
+                      selectedCurrency={displayCurrency}
+                      merchantCurrencies={merchantCurrencies}
+                      detectedCountryName={visitorLocation.countryName}
+                      fallbackNotice={lockedQuote?.fallbackNotice || currencyFallbackNotice}
+                      lockedQuoteAmount={lockedQuote?.convertedAmount ?? null}
+                      lockedQuoteCurrency={lockedQuote?.paymentCurrency ?? null}
+                      previewAmounts={currencyPreviewAmounts}
+                      disabled={quoteLoading || paymentInFlight}
+                      onSelectCurrency={(code) => void handleCurrencyChange(code)}
+                    />
+                  </section>
+
+                  {/* 3. Country-Aware Payment Method Selector */}
+                  <section aria-label="Payment method selection" className="pt-5 border-t border-black/[0.08]">
+                    <PaymentMethodSelector
+                      countryCode={visitorLocation.countryCode}
+                      mpesaRegionSupported={visitorLocation.mpesaSupported}
+                      selectedCurrency={displayCurrency}
+                      paymentMethod={paymentMethod}
+                      disabled={quoteLoading || paymentInFlight}
+                      onSelectMethod={(m) => void handlePaymentMethodChange(m)}
+                    />
+                  </section>
+
+                  {/* 4. Lazy-Loaded Payment Interface */}
+                  <section aria-label="Payment details">
+                    <Suspense
+                      fallback={
+                        <div className="bg-[#F5F5F7] border border-black/[0.08] rounded-2xl p-5 space-y-3 animate-pulse">
+                          <div className="h-4 w-36 bg-[#E5E5EA] rounded" />
+                          <div className="h-12 w-full bg-[#E5E5EA] rounded-xl" />
+                          <div className="h-12 w-full bg-[#E5E5EA] rounded-xl" />
+                        </div>
+                      }
+                    >
+                      {paymentMethod === 'mpesa' ? (
+                        <LazyMpesaCheckout
+                          phoneNumber={mpesaPhone}
+                          amountKes={activeQuoteMatches ? lockedQuote?.baseAmountKes ?? null : null}
+                          gatewayConfig={gatewayConfig}
+                          quoteLoading={quoteLoading}
+                          isQuoteExpired={isQuoteExpired}
+                          disabled={paymentInFlight}
+                          onPhoneChange={setMpesaPhone}
+                          onSubmit={() => void handleInitiatePayment()}
+                        />
+                      ) : (
+                        <LazyFlutterwaveCheckout
+                          currency={displayCurrency}
+                          amount={activeQuoteMatches ? lockedQuote?.convertedAmount ?? null : null}
+                          gatewayConfig={gatewayConfig}
+                          quoteLoading={quoteLoading}
+                          isQuoteExpired={isQuoteExpired}
+                          disabled={paymentInFlight}
+                          onSubmit={() => void handleInitiatePayment()}
+                        />
+                      )}
+                    </Suspense>
+                  </section>
+
+                  {/* 5. Discreet Trust & Policy Footer */}
+                  <footer className="pt-5 border-t border-black/[0.08] space-y-1.5 text-xs text-[#6E6E73]">
+                    <p>
+                      Payments are encrypted and verified directly with Safaricom M-Pesa Daraja and
+                      Flutterwave before digital downloads are unlocked.
+                    </p>
+                    <p>
+                      Digital delivery: instant EPUB &amp; PDF access in My Library. Refunds apply to
+                      unretrieved files or duplicate charges — contact{' '}
+                      <a
+                        href="mailto:support@melibrary.com"
+                        className="text-[#1873CC] hover:underline"
+                      >
+                        support@melibrary.com
+                      </a>
+                      .
+                    </p>
+                  </footer>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile Sticky Bottom Payment Bar (<= 15% viewport height) */}
+      {user && !paymentInFlight && (
+        <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#6E6E73] truncate">
+              {paymentMethod === 'mpesa' ? 'M-Pesa · KES' : `Card · ${displayCurrency}`}
+            </p>
+            <p className="text-base font-semibold text-[#1D1D1F] tabular-nums truncate">
+              {mobileBarAmount}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={quoteLoading || !activeQuoteMatches}
+            onClick={() => {
+              if (isQuoteExpired) {
+                void lockQuote(displayCurrency);
+              } else {
+                void handleInitiatePayment();
+              }
+            }}
+            className="min-h-[44px] px-5 py-2.5 liquid-cta-blue text-sm font-semibold rounded-xl whitespace-nowrap shrink-0 disabled:opacity-55 cursor-pointer"
+          >
+            {isQuoteExpired ? 'Refresh quote' : 'Pay securely'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

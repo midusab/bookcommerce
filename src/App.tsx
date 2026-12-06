@@ -26,8 +26,9 @@ import { BasedOnReading } from './components/BasedOnReading';
 import { BookCard } from './components/BookCard';
 import { BookDetailView } from './components/BookDetailView';
 import { CartDrawer } from './components/CartDrawer';
-import { CheckoutView } from './components/CheckoutView';
+import { CheckoutPage } from './components/checkout/CheckoutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FlashSaleSection } from './components/FlashSaleSection';
 import { HeroShowcase } from './components/HeroShowcase';
 import { Navbar, type ActiveView } from './components/Navbar';
 import { OrdersView } from './components/OrdersView';
@@ -38,6 +39,7 @@ import {
   BOOKS,
 } from './data/books';
 import type { Book, BookCategory, BookFormat, CurrencyCode } from './types/bookstore';
+import { applyPageSeo } from './utils/seo';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
@@ -53,12 +55,44 @@ const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
   Science: Compass,
 };
 
+function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
+  if (typeof window === 'undefined') {
+    return { view: 'home', book: null };
+  }
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const bookPathMatch = pathname.match(/^\/books\/([^/]+)$/i);
+  if (bookPathMatch && bookPathMatch[1]) {
+    const slug = decodeURIComponent(bookPathMatch[1]).toLowerCase();
+    const found = BOOKS.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
+    if (found) {
+      return { view: 'book', book: found };
+    }
+  }
+
+  const queryBook = new URLSearchParams(window.location.search).get('book');
+  if (queryBook) {
+    const slug = queryBook.trim().toLowerCase();
+    const found = BOOKS.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
+    if (found) {
+      return { view: 'book', book: found };
+    }
+  }
+
+  if (pathname === '/checkout') return { view: 'checkout', book: null };
+  if (pathname === '/orders') return { view: 'orders', book: null };
+  if (pathname === '/wishlist') return { view: 'wishlist', book: null };
+  if (pathname === '/account') return { view: 'account', book: null };
+
+  return { view: 'home', book: null };
+}
+
 function BookstoreShell() {
   const {
     user,
     recommendedBooks,
     purchaseRecommendations,
     recordBookView,
+    getReviewsForBook,
     subscribeToNewsletter,
     toastMessage,
     clearToast,
@@ -68,15 +102,9 @@ function BookstoreShell() {
     currencyFallbackNotice,
   } = useStore();
 
-  const [initialBook] = useState<Book | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const param = new URLSearchParams(window.location.search).get('book');
-    if (!param) return null;
-    return BOOKS.find((b) => b.slug === param || b.id === param) ?? null;
-  });
-
-  const [activeView, setActiveView] = useState<ActiveView>(initialBook ? 'book' : 'home');
-  const [selectedBook, setSelectedBook] = useState<Book | null>(initialBook);
+  const [initialRoute] = useState(() => resolveRouteFromLocation());
+  const [activeView, setActiveView] = useState<ActiveView>(initialRoute.view);
+  const [selectedBook, setSelectedBook] = useState<Book | null>(initialRoute.book);
   const [cartOpen, setCartOpen] = useState(false);
 
   // Footer newsletter state
@@ -92,45 +120,54 @@ function BookstoreShell() {
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const syncBookUrlParam = (slug: string | null, push = false) => {
+  const syncRouteUrl = (view: ActiveView, bookSlug: string | null, push = false) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
-    const currentSlug = url.searchParams.get('book');
-    if (slug) {
-      url.searchParams.set('book', slug);
+    url.searchParams.delete('book');
+    const targetPath =
+      view === 'book' && bookSlug
+        ? `/books/${encodeURIComponent(bookSlug)}`
+        : view === 'home'
+          ? '/'
+          : `/${view}`;
+    const changed = window.location.pathname !== targetPath || url.search !== window.location.search;
+    url.pathname = targetPath;
+    if (push && changed) {
+      window.history.pushState({ view, book: bookSlug }, '', url.toString());
     } else {
-      url.searchParams.delete('book');
-    }
-    if (push && currentSlug !== slug) {
-      window.history.pushState({ view: slug ? 'book' : 'home', book: slug }, '', url.toString());
-    } else {
-      window.history.replaceState({ view: slug ? 'book' : 'home', book: slug }, '', url.toString());
+      window.history.replaceState({ view, book: bookSlug }, '', url.toString());
     }
   };
 
   useEffect(() => {
     const handlePopState = () => {
-      const param = new URLSearchParams(window.location.search).get('book');
-      if (param) {
-        const found = BOOKS.find((b) => b.slug === param || b.id === param) ?? null;
-        if (found) {
-          setSelectedBook(found);
-          setActiveView('book');
-          window.scrollTo({ top: 0, behavior: 'auto' });
-          return;
-        }
-      }
-      setSelectedBook(null);
-      setActiveView('home');
+      const next = resolveRouteFromLocation();
+      setSelectedBook(next.book);
+      setActiveView(next.view);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const selectedBookReviews = useMemo(
+    () => (selectedBook ? getReviewsForBook(selectedBook.id) : []),
+    [selectedBook, getReviewsForBook]
+  );
+
+  useEffect(() => {
+    applyPageSeo({
+      activeView,
+      selectedBook,
+      reviewsForSelectedBook: selectedBookReviews,
+    });
+  }, [activeView, selectedBook, selectedBookReviews]);
+
   const navigateTo = (view: ActiveView) => {
     setActiveView(view);
     if (view !== 'book') {
-      syncBookUrlParam(null, activeView === 'book');
+      setSelectedBook(null);
+      syncRouteUrl(view, null, true);
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -138,7 +175,7 @@ function BookstoreShell() {
   const handleSelectBook = (book: Book) => {
     setSelectedBook(book);
     setActiveView('book');
-    syncBookUrlParam(book.slug, true);
+    syncRouteUrl('book', book.slug, true);
     void recordBookView(book.id);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -264,7 +301,16 @@ function BookstoreShell() {
           >
         {activeView === 'home' && (
           <>
-            {/* Section 1: Animated Newly Published Books Showcase */}
+            {/* Section 1: Flash Sales (Jumia-style top promotional showcase) */}
+            <FlashSaleSection
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+              onSeeAll={() =>
+                document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' })
+              }
+            />
+
+            {/* Section 2: Animated Newly Published Books Showcase */}
             <HeroShowcase
               onSelectBook={handleSelectBook}
               onOpenCart={() => setCartOpen(true)}
@@ -659,7 +705,7 @@ function BookstoreShell() {
         )}
 
         {activeView === 'checkout' && (
-          <CheckoutView
+          <CheckoutPage
             onBack={() => navigateTo('home')}
             onOpenCart={() => setCartOpen(true)}
             onOrderComplete={() => navigateTo('orders')}
@@ -696,34 +742,53 @@ function BookstoreShell() {
                 aria-label="Footer Navigation"
                 className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#515154]"
               >
-                <button
-                  type="button"
-                  onClick={() => navigateTo('home')}
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateTo('home');
+                  }}
                   className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Catalog
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('wishlist')}
+                </a>
+                <a
+                  href="/wishlist"
+                  rel="nofollow"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateTo('wishlist');
+                  }}
                   className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Wishlist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('orders')}
+                </a>
+                <a
+                  href="/orders"
+                  rel="nofollow"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateTo('orders');
+                  }}
                   className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   My Library
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('account')}
+                </a>
+                <a
+                  href="/account"
+                  rel="nofollow"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateTo('account');
+                  }}
                   className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Account
-                </button>
+                </a>
               </nav>
             </div>
 

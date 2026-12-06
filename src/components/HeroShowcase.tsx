@@ -16,7 +16,7 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import { BOOKS } from '../data/books';
+import { BOOKS, getEffectiveKesPrice } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -214,10 +214,14 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                     className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col"
                   >
                     <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
-                      <button
-                        type="button"
+                      <a
+                        href={`/books/${book.slug}`}
                         tabIndex={isDuplicate ? -1 : 0}
-                        onClick={() => onSelectBook(book)}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          onSelectBook(book);
+                        }}
                         className="w-full h-full block cursor-pointer"
                         aria-label={`Open ${book.title}`}
                       >
@@ -228,7 +232,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                           author={book.author}
                           className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                         />
-                      </button>
+                      </a>
 
                       <button
                         type="button"
@@ -261,14 +265,18 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                             {book.publishedYear} · {book.category}
                           </span>
                         </p>
-                        <button
-                          type="button"
+                        <a
+                          href={`/books/${book.slug}`}
                           tabIndex={isDuplicate ? -1 : 0}
-                          onClick={() => onSelectBook(book)}
+                          onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                            e.preventDefault();
+                            onSelectBook(book);
+                          }}
                           className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors text-left truncate block w-full mt-0.5 cursor-pointer"
                         >
                           {book.title}
-                        </button>
+                        </a>
                         <p className="text-xs text-[#515154] truncate">{book.author}</p>
                       </div>
 
@@ -276,7 +284,10 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                         <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
                           From{' '}
                           {formatBookAmount(
-                            Math.min(book.editions.epub.kesPrice, book.editions.pdf.kesPrice)
+                            Math.min(
+                              getEffectiveKesPrice(book, 'epub'),
+                              getEffectiveKesPrice(book, 'pdf')
+                            )
                           )}
                         </span>
                         <button

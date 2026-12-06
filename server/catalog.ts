@@ -280,6 +280,38 @@ export const SERVER_CATALOG: ServerBook[] = [
   },
 ];
 
+export interface ServerFlashDeal {
+  bookId: string;
+  format: ServerBookFormat;
+  discountPercent: number;
+  flashKesPrice: number;
+}
+
+export const SERVER_FLASH_SALES: ServerFlashDeal[] = [
+  { bookId: 'silent-tides', format: 'epub', discountPercent: 25, flashKesPrice: 45 },
+  { bookId: 'brutal-architectures', format: 'pdf', discountPercent: 25, flashKesPrice: 90 },
+  { bookId: 'ferns-of-the-ancient-wood', format: 'epub', discountPercent: 20, flashKesPrice: 60 },
+  { bookId: 'mediterranean-harvest', format: 'pdf', discountPercent: 20, flashKesPrice: 72 },
+  { bookId: 'celestial-navigation', format: 'epub', discountPercent: 20, flashKesPrice: 68 },
+];
+
+export function getServerFlashDeal(
+  bookId: string,
+  format: ServerBookFormat
+): ServerFlashDeal | undefined {
+  return SERVER_FLASH_SALES.find((d) => d.bookId === bookId && d.format === format);
+}
+
+export function getEffectiveServerKesPrice(
+  bookId: string,
+  format: ServerBookFormat
+): number {
+  const book = getServerBookById(bookId);
+  if (!book) return 0;
+  const flash = getServerFlashDeal(bookId, format);
+  return flash ? flash.flashKesPrice : book.editions[format].kesPrice;
+}
+
 export function getServerBookById(id: string): ServerBook | undefined {
   return SERVER_CATALOG.find((b) => b.id === id);
 }

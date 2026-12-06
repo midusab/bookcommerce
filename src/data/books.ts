@@ -511,6 +511,67 @@ export const EDITORIAL_REVIEWS: ReviewItem[] = [
   },
 ];
 
+export interface FlashSaleDeal {
+  bookId: string;
+  format: BookFormat;
+  discountPercent: number;
+  flashKesPrice: number;
+  itemsLeft: number;
+  totalAllocation: number;
+}
+
+export const FLASH_SALE_DEALS: FlashSaleDeal[] = [
+  {
+    bookId: 'silent-tides',
+    format: 'epub',
+    discountPercent: 25,
+    flashKesPrice: 45,
+    itemsLeft: 7,
+    totalAllocation: 30,
+  },
+  {
+    bookId: 'brutal-architectures',
+    format: 'pdf',
+    discountPercent: 25,
+    flashKesPrice: 90,
+    itemsLeft: 4,
+    totalAllocation: 25,
+  },
+  {
+    bookId: 'ferns-of-the-ancient-wood',
+    format: 'epub',
+    discountPercent: 20,
+    flashKesPrice: 60,
+    itemsLeft: 9,
+    totalAllocation: 28,
+  },
+  {
+    bookId: 'mediterranean-harvest',
+    format: 'pdf',
+    discountPercent: 20,
+    flashKesPrice: 72,
+    itemsLeft: 5,
+    totalAllocation: 25,
+  },
+  {
+    bookId: 'celestial-navigation',
+    format: 'epub',
+    discountPercent: 20,
+    flashKesPrice: 68,
+    itemsLeft: 8,
+    totalAllocation: 28,
+  },
+];
+
+export function getFlashSaleDeal(bookId: string, format: BookFormat): FlashSaleDeal | undefined {
+  return FLASH_SALE_DEALS.find((deal) => deal.bookId === bookId && deal.format === format);
+}
+
+export function getEffectiveKesPrice(book: Book, format: BookFormat): number {
+  const flash = getFlashSaleDeal(book.id, format);
+  return flash ? flash.flashKesPrice : book.editions[format].kesPrice;
+}
+
 export function getBookById(id: string): Book | undefined {
   return BOOKS.find((b) => b.id === id);
 }

@@ -11,6 +11,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import type { Book, BookFormat } from '../types/bookstore';
 import { BookImage } from './BookImage';
 
@@ -57,6 +58,8 @@ export function BookCard({
 
   const saved = isInWishlist(book.id);
   const edition = book.editions[selectedFormat];
+  const flashDeal = getFlashSaleDeal(book.id, selectedFormat);
+  const effectiveKesPrice = getEffectiveKesPrice(book, selectedFormat);
   const bookReviews = getReviewsForBook(book.id);
   const avgRating =
     bookReviews.length > 0
@@ -83,9 +86,13 @@ export function BookCard({
       className="group flex flex-col liquid-glass-card rounded-2xl overflow-hidden"
     >
       <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
-        <button
-          type="button"
-          onClick={() => onSelect(book)}
+        <a
+          href={`/books/${book.slug}`}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            onSelect(book);
+          }}
           className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1E90FF]"
           aria-label={`View details for ${book.title} by ${book.author}`}
         >
@@ -96,7 +103,7 @@ export function BookCard({
             author={book.author}
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
           />
-        </button>
+        </a>
 
         <button
           type="button"
@@ -127,9 +134,13 @@ export function BookCard({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSelect(book)}
+          <a
+            href={`/books/${book.slug}`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              onSelect(book);
+            }}
             className="text-left block w-full cursor-pointer space-y-1.5"
           >
             <h3 className="font-serif text-lg font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors leading-snug">
@@ -138,7 +149,7 @@ export function BookCard({
             <p className="text-sm text-[#515154] line-clamp-2 leading-relaxed">
               {book.tagline}
             </p>
-          </button>
+          </a>
           {recommendationNote && (
             <p className="text-xs text-[#1873CC] font-medium pt-0.5 line-clamp-2">
               {recommendationNote}
@@ -187,32 +198,43 @@ export function BookCard({
               <span>Instant · {edition.fileSize}</span>
             </span>
             <motion.span
-              key={`${selectedFormat}-${selectedCurrency}-${edition.kesPrice}`}
+              key={`${selectedFormat}-${selectedCurrency}-${effectiveKesPrice}`}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="text-base font-semibold text-[#1D1D1F] tabular-nums"
+              className="inline-flex items-baseline gap-1.5 tabular-nums"
             >
-              {formatBookAmount(edition.kesPrice)}
+              {flashDeal && (
+                <span className="text-xs text-[#6E6E73] line-through">
+                  {formatBookAmount(edition.kesPrice)}
+                </span>
+              )}
+              <span className="text-base font-semibold text-[#1D1D1F]">
+                {formatBookAmount(effectiveKesPrice)}
+              </span>
             </motion.span>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSelect(book)}
+            <a
+              href={`/books/${book.slug}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onSelect(book);
+              }}
               className="flex-1 min-h-[42px] px-4 py-2 border border-black/10 bg-[#F5F5F7] hover:bg-[#EBEBEF] text-[#1D1D1F] text-xs sm:text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-4 h-4" />
               <span>Details</span>
-            </button>
+            </a>
 
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={handleQuickAdd}
               aria-label={`Add ${book.title} (${edition.label}) to bag`}
-              title={`Add ${edition.label} — ${formatBookAmount(edition.kesPrice)}`}
+              title={`Add ${edition.label} — ${formatBookAmount(effectiveKesPrice)}`}
               className="w-11 min-h-[42px] liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               {justAdded ? (

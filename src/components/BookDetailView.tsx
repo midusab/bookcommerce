@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import type { Book, BookFormat, ReviewItem } from '../types/bookstore';
 import { formatLabel, getProductPairings } from '../utils/recommendations';
 import { BookImage } from './BookImage';
@@ -112,8 +113,8 @@ export function BookDetailView({
 
   const shareUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}?book=${encodeURIComponent(book.slug)}`
-      : `?book=${encodeURIComponent(book.slug)}`;
+      ? `${window.location.origin}/books/${encodeURIComponent(book.slug)}`
+      : `/books/${encodeURIComponent(book.slug)}`;
   const shareSummary = `${book.title} by ${book.author} — MeLibrary`;
   const mailtoHref = `mailto:?subject=${encodeURIComponent(shareSummary)}&body=${encodeURIComponent(
     `Take a look at "${book.title}" by ${book.author} at MeLibrary:\n\n${shareUrl}`
@@ -155,6 +156,8 @@ export function BookDetailView({
   };
 
   const edition = book.editions[selectedFormat];
+  const flashDeal = getFlashSaleDeal(book.id, selectedFormat);
+  const effectiveKesPrice = getEffectiveKesPrice(book, selectedFormat);
   const saved = isInWishlist(book.id);
   const allBookReviews = getReviewsForBook(book.id);
   const pairedBooks = getProductPairings(book, orders, cart, 4);
@@ -238,14 +241,18 @@ export function BookDetailView({
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 pb-24 md:pb-14">
       {/* Back navigation */}
       <div className="mb-8 flex items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onBack}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            onBack();
+          }}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F5F5F7] border border-black/10 text-sm font-medium text-[#1D1D1F] hover:bg-black/[0.06] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Catalog</span>
-        </button>
+        </a>
       </div>
 
       {/* Contiguous Purchase Module */}
@@ -337,6 +344,8 @@ export function BookDetailView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {FORMAT_ORDER.map((fmt) => {
                   const ed = book.editions[fmt];
+                  const fmtFlash = getFlashSaleDeal(book.id, fmt);
+                  const fmtEffectiveKes = getEffectiveKesPrice(book, fmt);
                   const isSelected = selectedFormat === fmt;
                   const FormatIcon = FORMAT_ICONS[fmt];
                   return (
@@ -355,12 +364,20 @@ export function BookDetailView({
                           <FormatIcon className={`w-4 h-4 ${isSelected ? 'text-[#1873CC]' : 'text-[#6E6E73]'}`} />
                           <span>{ed.label}</span>
                         </span>
-                        <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                          {formatBookAmount(ed.kesPrice)}
+                        <span className="inline-flex items-baseline gap-1.5 tabular-nums">
+                          {fmtFlash && (
+                            <span className="text-xs text-[#6E6E73] line-through">
+                              {formatBookAmount(ed.kesPrice)}
+                            </span>
+                          )}
+                          <span className="text-sm font-semibold text-[#1D1D1F]">
+                            {formatBookAmount(fmtEffectiveKes)}
+                          </span>
                         </span>
                       </div>
                       <p className="text-xs text-[#6E6E73] leading-snug tabular-nums">
-                        Instant Download · {ed.fileSize}
+                        {fmtFlash ? `Flash Deal (-${fmtFlash.discountPercent}%) · ` : 'Instant Download · '}
+                        {ed.fileSize}
                       </p>
                     </button>
                   );
@@ -384,15 +401,23 @@ export function BookDetailView({
               <div className="mr-auto">
                 <p className="text-xs text-[#6E6E73] tabular-nums">
                   {edition.label} · {edition.fileSize}
+                  {flashDeal ? ` · Flash Deal (-${flashDeal.discountPercent}%)` : ''}
                 </p>
                 <motion.p
                   key={`${selectedFormat}-${selectedCurrency}`}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="text-2xl font-semibold text-[#1D1D1F] tabular-nums"
+                  className="inline-flex items-baseline gap-2 tabular-nums"
                 >
-                  {formatBookAmount(edition.kesPrice)}
+                  <span className="text-2xl font-semibold text-[#1D1D1F]">
+                    {formatBookAmount(effectiveKesPrice)}
+                  </span>
+                  {flashDeal && (
+                    <span className="text-sm text-[#6E6E73] line-through">
+                      {formatBookAmount(edition.kesPrice)}
+                    </span>
+                  )}
                 </motion.p>
               </div>
 
@@ -972,26 +997,34 @@ export function BookDetailView({
                 key={item.id}
                 className="group liquid-glass-card rounded-2xl p-4 flex items-center gap-4 hover:-translate-y-1"
               >
-                <button
-                  type="button"
-                  onClick={() => onSelectBook(item)}
-                  className="w-16 aspect-[3/4] bg-[#F5F5F7] rounded-xl overflow-hidden shrink-0 cursor-pointer"
+                <a
+                  href={`/books/${item.slug}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onSelectBook(item);
+                  }}
+                  className="w-16 aspect-[3/4] bg-[#F5F5F7] rounded-xl overflow-hidden shrink-0 cursor-pointer block"
                 >
                   <BookImage
                     src={item.coverImage}
                     alt={item.title}
                     className="w-full h-full object-cover"
                   />
-                </button>
+                </a>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-[#6E6E73] truncate">{reason}</p>
-                  <button
-                    type="button"
-                    onClick={() => onSelectBook(item)}
+                  <a
+                    href={`/books/${item.slug}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onSelectBook(item);
+                    }}
                     className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] truncate block w-full text-left cursor-pointer"
                   >
                     {item.title}
-                  </button>
+                  </a>
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
                       {formatBookAmount(pairedEdition.kesPrice)} {formatLabel(recommendedFormat)}
@@ -1023,7 +1056,7 @@ export function BookDetailView({
             {edition.label} · {edition.fileSize}
           </p>
           <p className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-            {formatBookAmount(edition.kesPrice)}
+            {formatBookAmount(effectiveKesPrice)}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">

@@ -46,6 +46,13 @@ import {
   queryMpesaStkPushStatus,
   verifyDarajaCallbackToken,
 } from './server/mpesa.ts';
+import {
+  getOriginFromRequest,
+  injectSeoIntoHtml,
+  renderRobotsTxt,
+  renderSitemapXml,
+  resolveSeoPayloadForRequest,
+} from './server/seo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -208,7 +215,23 @@ function createOrderNumber(): string {
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
   app.use('/api', express.json({ limit: '512kb' }));
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(renderRobotsTxt(getOriginFromRequest(req)));
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(renderSitemapXml(getOriginFromRequest(req)));
+  });
 
   app.get('/api/geo', async (req: Request, res: Response) => {
     try {
@@ -802,23 +825,65 @@ async function startServer() {
     }
   });
 
+  const isHtmlNavigationPath = (pathname: string): boolean => {
+    if (
+      pathname.startsWith('/api/') ||
+      pathname === '/api' ||
+      pathname.startsWith('/src/') ||
+      pathname.startsWith('/assets/') ||
+      pathname.startsWith('/@') ||
+      pathname.startsWith('/node_modules/')
+    ) {
+      return false;
+    }
+    return !/\.[a-z0-9]{1,8}$/i.test(pathname);
+  };
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.get('*', async (req, res, next) => {
+      if (!isHtmlNavigationPath(req.path)) {
+        next();
+        return;
+      }
+      try {
+        const templatePath = path.resolve(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(templatePath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const seo = resolveSeoPayloadForRequest(req);
+        const finalHtml = injectSeoIntoHtml(transformed, seo);
+        res.status(200);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Robots-Tag', seo.xRobotsTag);
+        res.send(finalHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
       const indexPath = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexPath)) {
-        res.sendFile(indexPath);
-      } else {
+      if (!fs.existsSync(indexPath)) {
         res.status(404).send('Not Found');
+        return;
       }
+      const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+      const seo = resolveSeoPayloadForRequest(req);
+      const finalHtml = injectSeoIntoHtml(rawHtml, seo);
+      res.status(200);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Robots-Tag', seo.xRobotsTag);
+      res.send(finalHtml);
     });
   }
 
