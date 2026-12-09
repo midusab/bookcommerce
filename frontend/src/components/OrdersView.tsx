@@ -121,7 +121,7 @@ export function OrdersView({
             <span className="text-[#1D1D1F] font-medium">My Library</span>
           </nav>
           <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
-            My Library &amp; Downloads
+            My Library
           </h1>
         </div>
 

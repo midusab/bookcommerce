@@ -18,7 +18,7 @@ const RESTRICTED_PATH_RE =
 
 const RESTRICTED_TITLES: Record<string, string> = {
   checkout: 'Checkout — MeLibrary',
-  orders: 'My Library & Downloads — MeLibrary',
+  orders: 'My Library — MeLibrary',
   wishlist: 'Reading Wishlist — MeLibrary',
   account: 'Reader Account — MeLibrary',
   admin: 'Admin — MeLibrary',

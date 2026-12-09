@@ -193,7 +193,7 @@ export function applyPageSeo({
   ) {
     const privateTitles: Record<Exclude<ActiveView, 'home' | 'book'>, string> = {
       checkout: 'Checkout — MeLibrary',
-      orders: 'My Library & Downloads — MeLibrary',
+      orders: 'My Library — MeLibrary',
       wishlist: 'Reading Wishlist — MeLibrary',
       account: 'Reader Account — MeLibrary',
     };
