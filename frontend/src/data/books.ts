@@ -83,6 +83,16 @@ export interface FlashSaleDeal {
 
 export const FLASH_SALE_DEALS: FlashSaleDeal[] = [];
 
+export function setRuntimeCatalogData(
+  nextBooks: Book[],
+  nextCategories: BookCategory[],
+  nextDeals: FlashSaleDeal[]
+): void {
+  BOOKS.splice(0, BOOKS.length, ...nextBooks);
+  BOOK_CATEGORIES.splice(0, BOOK_CATEGORIES.length, ...nextCategories);
+  FLASH_SALE_DEALS.splice(0, FLASH_SALE_DEALS.length, ...nextDeals);
+}
+
 export function getFlashSaleDeal(bookId: string, format: BookFormat): FlashSaleDeal | undefined {
   return FLASH_SALE_DEALS.find((deal) => deal.bookId === bookId && deal.format === format);
 }

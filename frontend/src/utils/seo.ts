@@ -189,13 +189,15 @@ export function applyPageSeo({
     activeView === 'checkout' ||
     activeView === 'orders' ||
     activeView === 'wishlist' ||
-    activeView === 'account'
+    activeView === 'account' ||
+    activeView === 'admin'
   ) {
     const privateTitles: Record<Exclude<ActiveView, 'home' | 'book'>, string> = {
       checkout: 'Checkout — MeLibrary',
       orders: 'My Library — MeLibrary',
       wishlist: 'Reading Wishlist — MeLibrary',
       account: 'Reader Account — MeLibrary',
+      admin: 'Admin Dashboard — MeLibrary',
     };
     const title = privateTitles[activeView];
     const description =

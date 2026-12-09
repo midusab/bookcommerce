@@ -6,6 +6,10 @@ import {
   issueSignedDownloadToken,
   verifySignedDownloadToken,
 } from '../services/downloads.ts';
+import {
+  downloadFileFromSupabaseBucket,
+  getBookEditionStorageInfo,
+} from '../services/supabase.ts';
 
 export function authorizeDownloadToken(req: Request, res: Response): void {
   const authUser = getAuthenticatedUser(res);
@@ -42,7 +46,7 @@ export function authorizeDownloadToken(req: Request, res: Response): void {
   }
 }
 
-export function serveVerifiedDownloadFile(req: Request, res: Response): void {
+export async function serveVerifiedDownloadFile(req: Request, res: Response): Promise<void> {
   const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
   if (!token) {
     res.status(401).json({ error: 'Download token missing.' });
@@ -51,6 +55,22 @@ export function serveVerifiedDownloadFile(req: Request, res: Response): void {
 
   try {
     const payload = verifySignedDownloadToken(token);
+    const stored = await getBookEditionStorageInfo(payload.bookId, payload.format);
+    if (stored?.storagePath) {
+      const fileBuffer = await downloadFileFromSupabaseBucket({
+        bucket: 'book-files',
+        objectPath: stored.storagePath,
+      });
+      const mimeType =
+        payload.format === 'pdf' ? 'application/pdf' : 'application/epub+zip';
+      const safeName = `${payload.bookId}-melibrary.${payload.format}`;
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.send(fileBuffer);
+      return;
+    }
+
     const artifact = buildVerifiedDownloadArtifact(payload);
     res.setHeader('Content-Type', artifact.mimeType);
     res.setHeader('Content-Disposition', `attachment; filename="${artifact.filename}"`);

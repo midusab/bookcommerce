@@ -30,7 +30,7 @@ const AUTO_SCROLL_PX_PER_SEC = 44;
 const NUDGE_STEP_PX = 296;
 
 export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
-  const { addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
+  const { books, addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
   const prefersReducedMotion = useReducedMotion();
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -48,12 +48,12 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   }, []);
 
   const showcaseBooks = useMemo(() => {
-    return [...BOOKS].sort((a, b) => {
+    return [...books].sort((a, b) => {
       const aScore = (a.newArrival ? 2 : 0) + (a.publishedYear >= 2026 ? 1 : 0);
       const bScore = (b.newArrival ? 2 : 0) + (b.publishedYear >= 2026 ? 1 : 0);
       return bScore - aScore || b.publishedYear - a.publishedYear;
     });
-  }, []);
+  }, [books]);
 
   const loopedBooks = useMemo(
     () => [...showcaseBooks, ...showcaseBooks],

@@ -35,8 +35,13 @@ import {
   DEFAULT_FX_RATES,
   EDITORIAL_REVIEWS,
   formatCurrency,
+  BOOK_CATEGORIES,
+  BOOKS,
   getBookById,
+  kesToUsd,
   normalizeBookFormat,
+  setRuntimeCatalogData,
+  type FlashSaleDeal,
 } from '../data/books';
 import { downloadDigitalEdition } from '../utils/digitalDownload';
 import {
@@ -108,6 +113,10 @@ interface PaymentStatusPollResponse {
 
 interface StoreContextValue {
   user: User | null;
+  isAdmin: boolean;
+  books: Book[];
+  categories: BookCategory[];
+  refreshCatalog: () => Promise<void>;
   authReady: boolean;
   authLoading: boolean;
   authError: string | null;
@@ -284,6 +293,11 @@ function mapServerOrderToOrderRecord(entry: ServerOrderWithPaymentDto): OrderRec
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [catalogBooks, setCatalogBooks] = useState<Book[]>(() => [...BOOKS]);
+  const [catalogCategories, setCatalogCategories] = useState<BookCategory[]>(() => [
+    ...BOOK_CATEGORIES,
+  ]);
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -322,6 +336,144 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const res = await fetch('/api/catalog');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        books?: {
+          id: string;
+          slug: string;
+          title: string;
+          subtitle?: string;
+          author: string;
+          category?: string;
+          published_year?: number;
+          publisher?: string;
+          pages?: number;
+          language?: string;
+          cover_image?: string;
+          description?: string;
+          epub_kes_price?: number;
+          epub_isbn?: string;
+          epub_file_size?: string;
+          pdf_kes_price?: number;
+          pdf_isbn?: string;
+          pdf_file_size?: string;
+          featured?: boolean;
+          trending?: boolean;
+          new_arrival?: boolean;
+        }[];
+        categories?: { name: string }[];
+        offers?: {
+          book_id?: string | null;
+          category?: string;
+          discount_percent: number;
+          active?: boolean;
+        }[];
+      };
+
+      const mappedBooks: Book[] = (data.books || []).map((b) => {
+        const epubKes = Number(b.epub_kes_price ?? b.pdf_kes_price ?? 100);
+        const pdfKes = Number(b.pdf_kes_price ?? b.epub_kes_price ?? 100);
+        const slug = b.slug || b.id;
+        return {
+          id: b.id,
+          slug,
+          title: b.title,
+          subtitle: b.subtitle || '',
+          author: b.author,
+          authorBio: '',
+          category: (b.category || 'General') as BookCategory,
+          publishedYear: Number(b.published_year || new Date().getFullYear()),
+          publisher: b.publisher || 'MeLibrary Press',
+          pages: Number(b.pages || 200),
+          language: b.language || 'English',
+          coverImage: b.cover_image || '',
+          tagline: b.subtitle || b.description?.slice(0, 120) || '',
+          description: b.description || '',
+          editorialNotes: '',
+          curatorialNote: '',
+          tableOfContents: [],
+          excerpt: b.description?.slice(0, 240) || '',
+          featured: Boolean(b.featured),
+          trending: Boolean(b.trending),
+          newArrival: b.new_arrival !== undefined ? Boolean(b.new_arrival) : true,
+          editions: {
+            epub: {
+              format: 'epub',
+              label: 'EPUB',
+              kesPrice: epubKes,
+              price: kesToUsd(epubKes),
+              isbn: b.epub_isbn || '',
+              sku: `ML-${slug.toUpperCase()}-EPUB`,
+              fileSize: b.epub_file_size || '2.0 MB',
+              specs: 'EPUB 3.0 · Reflowable',
+              deliveryNote: 'Instant DRM-free EPUB 3.0 download unlocked after checkout.',
+            },
+            pdf: {
+              format: 'pdf',
+              label: 'PDF',
+              kesPrice: pdfKes,
+              price: kesToUsd(pdfKes),
+              isbn: b.pdf_isbn || '',
+              sku: `ML-${slug.toUpperCase()}-PDF`,
+              fileSize: b.pdf_file_size || '4.0 MB',
+              specs: 'PDF · Print-Grade Layout',
+              deliveryNote: 'Instant print-grade PDF download unlocked after checkout.',
+            },
+          },
+        };
+      });
+
+      const categoryNames = Array.from(
+        new Set([
+          ...(data.categories || []).map((c) => c.name).filter(Boolean),
+          ...mappedBooks.map((b) => b.category).filter(Boolean),
+        ])
+      ) as BookCategory[];
+
+      const mappedDeals: FlashSaleDeal[] = [];
+      for (const offer of data.offers || []) {
+        if (offer.active === false) continue;
+        const targets = offer.book_id
+          ? mappedBooks.filter((b) => b.id === offer.book_id)
+          : offer.category
+            ? mappedBooks.filter(
+                (b) => b.category.toLowerCase() === offer.category!.toLowerCase()
+              )
+            : [];
+        for (const book of targets) {
+          for (const format of ['epub', 'pdf'] as BookFormat[]) {
+            const baseKes = book.editions[format].kesPrice;
+            const flashKesPrice = Math.max(
+              1,
+              Math.round(baseKes * (1 - offer.discount_percent / 100))
+            );
+            mappedDeals.push({
+              bookId: book.id,
+              format,
+              discountPercent: offer.discount_percent,
+              flashKesPrice,
+              itemsLeft: 10,
+              totalAllocation: 25,
+            });
+          }
+        }
+      }
+
+      setRuntimeCatalogData(mappedBooks, categoryNames, mappedDeals);
+      setCatalogBooks(mappedBooks);
+      setCatalogCategories(categoryNames);
+    } catch {
+      // Keep current catalog if backend is unreachable
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCatalog();
+  }, [refreshCatalog]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -591,13 +743,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (sessionRes.status === 401) {
             await signOut(auth);
             setUser(null);
+            setIsAdmin(false);
             setAuthReady(true);
             setAuthError('Session could not be verified by the server. Please sign in again.');
             return;
           }
+          if (sessionRes.ok) {
+            const sessionData = (await sessionRes.json()) as {
+              user?: { isAdmin?: boolean };
+            };
+            setIsAdmin(Boolean(sessionData?.user?.isAdmin));
+          } else {
+            console.warn(`Backend /api/auth/session returned ${sessionRes.status}. Ensure backend server is running.`);
+            setIsAdmin(false);
+          }
         } catch {
-          // Network/offline fallback: backend verification still runs on every protected API call
+          console.warn(
+            'Backend /api/auth/session unreachable. Start the backend server (cd backend && npm run dev) for admin verification.'
+          );
+          setIsAdmin(false);
         }
+      } else {
+        setIsAdmin(false);
       }
 
       setUser(firebaseUser);
@@ -711,11 +878,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             quantity: 1,
           };
         });
-        setCart(items);
+        if (items.length > 0) {
+          setCart(items);
+          writeLocalJson(GUEST_CART_KEY, items);
+        }
       },
       (err) => {
-        if (isOfflineFirestoreError(err)) return;
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/cart`);
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore cart listener skipped:', err);
+        }
       }
     );
 
@@ -733,11 +904,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             preferredFormat: normalizeBookFormat(data.preferredFormat),
           };
         });
-        setWishlist(items);
+        if (items.length > 0) {
+          setWishlist(items);
+          writeLocalJson(GUEST_WISHLIST_KEY, items);
+        }
       },
       (err) => {
-        if (isOfflineFirestoreError(err)) return;
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/wishlist`);
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore wishlist listener skipped:', err);
+        }
       }
     );
 
@@ -890,7 +1065,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addToCart = async (bookId: string, rawFormat: BookFormat) => {
-    const book = getBookById(bookId);
+    const book = catalogBooks.find((b) => b.id === bookId) ?? getBookById(bookId);
     if (!book) return;
     const format = normalizeBookFormat(rawFormat);
     const itemId = sanitizeId(`${bookId}_${format}`);
@@ -901,14 +1076,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const next = [...cart, { id: itemId, bookId, format, quantity: 1 }];
+    setCart(next);
+    writeLocalJson(GUEST_CART_KEY, next);
+    showToast(`Added "${book.title}" (${book.editions[format].label}) to bag`);
+
+    // Track behavior event non-blocking
+    void fetch('/api/analytics/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_type: 'add_to_cart',
+        book_id: book.id,
+        book_title: book.title,
+        metadata: { format },
+      }),
+    }).catch(() => {});
+
     if (user) {
-      const ready = await ensureUserProfile(user);
-      if (!ready) {
-        showToast('Reconnecting to your account — please try again in a moment.');
-        return;
-      }
-      const path = `users/${user.uid}/cart/${itemId}`;
       try {
+        const ready = await ensureUserProfile(user);
+        if (!ready) return;
         await setDoc(doc(db, 'users', user.uid, 'cart', itemId), {
           userId: user.uid,
           bookId: sanitizeId(bookId),
@@ -918,36 +1106,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
-        if (isOfflineFirestoreError(err)) {
-          showToast('Connection interrupted — please try adding to bag again.');
-          return;
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore cart sync skipped:', err);
         }
-        handleFirestoreError(err, OperationType.WRITE, path);
       }
-    } else {
-      const next = [...cart, { id: itemId, bookId, format, quantity: 1 }];
-      setCart(next);
-      writeLocalJson(GUEST_CART_KEY, next);
     }
-    showToast(`Added "${book.title}" (${book.editions[format].label}) to bag`);
   };
 
   const removeFromCart = async (itemId: string) => {
+    const next = cart.filter((c) => c.id !== itemId);
+    setCart(next);
+    writeLocalJson(GUEST_CART_KEY, next);
+
     if (user) {
-      const path = `users/${user.uid}/cart/${itemId}`;
       try {
         await deleteDoc(doc(db, 'users', user.uid, 'cart', itemId));
       } catch (err) {
-        if (isOfflineFirestoreError(err)) {
-          showToast('Connection interrupted — unable to remove item right now.');
-          return;
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore cart removal sync skipped:', err);
         }
-        handleFirestoreError(err, OperationType.DELETE, path);
       }
-    } else {
-      const next = cart.filter((c) => c.id !== itemId);
-      setCart(next);
-      writeLocalJson(GUEST_CART_KEY, next);
     }
   };
 
@@ -970,23 +1148,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const isInWishlist = (bookId: string) => wishlist.some((w) => w.bookId === bookId);
 
   const toggleWishlist = async (bookId: string, preferredFormat: BookFormat = 'epub') => {
-    const book = getBookById(bookId);
+    const book = catalogBooks.find((b) => b.id === bookId) ?? getBookById(bookId);
     if (!book) return;
     const safeFormat = normalizeBookFormat(preferredFormat);
     const exists = isInWishlist(bookId);
 
+    const next = exists
+      ? wishlist.filter((w) => w.bookId !== bookId)
+      : [...wishlist, { bookId, preferredFormat: safeFormat }];
+    setWishlist(next);
+    writeLocalJson(GUEST_WISHLIST_KEY, next);
+    showToast(exists ? `Removed "${book.title}" from wishlist` : `Saved "${book.title}" to wishlist`);
+
+    if (!exists) {
+      void fetch('/api/analytics/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_type: 'wishlist_add',
+          book_id: book.id,
+          book_title: book.title,
+          metadata: { format: safeFormat },
+        }),
+      }).catch(() => {});
+    }
+
     if (user) {
-      const ready = await ensureUserProfile(user);
-      if (!ready) {
-        showToast('Reconnecting to your account — please try again in a moment.');
-        return;
-      }
-      const cleanId = sanitizeId(bookId);
-      const path = `users/${user.uid}/wishlist/${cleanId}`;
       try {
+        const ready = await ensureUserProfile(user);
+        if (!ready) return;
+        const cleanId = sanitizeId(bookId);
         if (exists) {
           await deleteDoc(doc(db, 'users', user.uid, 'wishlist', cleanId));
-          showToast(`Removed "${book.title}" from wishlist`);
         } else {
           await setDoc(doc(db, 'users', user.uid, 'wishlist', cleanId), {
             userId: user.uid,
@@ -994,22 +1187,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             preferredFormat: safeFormat,
             createdAt: serverTimestamp(),
           });
-          showToast(`Saved "${book.title}" to wishlist`);
         }
       } catch (err) {
-        if (isOfflineFirestoreError(err)) {
-          showToast('Connection interrupted — please try saving again.');
-          return;
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore wishlist sync skipped:', err);
         }
-        handleFirestoreError(err, OperationType.WRITE, path);
       }
-    } else {
-      const next = exists
-        ? wishlist.filter((w) => w.bookId !== bookId)
-        : [...wishlist, { bookId, preferredFormat: safeFormat }];
-      setWishlist(next);
-      writeLocalJson(GUEST_WISHLIST_KEY, next);
-      showToast(exists ? `Removed "${book.title}" from wishlist` : `Saved "${book.title}" to wishlist`);
     }
   };
 
@@ -1404,6 +1587,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <StoreContext.Provider
       value={{
         user,
+        isAdmin,
+        books: catalogBooks,
+        categories: catalogCategories,
+        refreshCatalog,
         authReady,
         authLoading,
         authError,

@@ -735,3 +735,11 @@ export function getUserEntitlements(userId: string): LedgerPurchaseEntitlement[]
     grantedAt: String(row.granted_at),
   }));
 }
+
+export function getAllOrdersForAdmin(limit = 200): LedgerOrder[] {
+  const safeLimit = Math.min(500, Math.max(1, Math.round(limit)));
+  const rows = ledgerDb
+    .prepare(`SELECT * FROM orders ORDER BY created_at DESC LIMIT ?`)
+    .all(safeLimit) as Record<string, unknown>[];
+  return rows.map(mapOrderRow);
+}

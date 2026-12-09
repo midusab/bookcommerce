@@ -1,4 +1,4 @@
-import { Check, LogOut, Sparkles, User as UserIcon } from 'lucide-react';
+import { Check, LogOut, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
@@ -7,11 +7,13 @@ import { BookCard } from './BookCard';
 interface AccountViewProps {
   onSelectBook: (book: Book) => void;
   onNavigateOrders: () => void;
+  onNavigateAdmin?: () => void;
 }
 
-export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps) {
+export function AccountView({ onSelectBook, onNavigateOrders, onNavigateAdmin }: AccountViewProps) {
   const {
     user,
+    isAdmin,
     authLoading,
     authError,
     signInWithGoogle,
@@ -20,12 +22,13 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
     toggleFavoriteCategory,
     purchaseRecommendations,
     orders,
+    categories,
   } = useStore();
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-10">
       {/* Account Identity Header */}
-      <section className="liquid-glass rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           {user?.photoURL ? (
             <img
@@ -58,6 +61,16 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           {user ? (
             <>
+              {isAdmin && onNavigateAdmin && (
+                <button
+                  type="button"
+                  onClick={onNavigateAdmin}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 liquid-cta-blue text-xs font-medium rounded-xl cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Admin Dashboard</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onNavigateOrders}
@@ -97,8 +110,8 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
       )}
 
       {/* Reading Interests Selector */}
-      {BOOK_CATEGORIES.length > 0 && (
-        <section className="liquid-glass rounded-2xl space-y-4">
+      {categories.length > 0 && (
+        <section className="liquid-glass rounded-2xl p-6 sm:p-8 space-y-4">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
               Reading Interests
@@ -109,7 +122,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            {BOOK_CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const active = favoriteCategories.includes(category);
               return (
                 <button

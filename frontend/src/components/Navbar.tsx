@@ -13,6 +13,7 @@ import {
   LogIn,
   Menu,
   Search,
+  ShieldCheck,
   ShoppingBasket,
   User,
   Utensils,
@@ -31,7 +32,7 @@ const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
   Science: Compass,
 };
 
-export type ActiveView = 'home' | 'book' | 'wishlist' | 'orders' | 'checkout' | 'account';
+export type ActiveView = 'home' | 'book' | 'wishlist' | 'orders' | 'checkout' | 'account' | 'admin';
 
 interface NavbarProps {
   activeView: ActiveView;
@@ -52,7 +53,7 @@ export function Navbar({
   onOpenCart,
   onOpenSignIn,
 }: NavbarProps) {
-  const { user, cart, wishlist } = useStore();
+  const { user, isAdmin, categories, cart, wishlist } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { scrollYProgress } = useScroll();
@@ -129,6 +130,20 @@ export function Navbar({
               <Library className="w-4 h-4" strokeWidth={1.75} />
               <span>My Library</span>
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+                  activeView === 'admin'
+                    ? 'border-[#F40009] text-[#C40007]'
+                    : 'border-transparent hover:border-[#D2D2D7]'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" strokeWidth={1.75} />
+                <span>Admin</span>
+              </button>
+            )}
           </nav>
 
           {/* Zone 3: Icon-only Sign In / Account, Wishlist & Cart controls + Mobile Menu */}
@@ -321,6 +336,19 @@ export function Navbar({
                   <User className="w-4 h-4 text-[#C40007]" />
                   <span>{user ? 'Reader Account & Shelf' : 'Account & Recommendations'}</span>
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate('admin');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#C40007] hover:bg-[#FFF0F0] rounded-xl transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-[#C40007]" />
+                    <span>Admin Dashboard</span>
+                  </button>
+                )}
               </div>
 
               {/* Categories Quick Filter */}
@@ -337,8 +365,8 @@ export function Navbar({
                     <Layers className="w-3.5 h-3.5 text-[#515154] shrink-0" />
                     <span>All Editions</span>
                   </button>
-                  {BOOK_CATEGORIES.map((cat) => {
-                    const Icon = CATEGORY_ICONS[cat];
+                  {categories.map((cat) => {
+                    const Icon = CATEGORY_ICONS[cat] ?? BookOpen;
                     return (
                       <button
                         key={cat}
@@ -382,8 +410,8 @@ export function Navbar({
               ) : (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await signInWithGoogle();
+                  onClick={() => {
+                    onOpenSignIn();
                     setMobileMenuOpen(false);
                   }}
                   className="w-full py-3 px-4 liquid-cta-blue text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"

@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import type { Request } from 'express';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 function readFirebaseProjectId(): string | undefined {
   const envProjectId =
@@ -56,14 +58,48 @@ const adminApp = getApps().length
 
 const adminAuth = getAuth(adminApp);
 
-const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-
 export interface AuthenticatedUser {
   uid: string;
   email: string;
   name: string;
   emailVerified: boolean;
   isAdmin: boolean;
+}
+
+export interface SignedUserSummary {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  emailVerified: boolean;
+  disabled: boolean;
+  createdAt: string;
+  lastSignInAt: string;
+}
+
+export function isServiceAccountConfigured(): boolean {
+  return hasServiceAccount;
+}
+
+export async function listSignedUsers(maxResults = 100): Promise<SignedUserSummary[]> {
+  if (!hasServiceAccount) {
+    return [];
+  }
+  try {
+    const result = await adminAuth.listUsers(Math.min(1000, Math.max(1, maxResults)));
+    return result.users.map((u) => ({
+      uid: u.uid,
+      email: u.email || '',
+      displayName: u.displayName || 'Reader',
+      photoURL: u.photoURL || '',
+      emailVerified: Boolean(u.emailVerified),
+      disabled: Boolean(u.disabled),
+      createdAt: u.metadata.creationTime || '',
+      lastSignInAt: u.metadata.lastSignInTime || '',
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function verifyBearerFirebaseUser(req: Request): Promise<AuthenticatedUser | null> {
@@ -95,10 +131,11 @@ export async function verifyBearerFirebaseUser(req: Request): Promise<Authentica
       return null;
     }
 
+    const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     const email = typeof decoded.email === 'string' ? decoded.email : '';
     const emailVerified = Boolean(decoded.email_verified);
     const isAdmin = Boolean(
-      adminEmail && emailVerified && email.trim().toLowerCase() === adminEmail
+      configuredAdminEmail && emailVerified && email.trim().toLowerCase() === configuredAdminEmail
     );
 
     return {
@@ -108,7 +145,11 @@ export async function verifyBearerFirebaseUser(req: Request): Promise<Authentica
       emailVerified,
       isAdmin,
     };
-  } catch {
+  } catch (err) {
+    console.warn(
+      'Firebase ID token verification failed:',
+      err instanceof Error ? err.message : err
+    );
     return null;
   }
 }

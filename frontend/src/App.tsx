@@ -22,6 +22,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { AccountView } from './components/AccountView';
+import { AdminDashboard } from './components/AdminDashboard';
 import { BasedOnReading } from './components/BasedOnReading';
 import { BookCard } from './components/BookCard';
 import { BookDetailView } from './components/BookDetailView';
@@ -83,6 +84,7 @@ function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
   if (pathname === '/orders') return { view: 'orders', book: null };
   if (pathname === '/wishlist') return { view: 'wishlist', book: null };
   if (pathname === '/account') return { view: 'account', book: null };
+  if (pathname === '/admin') return { view: 'admin', book: null };
 
   return { view: 'home', book: null };
 }
@@ -90,6 +92,8 @@ function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
 function BookstoreShell() {
   const {
     user,
+    books: catalogBooks,
+    categories: catalogCategories,
     recommendedBooks,
     purchaseRecommendations,
     recordBookView,
@@ -183,7 +187,7 @@ function BookstoreShell() {
   };
 
   const filteredBooks = useMemo(() => {
-    const base = selectedCategory === 'Recommended' ? recommendedBooks : BOOKS;
+    const base = selectedCategory === 'Recommended' ? recommendedBooks : catalogBooks;
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = base.filter((book) => {
@@ -487,8 +491,8 @@ function BookstoreShell() {
                       <Sparkles className="relative z-10 w-3.5 h-3.5" />
                       <span className="relative z-10">For You</span>
                     </button>
-                    {BOOK_CATEGORIES.map((cat) => {
-                      const Icon = CATEGORY_ICONS[cat];
+                    {catalogCategories.map((cat) => {
+                      const Icon = CATEGORY_ICONS[cat] ?? BookOpen;
                       return (
                         <button
                           key={cat}
@@ -716,7 +720,12 @@ function BookstoreShell() {
           <AccountView
             onSelectBook={handleSelectBook}
             onNavigateOrders={() => navigateTo('orders')}
+            onNavigateAdmin={() => navigateTo('admin')}
           />
+        )}
+
+        {activeView === 'admin' && (
+          <AdminDashboard onBrowseCatalog={() => navigateTo('home')} />
         )}
           </motion.div>
         </AnimatePresence>

@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import { apiSecurityHeaders } from './middleware/security.ts';
+import { syncRuntimeServerCatalog } from './services/catalog.ts';
+import { listAdminBooks, listAdminOffers } from './services/supabase.ts';
+import { createAdminRouter } from './routes/admin.ts';
 import { createAuthRouter } from './routes/auth.ts';
+import { createAnalyticsRouter, createCatalogRouter } from './routes/catalog.ts';
 import { createCurrencyRouter } from './routes/currency.ts';
 import { createDownloadsRouter } from './routes/downloads.ts';
 import { createGeoRouter } from './routes/geo.ts';
@@ -21,6 +25,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 const PORT = Number(process.env.PORT || 3000);
 
 let cachedIndexTemplate: { path: string; mtimeMs: number; html: string } | null = null;
@@ -59,7 +64,14 @@ async function startServer() {
   app.set('trust proxy', true);
 
   app.use('/api', apiSecurityHeaders);
-  app.use('/api', express.json({ limit: '512kb' }));
+  app.use('/api/admin/upload', express.json({ limit: '100mb' }));
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/admin/upload') {
+      next();
+      return;
+    }
+    express.json({ limit: '512kb' })(req, res, next);
+  });
 
   app.get('/robots.txt', (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -74,6 +86,9 @@ async function startServer() {
   });
 
   app.use('/api/auth', createAuthRouter());
+  app.use('/api/admin', createAdminRouter());
+  app.use('/api/catalog', createCatalogRouter());
+  app.use('/api/analytics', createAnalyticsRouter());
   app.use('/api/geo', createGeoRouter());
   app.use('/api/currency', createCurrencyRouter());
   app.use('/api/orders', createOrdersRouter());
@@ -137,6 +152,13 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`MeLibrary server running on port ${PORT}`);
+    void Promise.all([listAdminBooks(), listAdminOffers()])
+      .then(([books, offers]) => {
+        syncRuntimeServerCatalog(books, offers);
+      })
+      .catch(() => {
+        // Catalog will sync on first /api/catalog request
+      });
   });
 }
 

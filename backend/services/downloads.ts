@@ -197,7 +197,7 @@ function buildPdfBuffer(book: ServerBook, orderNumber: string, buyerEmail: strin
   return Buffer.concat(chunks);
 }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -226,7 +226,7 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function buildStoredZip(files: { path: string; content: string }[]): Buffer {
+export function buildStoredZip(files: { path: string; content: string }[]): Buffer {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
