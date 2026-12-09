@@ -23,9 +23,9 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
   } = useStore();
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-10">
+    <div className="w-full space-y-6">
       {/* Account Identity Header */}
-      <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <section className="liquid-glass rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           {user?.photoURL ? (
             <img
@@ -98,7 +98,7 @@ export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps
 
       {/* Reading Interests Selector */}
       {BOOK_CATEGORIES.length > 0 && (
-        <section className="liquid-glass rounded-2xl p-6 sm:p-8 space-y-4">
+        <section className="liquid-glass rounded-2xl space-y-4">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
               Reading Interests

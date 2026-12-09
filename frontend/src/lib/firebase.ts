@@ -12,23 +12,25 @@ import {
   initializeFirestore,
   type Firestore,
 } from 'firebase/firestore';
-import firebaseConfigFallback from '../../firebase-applet-config.json';
 
 const env = import.meta.env;
 
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY?.trim() || firebaseConfigFallback.apiKey,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || firebaseConfigFallback.authDomain,
-  projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() || firebaseConfigFallback.projectId,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || firebaseConfigFallback.storageBucket,
-  messagingSenderId:
-    env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || firebaseConfigFallback.messagingSenderId,
-  appId: env.VITE_FIREBASE_APP_ID?.trim() || firebaseConfigFallback.appId,
-  firestoreDatabaseId:
-    env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || firebaseConfigFallback.firestoreDatabaseId,
-  measurementId:
-    env.VITE_FIREBASE_MEASUREMENT_ID?.trim() || firebaseConfigFallback.measurementId,
+  apiKey: env.VITE_FIREBASE_API_KEY?.trim() || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() || '',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || '',
+  appId: env.VITE_FIREBASE_APP_ID?.trim() || '',
+  firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || '(default)',
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID?.trim() || '',
 };
+
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  console.warn(
+    'Firebase client credentials are missing. Populate frontend/.env with your VITE_FIREBASE_* keys.'
+  );
+}
 
 const app = initializeApp(firebaseConfig);
 

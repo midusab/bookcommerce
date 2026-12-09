@@ -33,7 +33,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'brendamidusa@gmail.com'
+        request.auth.token.admin == true
       );
     }
     function isValidFormat(fmt) {

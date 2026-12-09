@@ -16,3 +16,19 @@ export function requireAuth(errorMessage = 'Authentication required.') {
     next();
   };
 }
+
+export function requireAdmin(errorMessage = 'Forbidden: Admin access required.') {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const authUser = await verifyBearerFirebaseUser(req);
+    if (!authUser) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (!authUser.isAdmin) {
+      res.status(403).json({ error: errorMessage });
+      return;
+    }
+    res.locals.authUser = authUser;
+    next();
+  };
+}

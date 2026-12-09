@@ -33,7 +33,13 @@ const projectId = readFirebaseProjectId();
 const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
 const rawPrivateKey = process.env.FIREBASE_PRIVATE_KEY?.trim();
 const privateKey = rawPrivateKey ? rawPrivateKey.replace(/\\n/g, '\n') : undefined;
-const hasServiceAccount = Boolean(projectId && clientEmail && privateKey);
+const hasServiceAccount = Boolean(
+  projectId &&
+    clientEmail &&
+    clientEmail.includes('gserviceaccount.com') &&
+    privateKey &&
+    privateKey.includes('BEGIN PRIVATE KEY')
+);
 
 const adminApp = getApps().length
   ? getApp()
@@ -50,11 +56,14 @@ const adminApp = getApps().length
 
 const adminAuth = getAuth(adminApp);
 
+const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+
 export interface AuthenticatedUser {
   uid: string;
   email: string;
   name: string;
   emailVerified: boolean;
+  isAdmin: boolean;
 }
 
 export async function verifyBearerFirebaseUser(req: Request): Promise<AuthenticatedUser | null> {
@@ -86,11 +95,18 @@ export async function verifyBearerFirebaseUser(req: Request): Promise<Authentica
       return null;
     }
 
+    const email = typeof decoded.email === 'string' ? decoded.email : '';
+    const emailVerified = Boolean(decoded.email_verified);
+    const isAdmin = Boolean(
+      adminEmail && emailVerified && email.trim().toLowerCase() === adminEmail
+    );
+
     return {
       uid: decoded.uid,
-      email: typeof decoded.email === 'string' ? decoded.email : '',
+      email,
       name: typeof decoded.name === 'string' ? decoded.name : 'Reader',
-      emailVerified: Boolean(decoded.email_verified),
+      emailVerified,
+      isAdmin,
     };
   } catch {
     return null;

@@ -27,8 +27,8 @@ export function WishlistView({
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-8">
-      <div className="liquid-glass rounded-2xl p-6 sm:p-8 flex items-end justify-between gap-4">
+    <div className="w-full space-y-6">
+      <div className="liquid-glass rounded-2xl flex items-end justify-between gap-4">
         <div>
           <p className="text-xs text-[#6E6E73] mb-1">Saved Editions</p>
           <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
@@ -38,7 +38,7 @@ export function WishlistView({
       </div>
 
       {savedBooks.length === 0 ? (
-        <div className="liquid-glass rounded-2xl p-12 text-center space-y-4">
+        <div className="liquid-glass rounded-2xl text-center space-y-4">
           <Heart className="w-8 h-8 text-[#6E6E73] mx-auto" strokeWidth={1.5} />
           <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
             Your reading wishlist is empty
