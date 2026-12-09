@@ -1,0 +1,164 @@
+import { Check, LogOut, Sparkles, User as UserIcon } from 'lucide-react';
+import { BOOK_CATEGORIES } from '../data/books';
+import { useStore } from '../context/StoreContext';
+import type { Book } from '../types/bookstore';
+import { BookCard } from './BookCard';
+
+interface AccountViewProps {
+  onSelectBook: (book: Book) => void;
+  onNavigateOrders: () => void;
+}
+
+export function AccountView({ onSelectBook, onNavigateOrders }: AccountViewProps) {
+  const {
+    user,
+    authLoading,
+    authError,
+    signInWithGoogle,
+    signOutUser,
+    favoriteCategories,
+    toggleFavoriteCategory,
+    purchaseRecommendations,
+    orders,
+  } = useStore();
+
+  return (
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-10">
+      {/* Account Identity Header */}
+      <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          {user?.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt={user.displayName || 'Reader'}
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 rounded-full object-cover border border-black/10"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#C40007]">
+              <UserIcon className="w-6 h-6" strokeWidth={1.5} />
+            </div>
+          )}
+
+          <div>
+            <p className="text-xs text-[#6E6E73]">
+              {user ? 'Signed in with Google' : 'Reader Membership'}
+            </p>
+            <h1 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
+              {user ? user.displayName || 'Reader' : 'Personalize Your Library'}
+            </h1>
+            <p className="text-sm text-[#515154] mt-0.5">
+              {user
+                ? `${user.email} · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}`
+                : 'Sign in with Google for synced bags, saved wishlists, and tailored recommendations.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {user ? (
+            <>
+              <button
+                type="button"
+                onClick={onNavigateOrders}
+                className="px-4 py-2.5 bg-[#F5F5F7] border border-black/10 hover:bg-black/[0.06] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
+              >
+                My Library
+              </button>
+              <button
+                type="button"
+                onClick={signOutUser}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-black/10 hover:bg-[#F5F5F7] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Sign Out</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={signInWithGoogle}
+              className="px-5 py-3 liquid-cta-blue text-sm font-medium rounded-xl disabled:opacity-60 cursor-pointer"
+            >
+              {authLoading ? 'Signing in...' : 'Continue with Google'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {authError && (
+        <div
+          role="alert"
+          className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-sm text-[#991B1B]"
+        >
+          {authError}
+        </div>
+      )}
+
+      {/* Reading Interests Selector */}
+      {BOOK_CATEGORIES.length > 0 && (
+        <section className="liquid-glass rounded-2xl p-6 sm:p-8 space-y-4">
+          <div>
+            <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
+              Reading Interests
+            </h2>
+            <p className="text-sm text-[#515154] mt-1">
+              Select subjects you collect. Your recommendations update immediately across devices.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {BOOK_CATEGORIES.map((category) => {
+              const active = favoriteCategories.includes(category);
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => toggleFavoriteCategory(category)}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'liquid-cta-blue'
+                      : 'bg-[#F5F5F7] text-[#1D1D1F] border-black/10 hover:bg-black/[0.06]'
+                  }`}
+                >
+                  {active && <Check className="w-3.5 h-3.5" />}
+                  <span>{category}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Personalized Recommendations Shelf */}
+      <section className="space-y-6 pt-2">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs text-[#C40007] font-semibold mb-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Tailored to Your Reading Shelf</span>
+            </div>
+            <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
+              Recommended Editions
+            </h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {purchaseRecommendations.recommendations.map((rec) => (
+            <BookCard
+              key={rec.book.id}
+              book={rec.book}
+              onSelect={onSelectBook}
+              defaultFormat={rec.recommendedFormat}
+              recommendationNote={
+                purchaseRecommendations.hasPurchaseHistory ? rec.reason : undefined
+              }
+            />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
