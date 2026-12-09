@@ -580,6 +580,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
 
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const sessionRes = await fetch('/api/auth/session', {
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+          if (sessionRes.status === 401) {
+            await signOut(auth);
+            setUser(null);
+            setAuthReady(true);
+            setAuthError('Session could not be verified by the server. Please sign in again.');
+            return;
+          }
+        } catch {
+          // Network/offline fallback: backend verification still runs on every protected API call
+        }
+      }
+
       setUser(firebaseUser);
       setAuthReady(true);
       if (firebaseUser) {

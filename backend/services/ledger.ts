@@ -114,7 +114,7 @@ function resolveDbPath(): string {
   if (configured) {
     return path.resolve(configured);
   }
-  return path.resolve(__dirname, '.data', 'melibrary_payments.sqlite');
+  return path.resolve(__dirname, '..', '.data', 'melibrary_payments.sqlite');
 }
 
 const dbPath = resolveDbPath();
