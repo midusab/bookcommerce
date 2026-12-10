@@ -1480,33 +1480,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ? favoriteCategories.filter((c) => c !== category)
       : [...favoriteCategories, category].slice(0, 6);
 
+    setGuestPrefs(next);
+    writeLocalJson(GUEST_PREFS_KEY, next);
+    if (profile) {
+      setProfile({ ...profile, favoriteCategories: next });
+    }
+
     if (user) {
-      const ready = await ensureUserProfile(user);
-      if (!ready) {
-        showToast('Reconnecting to your account — please try again in a moment.');
-        return;
-      }
       try {
+        const ready = await ensureUserProfile(user);
+        if (!ready) return;
         await updateDoc(doc(db, 'users', user.uid), {
           favoriteCategories: next,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
-        if (isOfflineFirestoreError(err)) {
-          showToast('Connection interrupted — preference update queued for retry.');
-          return;
+        if (!isOfflineFirestoreError(err)) {
+          console.warn('Firestore preference sync skipped:', err);
         }
-        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
       }
-    } else {
-      setGuestPrefs(next);
-      writeLocalJson(GUEST_PREFS_KEY, next);
     }
   };
 
   const recordBookView = async (bookId: string) => {
     const cleanId = sanitizeId(bookId);
     const next = [cleanId, ...recentlyViewedIds.filter((id) => id !== cleanId)].slice(0, 10);
+
+    setGuestRecent(next);
+    writeLocalJson(GUEST_RECENT_KEY, next);
+    if (profile) {
+      setProfile({ ...profile, recentlyViewed: next });
+    }
+
+    const viewedBook = catalogBooks.find((b) => b.id === bookId) ?? getBookById(bookId);
+    void fetch('/api/analytics/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_type: 'book_view',
+        book_id: bookId,
+        book_title: viewedBook?.title || bookId,
+      }),
+    }).catch(() => {});
 
     if (user) {
       try {
@@ -1519,9 +1534,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         console.warn('Unable to sync recently viewed book:', err);
       }
-    } else {
-      setGuestRecent(next);
-      writeLocalJson(GUEST_RECENT_KEY, next);
     }
   };
 
