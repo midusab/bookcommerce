@@ -69,6 +69,65 @@ export function getMerchantSupportedCurrencies(): SupportedCurrency[] {
   return parsed.length > 0 ? Array.from(new Set(parsed)) : ['KES', 'USD'];
 }
 
+export interface CountryPricingProfile {
+  multiplier: number;
+  tierLabel: string;
+}
+
+const EAST_AFRICA_COUNTRIES = new Set(['TZ', 'UG', 'RW', 'ET', 'BI', 'SS']);
+const AFRICA_REGIONAL_COUNTRIES = new Set(['NG', 'GH', 'ZA', 'ZM', 'MW', 'MZ', 'CD', 'LS', 'EG']);
+const SOUTH_ASIA_COUNTRIES = new Set(['IN', 'PK', 'BD', 'LK', 'NP']);
+const NORTH_AMERICA_OCEANIA = new Set(['US', 'CA', 'AU', 'NZ']);
+const EUROPE_UK_COUNTRIES = new Set([
+  'GB',
+  'IE',
+  'DE',
+  'FR',
+  'ES',
+  'IT',
+  'NL',
+  'PT',
+  'AT',
+  'BE',
+  'FI',
+  'SE',
+  'DK',
+  'NO',
+  'CH',
+]);
+const APAC_GULF_COUNTRIES = new Set(['JP', 'SG', 'KR', 'AE']);
+
+export function getCountryPricingProfile(countryCode?: string): CountryPricingProfile {
+  const code = (countryCode || 'US').trim().toUpperCase();
+  if (code === 'KE') {
+    return { multiplier: 1.0, tierLabel: 'Kenya Local' };
+  }
+  if (EAST_AFRICA_COUNTRIES.has(code)) {
+    return { multiplier: 0.9, tierLabel: 'East Africa Regional' };
+  }
+  if (AFRICA_REGIONAL_COUNTRIES.has(code)) {
+    return { multiplier: 0.85, tierLabel: 'Africa Regional' };
+  }
+  if (SOUTH_ASIA_COUNTRIES.has(code)) {
+    return { multiplier: 0.75, tierLabel: 'South Asia Regional' };
+  }
+  if (NORTH_AMERICA_OCEANIA.has(code)) {
+    return { multiplier: 1.2, tierLabel: 'North America & Oceania' };
+  }
+  if (EUROPE_UK_COUNTRIES.has(code)) {
+    return { multiplier: 1.15, tierLabel: 'UK & Europe' };
+  }
+  if (APAC_GULF_COUNTRIES.has(code)) {
+    return { multiplier: 1.15, tierLabel: 'Asia-Pacific & Gulf' };
+  }
+  return { multiplier: 1.0, tierLabel: 'Global Standard' };
+}
+
+export function applyCountryPricing(kesAmount: number, countryCode?: string): number {
+  const { multiplier } = getCountryPricingProfile(countryCode);
+  return Math.max(1, Math.round(kesAmount * multiplier));
+}
+
 export function getDefaultCurrencyForCountry(countryCode: string): SupportedCurrency {
   const code = (countryCode || 'US').trim().toUpperCase();
   if (code === 'KE') return 'KES';
@@ -233,7 +292,8 @@ export async function createLockedCurrencyQuote(params: {
 
   for (const entry of deduped.values()) {
     const book = getServerBookById(entry.bookId)!;
-    const effectiveKesPrice = getEffectiveServerKesPrice(book.id, entry.format);
+    const rawKesPrice = getEffectiveServerKesPrice(book.id, entry.format);
+    const effectiveKesPrice = applyCountryPricing(rawKesPrice, params.countryCode);
     const unitConverted = convertKesAmount(
       effectiveKesPrice,
       resolution.currency,

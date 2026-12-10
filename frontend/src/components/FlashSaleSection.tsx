@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, ShoppingBasket, Zap } from 'lucide-react';
+import { ChevronRight, ShoppingCart, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { FLASH_SALE_DEALS, getBookById } from '../data/books';
@@ -118,9 +118,9 @@ export function FlashSaleSection({
                   key={dealKey}
                   whileHover={{ y: -3 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="snap-start w-[198px] sm:w-[220px] lg:w-auto shrink-0 rounded-xl border border-black/[0.08] bg-white hover:shadow-[0_14px_28px_-12px_rgba(15,23,42,0.16)] transition-shadow overflow-hidden flex flex-col"
+                  className="snap-start w-[172px] sm:w-[196px] lg:w-auto h-full shrink-0 rounded-xl border border-black/[0.08] bg-white hover:shadow-[0_14px_28px_-12px_rgba(15,23,42,0.16)] transition-shadow overflow-hidden flex flex-col"
                 >
-                  <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
+                  <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
                     <a
                       href={`/books/${book.slug}`}
                       onClick={(e) => {
@@ -161,7 +161,7 @@ export function FlashSaleSection({
                           e.preventDefault();
                           onSelectBook(book);
                         }}
-                        className="font-serif text-sm sm:text-[15px] font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors truncate block"
+                        className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors line-clamp-2 min-h-[2.5rem] leading-snug block"
                       >
                         {book.title}
                       </a>
@@ -217,7 +217,7 @@ export function FlashSaleSection({
                         }}
                         className="w-full h-9 px-3 liquid-cta-blue rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
                       >
-                        <ShoppingBasket className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                         <span>{isAdding ? 'Adding...' : `Buy ${edition.label}`}</span>
                       </button>
                     </div>

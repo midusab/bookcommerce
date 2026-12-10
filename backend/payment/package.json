@@ -1,0 +1,17 @@
+{
+  "name": "melibrary-payment-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency, low-memory, security-hardened payment gateway service with LRU/TTL caching and circuit-breaking load balancing.",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

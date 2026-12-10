@@ -37,6 +37,14 @@ function maskPhoneNumber(normalized254: string): string {
   return `+${normalized254.slice(0, 3)} ••• ••${normalized254.slice(-2)}`;
 }
 
+function sanitizePaymentErrorMessage(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  if (/MPESA_|FLW_|Daraja|Settings\s*->|HTTP\s*\d{3}|ECONN|JSON|SQL|stack|token|secret|credentials/i.test(raw)) {
+    return fallback;
+  }
+  return raw;
+}
+
 export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPageProps) {
   const {
     user,
@@ -507,10 +515,10 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
         setCheckoutError({
           kind: isNetworkFailure ? 'network' : 'failed',
           title: isNetworkFailure ? 'Connection interrupted' : 'Unable to send M-Pesa prompt',
-          message:
-            err instanceof Error
-              ? err.message
-              : 'Could not reach M-Pesa Daraja. Please try again.',
+          message: sanitizePaymentErrorMessage(
+            err instanceof Error ? err.message : undefined,
+            'M-Pesa is temporarily unavailable. Please try again shortly or pay with card.'
+          ),
         });
       }
       return;

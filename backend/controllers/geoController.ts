@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import {
+  getCountryPricingProfile,
   getDefaultCurrencyForCountry,
   getMerchantSupportedCurrencies,
   resolveSupportedCurrency,
@@ -112,6 +113,7 @@ function formatGeoPayload(params: {
 }) {
   const code = (params.countryCode || 'US').toUpperCase();
   const defaultResolution = resolveSupportedCurrency(undefined, code);
+  const pricingProfile = getCountryPricingProfile(code);
   return {
     detected: params.detected,
     countryCode: code,
@@ -124,6 +126,8 @@ function formatGeoPayload(params: {
     preferredCountryCurrency: getDefaultCurrencyForCountry(code),
     merchantCurrencies: defaultResolution.merchantCurrencies,
     currencyFallbackNotice: defaultResolution.fallbackNotice,
+    pricingMultiplier: pricingProfile.multiplier,
+    pricingTier: pricingProfile.tierLabel,
     source: params.source,
   };
 }

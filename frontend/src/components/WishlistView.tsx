@@ -1,4 +1,4 @@
-import { Heart, ShoppingBasket, Trash2 } from 'lucide-react';
+import { Heart, ShoppingCart, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
@@ -59,7 +59,7 @@ export function WishlistView({
           </a>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 items-stretch">
           {savedBooks.map(({ book, preferredFormat }, idx) => {
             const edition = book.editions[preferredFormat];
             return (
@@ -73,7 +73,7 @@ export function WishlistView({
                   delay: idx * 0.06,
                   ease: [0.16, 1, 0.3, 1],
                 }}
-                className="group liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
+                className="group h-full liquid-glass-card rounded-2xl overflow-hidden flex flex-col hover:-translate-y-1.5"
               >
                 <a
                   href={`/books/${book.slug}`}
@@ -82,7 +82,7 @@ export function WishlistView({
                     e.preventDefault();
                     onSelectBook(book);
                   }}
-                  className="aspect-[3/4] bg-[#F5F5F7] overflow-hidden cursor-pointer block"
+                  className="aspect-[3/4] bg-[#F5F5F7] overflow-hidden cursor-pointer block shrink-0"
                 >
                   <BookImage
                     src={book.coverImage}
@@ -93,9 +93,9 @@ export function WishlistView({
                   />
                 </a>
 
-                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div>
-                    <p className="text-xs text-[#6E6E73] mb-1">
+                <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-[#6E6E73] truncate">
                       {book.category} · {book.author}
                     </p>
                     <a
@@ -105,16 +105,16 @@ export function WishlistView({
                         e.preventDefault();
                         onSelectBook(book);
                       }}
-                      className="font-serif text-lg font-semibold text-[#1D1D1F] hover:text-[#C40007] text-left cursor-pointer block"
+                      className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#C40007] text-left cursor-pointer line-clamp-2 min-h-[2.5rem] leading-snug block"
                     >
                       {book.title}
                     </a>
-                    <p className="text-xs text-[#515154] mt-1 tabular-nums">
-                      Preferred: {edition.label} · {formatBookAmount(edition.kesPrice)}
+                    <p className="text-xs text-[#515154] tabular-nums">
+                      {edition.label} · {formatBookAmount(edition.kesPrice)}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/[0.08]">
+                  <div className="flex items-center justify-center gap-2 pt-2.5 border-t border-black/[0.08]">
                     <button
                       type="button"
                       onClick={async () => {
@@ -123,9 +123,10 @@ export function WishlistView({
                       }}
                       aria-label={`Add ${book.title} (${edition.label}) to cart`}
                       title={`Add ${edition.label} to Cart`}
-                      className="flex-1 h-10 liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer"
+                      className="flex-1 h-9 liquid-cta-blue rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer"
                     >
-                      <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
+                      <ShoppingCart className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Add</span>
                     </button>
                     <button
                       type="button"

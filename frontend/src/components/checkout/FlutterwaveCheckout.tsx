@@ -1,4 +1,4 @@
-import { AlertCircle, CreditCard, Lock } from 'lucide-react';
+import { CreditCard, Lock } from 'lucide-react';
 import { formatCurrency } from '../../data/books';
 import type { CurrencyCode, PaymentGatewayConfig } from '../../types/bookstore';
 
@@ -21,7 +21,6 @@ export function FlutterwaveCheckout({
   disabled,
   onSubmit,
 }: FlutterwaveCheckoutProps) {
-  const flwMissing = gatewayConfig && !gatewayConfig.flutterwaveConfigured;
   const canPay = !disabled && !quoteLoading && amount !== null;
 
   return (
@@ -35,22 +34,6 @@ export function FlutterwaveCheckout({
           {amount !== null ? formatCurrency(amount, currency) : currency}
         </span>
       </div>
-
-      {flwMissing && (
-        <div className="p-3.5 bg-white border border-black/10 rounded-xl text-xs text-[#515154] flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 text-[#C40007] shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            <p className="font-semibold text-[#1D1D1F]">Flutterwave keys not configured</p>
-            <p className="mt-0.5">
-              Missing:{' '}
-              <span className="font-mono">
-                {gatewayConfig.missingFlutterwaveConfig.join(', ')}
-              </span>
-              . Add your keys in Settings to accept live card payments.
-            </p>
-          </div>
-        </div>
-      )}
 
       <p className="text-xs text-[#515154] leading-relaxed">
         Complete your Visa or Mastercard payment securely in Flutterwave Inline without leaving

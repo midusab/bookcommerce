@@ -2,21 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
-  BookOpen,
   Building2,
   Calendar,
   Check,
   Copy,
   Download,
   Edit3,
-  Feather,
   FileText,
   Globe,
   Hash,
   Heart,
   Mail,
   Share2,
-  ShoppingBasket,
+  ShoppingCart,
   Star,
   Tablet,
   Trash2,
@@ -65,7 +63,6 @@ export function BookDetailView({
   } = useStore();
 
   const [selectedFormat, setSelectedFormat] = useState<BookFormat>('epub');
-  const [showExcerpt, setShowExcerpt] = useState(false);
 
   // Share dropdown state
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
@@ -258,7 +255,7 @@ export function BookDetailView({
       {/* Contiguous Purchase Module */}
       <div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left Sticky Gallery & Excerpt Reader */}
+          {/* Left Sticky Cover */}
           <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
             <div className="aspect-[3/4] bg-[#F5F5F7] border border-black/[0.08] rounded-2xl overflow-hidden shadow-[0_20px_40px_-14px_rgba(15,23,42,0.16)]">
               <BookImage
@@ -269,34 +266,6 @@ export function BookDetailView({
                 className="w-full h-full object-cover"
               />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowExcerpt((prev) => !prev)}
-              className="w-full py-3 px-4 bg-[#F5F5F7] border border-black/10 rounded-xl text-sm font-medium text-[#1D1D1F] hover:bg-black/[0.06] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4 text-[#C40007]" />
-              <span>{showExcerpt ? 'Hide Opening Excerpt' : 'Read Opening Excerpt'}</span>
-            </button>
-
-            <AnimatePresence initial={false}>
-              {showExcerpt && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="liquid-glass-subtle rounded-2xl p-6 space-y-3"
-                >
-                  <p className="text-xs font-medium text-[#6E6E73]">
-                    Excerpt · {book.tableOfContents[0]}
-                  </p>
-                  <blockquote className="font-serif text-base leading-relaxed text-[#1D1D1F] italic">
-                    “{book.excerpt}”
-                  </blockquote>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           {/* Right Purchase Module & Story Details */}
@@ -428,7 +397,7 @@ export function BookDetailView({
                 title="Add to Cart"
                 className="w-14 h-12 liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer shrink-0"
               >
-                <ShoppingBasket className="w-5 h-5" strokeWidth={1.75} />
+                <ShoppingCart className="w-5 h-5" strokeWidth={1.75} />
               </button>
 
               <button
@@ -561,7 +530,7 @@ export function BookDetailView({
               </div>
             </div>
 
-            {/* Book Description & Editorial Story */}
+            {/* Book Description & Details */}
             <div className="space-y-6 pt-4 border-t border-black/[0.08]">
               <div className="space-y-3">
                 <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
@@ -569,50 +538,6 @@ export function BookDetailView({
                 </h2>
                 <p className="text-[15px] text-[#515154] leading-relaxed">{book.description}</p>
               </div>
-
-              {/* Editor's Notes — Curatorial Commentary & Formatted Excerpt */}
-              <motion.section
-                aria-labelledby="editors-notes-heading"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                className="liquid-glass-subtle rounded-2xl p-6 sm:p-7 space-y-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2
-                    id="editors-notes-heading"
-                    className="font-serif text-xl font-semibold text-[#1D1D1F] inline-flex items-center gap-2"
-                  >
-                    <Feather className="w-4 h-4 text-[#C40007]" strokeWidth={1.75} />
-                    <span>Editor&rsquo;s Notes</span>
-                  </h2>
-                  <span className="text-xs text-[#6E6E73]">
-                    Curatorial Selection · {book.category}
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  <p className="text-[15px] text-[#515154] leading-relaxed">
-                    {book.curatorialNote}
-                  </p>
-                  <p className="text-xs text-[#6E6E73] leading-relaxed">
-                    <span className="font-semibold text-[#1D1D1F]">Digital Mastering:</span>{' '}
-                    {book.editorialNotes}
-                  </p>
-                </div>
-
-                <div className="pt-4 border-t border-black/[0.08] space-y-2.5">
-                  <p className="text-xs font-medium text-[#6E6E73]">
-                    Selected Passage · {book.tableOfContents[0]}
-                  </p>
-                  <blockquote className="font-serif text-[17px] leading-relaxed text-[#1D1D1F] italic">
-                    &ldquo;{book.excerpt}&rdquo;
-                  </blockquote>
-                  <p className="text-xs text-[#6E6E73] tabular-nums">
-                    &mdash; {book.author}, {book.title} ({book.publishedYear})
-                  </p>
-                </div>
-              </motion.section>
 
               {/* Table of Contents */}
               <div className="space-y-2.5">
@@ -1039,7 +964,7 @@ export function BookDetailView({
                       title="Add to Cart"
                       className="w-9 h-9 inline-flex items-center justify-center liquid-cta-blue rounded-xl cursor-pointer shrink-0"
                     >
-                      <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
+                      <ShoppingCart className="w-4 h-4" strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -1078,7 +1003,7 @@ export function BookDetailView({
             aria-label={`Add ${edition.label} to cart`}
             className="w-12 h-11 liquid-cta-blue rounded-xl inline-flex items-center justify-center cursor-pointer"
           >
-            <ShoppingBasket className="w-5 h-5" />
+            <ShoppingCart className="w-5 h-5" />
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { Download, ShoppingBasket, Trash2, X } from 'lucide-react';
+import { Download, ShoppingCart, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { getBookById, getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import { useStore } from '../context/StoreContext';
@@ -38,7 +38,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
 
   const subtotal =
     selectedCurrency === 'KES'
-      ? enrichedItems.reduce((sum, entry) => sum + entry.effectiveKesPrice, 0)
+      ? enrichedItems.reduce((sum, entry) => sum + convertKesToSelected(entry.effectiveKesPrice), 0)
       : Math.round(
           enrichedItems.reduce(
             (sum, entry) => sum + convertKesToSelected(entry.effectiveKesPrice),
@@ -71,7 +71,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
           >
             <div className="px-6 py-4 border-b border-black/[0.08] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <ShoppingBasket className="w-4 h-4 text-[#C40007]" />
+                <ShoppingCart className="w-4 h-4 text-[#C40007]" />
                 <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
                   Your Bag ({enrichedItems.length})
                 </h2>
@@ -90,7 +90,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {enrichedItems.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-16">
-                  <ShoppingBasket className="w-10 h-10 text-[#86868B] mb-3" strokeWidth={1.25} />
+                  <ShoppingCart className="w-10 h-10 text-[#86868B] mb-3" strokeWidth={1.25} />
                   <p className="font-serif text-lg font-medium text-[#1D1D1F] mb-1">
                     Your reading bag is empty
                   </p>
@@ -231,7 +231,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 title="Add to Bag"
                                 className="w-9 h-9 inline-flex items-center justify-center liquid-cta-blue rounded-xl cursor-pointer shrink-0"
                               >
-                                <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
+                                <ShoppingCart className="w-4 h-4" strokeWidth={1.75} />
                               </button>
                             </div>
                           );

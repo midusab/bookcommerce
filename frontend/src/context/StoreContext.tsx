@@ -49,6 +49,7 @@ import {
   type PurchaseRecommendationResult,
 } from '../utils/recommendations';
 import {
+  buildVisitorLocation,
   detectVisitorLocation,
   inferLocationFromBrowser,
   type VisitorLocation,
@@ -142,6 +143,7 @@ interface StoreContextValue {
   clearToast: () => void;
   showToast: (msg: string) => void;
   setSelectedCurrency: (currency: CurrencyCode) => void;
+  setVisitorCountry: (countryCode: string) => void;
   convertKesToSelected: (kesAmount: number) => number;
   formatBookAmount: (kesAmount: number) => string;
   formatAmountInCurrency: (amount: number, currency: CurrencyCode) => string;
@@ -553,9 +555,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [merchantCurrencies]
   );
 
+  const setVisitorCountry = useCallback(
+    (countryCode: string) => {
+      const next = buildVisitorLocation({
+        countryCode,
+        merchantCurrencies,
+        source: 'manual',
+      });
+      manualCurrencyOverrideRef.current = false;
+      setVisitorLocation(next);
+      setSelectedCurrencyState(next.defaultCurrency);
+      setCurrencyFallbackNotice(next.currencyFallbackNotice);
+      setToastMessage(`Region set to ${next.countryName} (${next.pricingTier})`);
+    },
+    [merchantCurrencies]
+  );
+
   const convertKesToSelected = useCallback(
-    (kesAmount: number) => convertKesWithRates(kesAmount, selectedCurrency, fxRates, roundingStep),
-    [selectedCurrency, fxRates, roundingStep]
+    (kesAmount: number) => {
+      const multiplier = visitorLocation.pricingMultiplier || 1;
+      const regionalKes = Math.max(1, Math.round(kesAmount * multiplier));
+      return convertKesWithRates(regionalKes, selectedCurrency, fxRates, roundingStep);
+    },
+    [visitorLocation.pricingMultiplier, selectedCurrency, fxRates, roundingStep]
   );
 
   const formatBookAmount = useCallback(
@@ -1628,6 +1650,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         clearToast,
         showToast,
         setSelectedCurrency,
+        setVisitorCountry,
         convertKesToSelected,
         formatBookAmount,
         formatAmountInCurrency,

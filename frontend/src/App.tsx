@@ -599,7 +599,7 @@ function BookstoreShell() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 items-stretch">
                       <AnimatePresence mode="popLayout">
                         {paginatedBooks.map((book, idx) => (
                           <motion.div
@@ -613,6 +613,7 @@ function BookstoreShell() {
                               delay: idx * 0.045,
                               ease: [0.16, 1, 0.3, 1],
                             }}
+                            className="h-full"
                           >
                             <BookCard
                               book={book}

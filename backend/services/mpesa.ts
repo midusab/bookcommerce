@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import {
   fulfillOrderAtomically,
   getOrderById,
@@ -24,6 +28,60 @@ interface DarajaConfig {
 
 let cachedDarajaToken: { token: string; expiresAtMs: number } | null = null;
 
+const DARAJA_TIMEOUT_MS = 12_000;
+
+async function fetchDarajaWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = DARAJA_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mapDarajaResultReason(resultCode: number, fallbackDesc: string): string {
+  switch (resultCode) {
+    case 1:
+      return 'Insufficient M-Pesa balance to complete this payment.';
+    case 1001:
+      return 'Another M-Pesa transaction is currently in progress on your phone. Please wait and try again.';
+    case 1019:
+      return 'M-Pesa transaction expired before completion. Please try again.';
+    case 1025:
+      return 'Unable to send M-Pesa prompt to this phone number. Please check the number and try again.';
+    case 1032:
+      return 'You cancelled the M-Pesa prompt on your phone.';
+    case 1037:
+      return 'M-Pesa prompt timed out waiting for your PIN. Please try again.';
+    case 2001:
+      return 'Incorrect M-Pesa PIN entered. Please try again.';
+    default:
+      return fallbackDesc || `M-Pesa transaction failed (code ${resultCode}).`;
+  }
+}
+
+let lastEnvReloadMs = 0;
+
+function reloadBackendEnvIfNeeded(): void {
+  const now = Date.now();
+  if (now - lastEnvReloadMs < 5000) return;
+  lastEnvReloadMs = now;
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const envPath = path.resolve(__dirname, '../.env');
+  if (!fs.existsSync(envPath)) return;
+  const parsed = dotenv.parse(fs.readFileSync(envPath, 'utf-8'));
+  for (const [k, v] of Object.entries(parsed)) {
+    if (v && (!process.env[k] || !process.env[k]!.trim())) {
+      process.env[k] = v;
+    }
+  }
+}
+
 export function getMissingDarajaEnvVars(): string[] {
   const required = [
     'MPESA_CONSUMER_KEY',
@@ -32,7 +90,12 @@ export function getMissingDarajaEnvVars(): string[] {
     'MPESA_PASSKEY',
     'MPESA_CALLBACK_URL',
   ];
-  return required.filter((key) => !process.env[key]?.trim());
+  let missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length > 0) {
+    reloadBackendEnvIfNeeded();
+    missing = required.filter((key) => !process.env[key]?.trim());
+  }
+  return missing;
 }
 
 export function isMpesaConfigured(): boolean {
@@ -101,8 +164,8 @@ function formatDarajaTimestamp(date = new Date()): string {
   );
 }
 
-async function getDarajaAccessToken(config: DarajaConfig): Promise<string> {
-  if (cachedDarajaToken && Date.now() < cachedDarajaToken.expiresAtMs) {
+async function getDarajaAccessToken(config: DarajaConfig, forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedDarajaToken && Date.now() < cachedDarajaToken.expiresAtMs) {
     return cachedDarajaToken.token;
   }
 
@@ -110,7 +173,7 @@ async function getDarajaAccessToken(config: DarajaConfig): Promise<string> {
     'base64'
   );
   const url = `${getDarajaBaseUrl(config.env)}/oauth/v1/generate?grant_type=client_credentials`;
-  const res = await fetch(url, {
+  const res = await fetchDarajaWithTimeout(url, {
     method: 'GET',
     headers: { Authorization: `Basic ${credentials}` },
   });
@@ -149,38 +212,51 @@ export async function initiateMpesaStkPush(params: {
   }
 
   const integerKes = Math.max(1, Math.round(params.amountKes));
-  const accessToken = await getDarajaAccessToken(config);
-  const timestamp = formatDarajaTimestamp();
-  const password = Buffer.from(`${config.shortcode}${config.passkey}${timestamp}`).toString(
-    'base64'
-  );
-
+  const accountRef =
+    params.orderNumber.replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'MeLibrary';
   const callbackUrl = config.callbackToken
     ? `${config.callbackUrl}${config.callbackUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(config.callbackToken)}`
     : config.callbackUrl;
 
-  const stkPayload = {
-    BusinessShortCode: config.shortcode,
-    Password: password,
-    Timestamp: timestamp,
-    TransactionType: config.transactionType,
-    Amount: integerKes,
-    PartyA: normalizedPhone,
-    PartyB: config.partyB,
-    PhoneNumber: normalizedPhone,
-    CallBackURL: callbackUrl,
-    AccountReference: params.orderNumber.replace(/[^A-Za-z0-9]/g, '').slice(0, 12),
-    TransactionDesc: `MeLibrary ${params.orderNumber}`.slice(0, 20),
+  const sendStk = async (forceTokenRefresh: boolean) => {
+    const accessToken = await getDarajaAccessToken(config, forceTokenRefresh);
+    const timestamp = formatDarajaTimestamp();
+    const password = Buffer.from(`${config.shortcode}${config.passkey}${timestamp}`).toString(
+      'base64'
+    );
+
+    const stkPayload = {
+      BusinessShortCode: config.shortcode,
+      Password: password,
+      Timestamp: timestamp,
+      TransactionType: config.transactionType,
+      Amount: integerKes,
+      PartyA: normalizedPhone,
+      PartyB: config.partyB,
+      PhoneNumber: normalizedPhone,
+      CallBackURL: callbackUrl,
+      AccountReference: accountRef,
+      TransactionDesc: `MeLibrary ${params.orderNumber}`.slice(0, 20),
+    };
+
+    return fetchDarajaWithTimeout(
+      `${getDarajaBaseUrl(config.env)}/mpesa/stkpush/v1/processrequest`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(stkPayload),
+      }
+    );
   };
 
-  const res = await fetch(`${getDarajaBaseUrl(config.env)}/mpesa/stkpush/v1/processrequest`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(stkPayload),
-  });
+  let res = await sendStk(false);
+  if (res.status === 401) {
+    cachedDarajaToken = null;
+    res = await sendStk(true);
+  }
 
   const data = (await res.json().catch(() => ({}))) as {
     MerchantRequestID?: string;
@@ -242,19 +318,23 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
     'base64'
   );
 
-  const res = await fetch(`${getDarajaBaseUrl(config.env)}/mpesa/stkpushquery/v1/query`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
+  const res = await fetchDarajaWithTimeout(
+    `${getDarajaBaseUrl(config.env)}/mpesa/stkpushquery/v1/query`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        BusinessShortCode: config.shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        CheckoutRequestID: payment.providerTransactionId,
+      }),
     },
-    body: JSON.stringify({
-      BusinessShortCode: config.shortcode,
-      Password: password,
-      Timestamp: timestamp,
-      CheckoutRequestID: payment.providerTransactionId,
-    }),
-  });
+    8_000
+  );
 
   if (!res.ok) return;
   const data = (await res.json().catch(() => ({}))) as {
@@ -263,7 +343,14 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
     CheckoutRequestID?: string;
   };
 
-  if (String(data.ResultCode) === '0') {
+  if (data.ResultCode === undefined || data.ResultCode === null || data.ResultCode === '') {
+    return;
+  }
+
+  const resultCode = Number(data.ResultCode);
+  if (!Number.isFinite(resultCode)) return;
+
+  if (resultCode === 0) {
     fulfillOrderAtomically({
       transactionRef: payment.transactionRef,
       providerTransactionId: payment.providerTransactionId,
@@ -275,12 +362,25 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
         resultDesc: data.ResultDesc || 'Confirmed via stkpushquery',
       },
     });
-  } else if (String(data.ResultCode) === '1032') {
+  } else {
+    const isCancelled = resultCode === 1032;
+    const reason = mapDarajaResultReason(resultCode, String(data.ResultDesc || ''));
+    recordPaymentEventOnce({
+      provider: 'MPESA_DARAJA',
+      eventReference: `mpesa_query:${payment.providerTransactionId}:${resultCode}`,
+      transactionRef: payment.transactionRef,
+      eventType: isCancelled ? 'stkpush.query.cancelled' : 'stkpush.query.failed',
+      processingStatus: 'VERIFIED',
+      metadata: {
+        resultCode,
+        resultDesc: data.ResultDesc || reason,
+      },
+    });
     markPaymentFailedOrCancelled({
       transactionRef: payment.transactionRef,
-      paymentStatus: 'CANCELLED',
-      orderStatus: 'CANCELLED',
-      reason: data.ResultDesc || 'Request cancelled by user',
+      paymentStatus: isCancelled ? 'CANCELLED' : 'FAILED',
+      orderStatus: isCancelled ? 'CANCELLED' : 'FAILED',
+      reason,
     });
   }
 }
@@ -408,11 +508,13 @@ export function processMpesaCallbackPayload(body: unknown): {
     },
   });
 
+  const friendlyReason = mapDarajaResultReason(resultCode, resultDesc);
+
   markPaymentFailedOrCancelled({
     transactionRef: payment.transactionRef,
     paymentStatus: resultCode === 1032 ? 'CANCELLED' : 'FAILED',
     orderStatus: resultCode === 1032 ? 'CANCELLED' : 'FAILED',
-    reason: resultDesc || `M-Pesa result code ${resultCode}`,
+    reason: friendlyReason,
   });
 
   return { ok: true, message: 'M-Pesa non-success callback recorded' };

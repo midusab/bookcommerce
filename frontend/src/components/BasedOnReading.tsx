@@ -167,7 +167,7 @@ export function BasedOnReading({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 items-stretch">
             {recommendations.map((rec, idx) => (
               <motion.div
                 key={`${rec.book.id}-${focusBookId || 'all'}`}
@@ -179,7 +179,7 @@ export function BasedOnReading({
                   delay: idx * 0.055,
                   ease: [0.16, 1, 0.3, 1],
                 }}
-                className="flex flex-col"
+                className="h-full flex flex-col"
               >
                 <div className="flex-1 flex flex-col [&>article]:flex-1">
                   <BookCard

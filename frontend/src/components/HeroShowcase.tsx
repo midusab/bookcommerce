@@ -4,7 +4,7 @@ import {
   ChevronRight,
   Flame,
   Heart,
-  ShoppingBasket,
+  ShoppingCart,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -26,16 +26,20 @@ interface HeroShowcaseProps {
   onOpenCart: () => void;
 }
 
-const AUTO_SCROLL_PX_PER_SEC = 44;
-const NUDGE_STEP_PX = 296;
+const AUTO_SCROLL_PX_PER_SEC = 38;
+const NUDGE_STEP_PX = 216;
+const EDGE_PAUSE_MS = 1100;
 
 export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   const { books, addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
   const prefersReducedMotion = useReducedMotion();
 
   const sectionRef = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const halfWidthRef = useRef(0);
+  const maxScrollRef = useRef(0);
+  const directionRef = useRef<-1 | 1>(-1);
+  const edgePauseUntilRef = useRef(0);
   const resumeTimerRef = useRef<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -55,11 +59,6 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
     });
   }, [books]);
 
-  const loopedBooks = useMemo(
-    () => [...showcaseBooks, ...showcaseBooks],
-    [showcaseBooks]
-  );
-
   const x = useMotionValue(0);
 
   const { scrollYProgress } = useScroll({
@@ -70,59 +69,64 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
   const scrollScale = useTransform(scrollYProgress, [0, 1], [1, 0.975]);
   const scrollOpacity = useTransform(scrollYProgress, [0, 1], [1, 0.84]);
 
-  const wrapX = useCallback((value: number): number => {
-    const half = halfWidthRef.current;
-    if (half <= 0) return value;
-    let next = value % half;
-    if (next > 0) next -= half;
-    return next;
+  const clampX = useCallback((value: number): number => {
+    const maxScroll = maxScrollRef.current;
+    if (maxScroll <= 0) return 0;
+    return Math.max(-maxScroll, Math.min(0, value));
   }, []);
 
   useEffect(() => {
     const track = trackRef.current;
-    if (!track) return;
+    const container = containerRef.current;
+    if (!track || !container) return;
 
     const measure = () => {
-      halfWidthRef.current = track.scrollWidth / 2;
-      x.set(wrapX(x.get()));
+      maxScrollRef.current = Math.max(0, track.scrollWidth - container.clientWidth);
+      x.set(clampX(x.get()));
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(track);
+    observer.observe(container);
     return () => observer.disconnect();
-  }, [x, wrapX, loopedBooks.length]);
+  }, [x, clampX, showcaseBooks.length]);
 
-  useAnimationFrame((_time, delta) => {
+  useAnimationFrame((time, delta) => {
     if (isPaused || prefersReducedMotion) return;
-    const half = halfWidthRef.current;
-    if (half <= 0) return;
-    const step = (AUTO_SCROLL_PX_PER_SEC * delta) / 1000;
-    x.set(wrapX(x.get() - step));
+    const maxScroll = maxScrollRef.current;
+    if (maxScroll <= 0) return;
+    if (time < edgePauseUntilRef.current) return;
+
+    const step = (AUTO_SCROLL_PX_PER_SEC * Math.min(delta, 64)) / 1000;
+    const next = x.get() + directionRef.current * step;
+
+    if (next <= -maxScroll) {
+      x.set(-maxScroll);
+      directionRef.current = 1;
+      edgePauseUntilRef.current = time + EDGE_PAUSE_MS;
+    } else if (next >= 0) {
+      x.set(0);
+      directionRef.current = -1;
+      edgePauseUntilRef.current = time + EDGE_PAUSE_MS;
+    } else {
+      x.set(next);
+    }
   });
 
   const handleNudge = (direction: -1 | 1) => {
     const current = x.get();
-    const target = current + (direction === 1 ? -NUDGE_STEP_PX : NUDGE_STEP_PX);
+    const target = clampX(current + (direction === 1 ? -NUDGE_STEP_PX : NUDGE_STEP_PX));
     animate(x, target, {
       duration: 0.45,
       ease: [0.16, 1, 0.3, 1],
-      onUpdate: (latest) => {
-        const wrapped = wrapX(latest);
-        if (wrapped !== latest) {
-          x.set(wrapped);
-        }
-      },
-      onComplete: () => {
-        x.set(wrapX(x.get()));
-      },
     });
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
       e.preventDefault();
-      x.set(wrapX(x.get() - e.deltaX));
+      x.set(clampX(x.get() - e.deltaX));
     }
   };
 
@@ -184,10 +188,11 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
             </div>
           </div>
 
-          {/* Continuous Horizontal Carousel Track */}
+          {/* Continuous Horizontal Carousel Track (no duplicate items) */}
           <div
+            ref={containerRef}
             onWheel={handleWheel}
-            className="relative -mx-4 px-4 py-4 overflow-hidden no-scrollbar"
+            className="relative -mx-4 px-4 py-3 overflow-hidden no-scrollbar"
           >
             <div
               aria-hidden="true"
@@ -201,26 +206,23 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
             <motion.div
               ref={trackRef}
               style={{ x }}
-              className="flex items-stretch gap-5 w-max will-change-transform"
+              className="flex items-stretch gap-4 w-max will-change-transform"
             >
-              {loopedBooks.map((book, idx) => {
+              {showcaseBooks.map((book) => {
                 const saved = isInWishlist(book.id);
-                const isDuplicate = idx >= showcaseBooks.length;
 
                 return (
                   <motion.article
-                    key={`${book.id}-${idx}`}
-                    aria-hidden={isDuplicate ? true : undefined}
+                    key={book.id}
                     onFocus={() => setIsPaused(true)}
                     onBlur={() => setIsPaused(false)}
-                    whileHover={{ y: -6 }}
+                    whileHover={{ y: -5 }}
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    className="group relative w-[224px] sm:w-[252px] lg:w-[276px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col"
+                    className="group relative w-[172px] sm:w-[196px] lg:w-[220px] xl:w-[232px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col"
                   >
-                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden">
+                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
                       <a
                         href={`/books/${book.slug}`}
-                        tabIndex={isDuplicate ? -1 : 0}
                         onClick={(e) => {
                           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                           e.preventDefault();
@@ -240,25 +242,24 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
 
                       <button
                         type="button"
-                        tabIndex={isDuplicate ? -1 : 0}
                         onClick={() => toggleWishlist(book.id, 'epub')}
                         aria-label={
                           saved
                             ? `Remove ${book.title} from wishlist`
                             : `Save ${book.title} to wishlist`
                         }
-                        className="absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
+                        className="absolute top-2 right-2 w-8 h-8 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
                       >
                         <Heart
-                          className={`w-4 h-4 ${
+                          className={`w-3.5 h-3.5 ${
                             saved ? 'fill-[#F40009] text-[#F40009]' : 'text-[#515154]'
                           }`}
                         />
                       </button>
                     </div>
 
-                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-                      <div>
+                    <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                      <div className="space-y-1">
                         <p className="text-[11px] text-[#6E6E73] inline-flex items-center gap-1 truncate max-w-full tabular-nums">
                           {book.newArrival ? (
                             <Sparkles className="w-3 h-3 text-[#F40009] shrink-0" />
@@ -271,21 +272,20 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                         </p>
                         <a
                           href={`/books/${book.slug}`}
-                          tabIndex={isDuplicate ? -1 : 0}
                           onClick={(e) => {
                             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                             e.preventDefault();
                             onSelectBook(book);
                           }}
-                          className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#C40007] transition-colors text-left truncate block w-full mt-0.5 cursor-pointer"
+                          className="font-serif text-sm font-semibold text-[#1D1D1F] group-hover:text-[#C40007] transition-colors text-left line-clamp-2 min-h-[2.5rem] leading-snug block w-full cursor-pointer"
                         >
                           {book.title}
                         </a>
                         <p className="text-xs text-[#515154] truncate">{book.author}</p>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-black/[0.06]">
-                        <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
+                      <div className="pt-2 border-t border-black/[0.06] flex flex-col items-center gap-2">
+                        <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums text-center">
                           From{' '}
                           {formatBookAmount(
                             Math.min(
@@ -296,16 +296,16 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                         </span>
                         <button
                           type="button"
-                          tabIndex={isDuplicate ? -1 : 0}
                           onClick={async () => {
                             await addToCart(book.id, 'epub');
                             onOpenCart();
                           }}
                           aria-label={`Add ${book.title} to cart`}
                           title={`Add EPUB (${formatBookAmount(book.editions.epub.kesPrice)})`}
-                          className="w-9 h-9 inline-flex items-center justify-center liquid-cta-blue rounded-xl cursor-pointer shrink-0"
+                          className="w-full h-8 inline-flex items-center justify-center gap-1.5 liquid-cta-blue rounded-xl text-xs font-medium cursor-pointer"
                         >
-                          <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
+                          <ShoppingCart className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Add</span>
                         </button>
                       </div>
                     </div>

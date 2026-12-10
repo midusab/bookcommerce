@@ -2,14 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  BarChart3,
+  BookOpen,
   BookPlus,
   CheckCircle2,
   DollarSign,
   Edit3,
   FolderPlus,
+  Layers,
   Loader2,
   Package,
+  Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Tag,
@@ -164,6 +169,7 @@ const EMPTY_BOOK_FORM = {
 export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
   const { user, isAdmin, signInWithGoogle, authLoading, showToast, refreshCatalog } = useStore();
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [adminSearch, setAdminSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AdminOverviewData | null>(null);
@@ -485,43 +491,91 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
     );
   }
 
-  const tabs: { id: AdminTab; label: string }[] = [
-    { id: 'overview', label: 'Overview & Revenue' },
-    { id: 'books', label: `Books (${data?.books.length ?? 0})` },
-    { id: 'categories', label: `Categories (${data?.categories.length ?? 0})` },
-    { id: 'offers', label: `Offers (${data?.offers.length ?? 0})` },
-    { id: 'orders', label: `Orders (${data?.orders.length ?? 0})` },
-    { id: 'users', label: `Signed Users (${data?.users.length ?? 0})` },
-    { id: 'behavior', label: 'User Behavior' },
+  const tabs: { id: AdminTab; label: string; count?: number; icon: typeof BarChart3 }[] = [
+    { id: 'overview', label: 'Overview', icon: BarChart3 },
+    { id: 'books', label: 'Books', count: data?.books.length ?? 0, icon: BookOpen },
+    { id: 'categories', label: 'Categories', count: data?.categories.length ?? 0, icon: Layers },
+    { id: 'offers', label: 'Offers', count: data?.offers.length ?? 0, icon: Tag },
+    { id: 'orders', label: 'Orders', count: data?.orders.length ?? 0, icon: Package },
+    { id: 'users', label: 'Users', count: data?.users.length ?? 0, icon: Users },
+    { id: 'behavior', label: 'Behavior', count: data?.behavior.totalEvents ?? 0, icon: Activity },
   ];
 
+  const normalizedQuery = adminSearch.trim().toLowerCase();
+  const filteredOrders = data
+    ? data.orders.filter(
+        (o) =>
+          !normalizedQuery ||
+          o.orderNumber.toLowerCase().includes(normalizedQuery) ||
+          o.customerName.toLowerCase().includes(normalizedQuery) ||
+          o.customerEmail.toLowerCase().includes(normalizedQuery)
+      )
+    : [];
+  const filteredUsers = data
+    ? data.users.filter(
+        (u) =>
+          !normalizedQuery ||
+          (u.displayName || '').toLowerCase().includes(normalizedQuery) ||
+          (u.email || '').toLowerCase().includes(normalizedQuery)
+      )
+    : [];
+
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-10 py-8 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-black/[0.08]">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#FFF0F0] border border-[#F40009]/25 flex items-center justify-center text-[#C40007]">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-6 bg-[#FAFAFC] min-h-[calc(100vh-4rem)]">
+      {/* Executive Command Header */}
+      <div className="rounded-2xl border border-black/[0.08] bg-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#FFF0F0] to-[#FFE1E2] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
-              Admin Dashboard
+            <h1 className="font-serif text-xl sm:text-2xl font-semibold text-[#1D1D1F] tracking-tight">
+              {new Date().toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              })}
             </h1>
-            <p className="text-xs text-[#6E6E73]">
-              Authenticated as {user.email}
-            </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void fetchOverview()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#F5F5F7] hover:bg-[#EBEBEF] rounded-xl text-xs font-medium text-[#1D1D1F] cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Data</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 sm:w-56">
+            <Search className="w-3.5 h-3.5 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={adminSearch}
+              onChange={(e) => setAdminSearch(e.target.value)}
+              placeholder="Search orders, users..."
+              aria-label="Search admin records"
+              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#F5F5F7] border border-black/[0.08] text-xs text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:bg-white focus:border-[#C40007]/40"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingBookId(null);
+              setBookForm(EMPTY_BOOK_FORM);
+              setTab('books');
+            }}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 liquid-cta-blue rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Book</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void fetchOverview()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/[0.08] rounded-xl text-xs font-medium text-[#1D1D1F] cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Supabase setup banner if not yet configured */}
@@ -545,119 +599,268 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              tab === item.id
-                ? 'liquid-cta-blue'
-                : 'bg-[#F5F5F7] text-[#515154] hover:text-[#1D1D1F] hover:bg-[#EBEBEF]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      {/* Mobile Horizontal Tabs */}
+      <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {tabs.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                active
+                  ? 'liquid-cta-blue'
+                  : 'bg-white border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{item.label}</span>
+              {typeof item.count === 'number' && (
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-[#F5F5F7] text-[#6E6E73]'}`}>
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {loading && !data ? (
-        <div className="py-16 flex items-center justify-center gap-2 text-sm text-[#6E6E73]">
-          <Loader2 className="w-4 h-4 animate-spin text-[#C40007]" />
-          <span>Loading admin dashboard...</span>
-        </div>
-      ) : data ? (
-        <>
-          {/* Overview & Revenue */}
-          {tab === 'overview' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-1">
-                  <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                    <span>Revenue Generated</span>
-                    <span className="w-8 h-8 rounded-lg bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
-                      <DollarSign className="w-4 h-4" />
+      <div className="grid grid-cols-1 lg:grid-cols-[232px_1fr] gap-6 items-start">
+        {/* Desktop Sidebar Navigation */}
+        <aside className="hidden lg:flex flex-col gap-4 sticky top-20">
+          <nav
+            aria-label="Admin sections"
+            className="rounded-2xl border border-black/[0.08] bg-white p-2.5 space-y-1 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.08)]"
+          >
+            {tabs.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#FFF0F0] text-[#C40007] font-semibold'
+                      : 'text-[#515154] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#C40007]' : 'text-[#86868B]'}`} />
+                    <span>{item.label}</span>
+                  </span>
+                  {typeof item.count === 'number' && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] tabular-nums ${
+                        active
+                          ? 'bg-[#C40007] text-white'
+                          : 'bg-[#F5F5F7] text-[#6E6E73]'
+                      }`}
+                    >
+                      {item.count}
                     </span>
-                  </div>
-                  <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
-                    {formatKES(data.metrics.totalRevenueKes)}
-                  </p>
-                  <p className="text-xs text-[#515154]">
-                    Avg order{' '}
-                    {formatKES(
-                      data.metrics.paidOrders > 0
-                        ? Math.round(data.metrics.totalRevenueKes / data.metrics.paidOrders)
-                        : 0
-                    )}
-                  </p>
-                </div>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-1">
-                  <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                    <span>Total Orders</span>
-                    <span className="w-8 h-8 rounded-lg bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
-                      <Package className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
-                    {data.metrics.totalOrders}
-                  </p>
-                  <p className="text-xs text-[#515154]">
-                    {data.metrics.paidOrders} paid · {data.metrics.pendingOrders} pending
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-1">
-                  <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                    <span>Signed Users</span>
-                    <span className="w-8 h-8 rounded-lg bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
-                      <Users className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
-                    {data.metrics.totalUsers}
-                  </p>
-                  <p className="text-xs text-[#515154]">
-                    {data.users.filter((u) => u.emailVerified).length} verified accounts
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-1">
-                  <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                    <span>Catalog &amp; Offers</span>
-                    <span className="w-8 h-8 rounded-lg bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
-                      <Tag className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
-                    {data.metrics.totalBooks} books
-                  </p>
-                  <p className="text-xs text-[#515154]">
-                    {data.metrics.totalCategories} categories · {data.metrics.activeOffers} active
-                    offers
-                  </p>
-                </div>
+          {data && (
+            <div className="rounded-2xl border border-black/[0.08] bg-white p-4 space-y-2.5 text-xs">
+              <p className="font-semibold text-[#1D1D1F]">System Status</p>
+              <div className="flex items-center justify-between text-[#515154]">
+                <span>Supabase DB</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${data.supabaseConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  {data.supabaseConfigured ? 'Connected' : 'Local Mode'}
+                </span>
               </div>
-
-              {/* Charts Row 1 */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-7">
-                  <RevenueTrendChart orders={data.orders} />
-                </div>
-                <div className="lg:col-span-5">
-                  <PaymentSplitDonut orders={data.orders} />
-                </div>
-              </div>
-
-              {/* Charts Row 2 */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <CategoryBreakdownChart books={data.books} />
-                <BehaviorBarChart eventBreakdown={data.behavior.eventBreakdown} />
+              <div className="flex items-center justify-between text-[#515154]">
+                <span>Firebase Admin</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${data.serviceAccountConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F5F5F7] text-[#6E6E73]'}`}>
+                  {data.serviceAccountConfigured ? 'Ready' : 'Basic'}
+                </span>
               </div>
             </div>
           )}
+        </aside>
+
+        {/* Main Content Area */}
+        <div className="min-w-0 space-y-6">
+          {loading && !data ? (
+            <div className="rounded-2xl border border-black/[0.08] bg-white py-20 flex items-center justify-center gap-2 text-sm text-[#6E6E73]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#C40007]" />
+              <span>Loading admin workspace...</span>
+            </div>
+          ) : data ? (
+            <>
+              {/* Overview & Revenue */}
+              {tab === 'overview' && (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.12)]">
+                      <div className="flex items-center justify-between text-xs text-[#6E6E73]">
+                        <span className="font-medium">Revenue Generated</span>
+                        <span className="w-8 h-8 rounded-xl bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
+                          <DollarSign className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
+                        {formatKES(data.metrics.totalRevenueKes)}
+                      </p>
+                      <p className="text-xs text-[#515154] tabular-nums">
+                        Avg order{' '}
+                        {formatKES(
+                          data.metrics.paidOrders > 0
+                            ? Math.round(data.metrics.totalRevenueKes / data.metrics.paidOrders)
+                            : 0
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.12)]">
+                      <div className="flex items-center justify-between text-xs text-[#6E6E73]">
+                        <span className="font-medium">Total Orders</span>
+                        <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 inline-flex items-center justify-center">
+                          <Package className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
+                        {data.metrics.totalOrders}
+                      </p>
+                      <p className="text-xs text-[#515154] tabular-nums">
+                        {data.metrics.paidOrders} paid · {data.metrics.pendingOrders} pending
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.12)]">
+                      <div className="flex items-center justify-between text-xs text-[#6E6E73]">
+                        <span className="font-medium">Signed Users</span>
+                        <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 inline-flex items-center justify-center">
+                          <Users className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
+                        {data.metrics.totalUsers}
+                      </p>
+                      <p className="text-xs text-[#515154] tabular-nums">
+                        {data.users.filter((u) => u.emailVerified).length} verified accounts
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.12)]">
+                      <div className="flex items-center justify-between text-xs text-[#6E6E73]">
+                        <span className="font-medium">Catalog &amp; Offers</span>
+                        <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 inline-flex items-center justify-center">
+                          <Tag className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <p className="font-serif text-2xl font-semibold text-[#1D1D1F] tabular-nums">
+                        {data.metrics.totalBooks} books
+                      </p>
+                      <p className="text-xs text-[#515154] tabular-nums">
+                        {data.metrics.totalCategories} categories · {data.metrics.activeOffers} active offers
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quick Actions Strip */}
+                  <div className="rounded-2xl border border-black/[0.08] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-[#1D1D1F]">Quick Actions</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('books')}
+                        className="px-3 py-1.5 rounded-lg bg-[#F5F5F7] hover:bg-[#EBEBEF] text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                      >
+                        Manage Books
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('offers')}
+                        className="px-3 py-1.5 rounded-lg bg-[#F5F5F7] hover:bg-[#EBEBEF] text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                      >
+                        Create Promo Offer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('orders')}
+                        className="px-3 py-1.5 rounded-lg bg-[#F5F5F7] hover:bg-[#EBEBEF] text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                      >
+                        Inspect Orders ({data.metrics.pendingOrders} pending)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Charts Row 1 */}
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    <div className="xl:col-span-7">
+                      <RevenueTrendChart orders={data.orders} />
+                    </div>
+                    <div className="xl:col-span-5">
+                      <PaymentSplitDonut orders={data.orders} />
+                    </div>
+                  </div>
+
+                  {/* Charts Row 2 */}
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <CategoryBreakdownChart books={data.books} />
+                    <BehaviorBarChart eventBreakdown={data.behavior.eventBreakdown} />
+                  </div>
+
+                  {/* Recent Orders Snapshot */}
+                  <div className="rounded-2xl border border-black/[0.08] bg-white overflow-hidden">
+                    <div className="px-5 py-4 border-b border-black/[0.06] flex items-center justify-between">
+                      <h2 className="font-serif text-lg font-semibold text-[#1D1D1F]">Recent Orders</h2>
+                      <button
+                        type="button"
+                        onClick={() => setTab('orders')}
+                        className="text-xs font-medium text-[#C40007] hover:underline cursor-pointer"
+                      >
+                        View all →
+                      </button>
+                    </div>
+                    {data.orders.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#6E6E73]">No orders recorded yet.</div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-[#F5F5F7] text-[#515154]">
+                            <tr>
+                              <th className="px-4 py-2.5 font-medium">Order</th>
+                              <th className="px-4 py-2.5 font-medium">Customer</th>
+                              <th className="px-4 py-2.5 font-medium">Amount</th>
+                              <th className="px-4 py-2.5 font-medium">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-black/[0.06]">
+                            {data.orders.slice(0, 5).map((order) => (
+                              <tr key={order.id} className="hover:bg-[#FAFAFC]">
+                                <td className="px-4 py-2.5 font-mono font-medium text-[#1D1D1F]">{order.orderNumber}</td>
+                                <td className="px-4 py-2.5 text-[#515154]">{order.customerName}</td>
+                                <td className="px-4 py-2.5 font-medium text-[#1D1D1F] tabular-nums">{formatKES(order.baseSubtotalKes)}</td>
+                                <td className="px-4 py-2.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                      order.status === 'PAID'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-amber-50 text-amber-700'
+                                    }`}
+                                  >
+                                    {order.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
           {/* Books Management */}
           {tab === 'books' && (
@@ -1136,9 +1339,9 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
           {/* Orders */}
           {tab === 'orders' && (
             <div className="rounded-2xl border border-black/[0.08] bg-white overflow-x-auto">
-              {data.orders.length === 0 ? (
+              {filteredOrders.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#6E6E73]">
-                  No orders recorded yet.
+                  No matching orders found.
                 </div>
               ) : (
                 <table className="w-full text-left text-xs">
@@ -1154,7 +1357,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black/[0.06]">
-                    {data.orders.map((order) => (
+                    {filteredOrders.map((order) => (
                       <tr key={order.id}>
                         <td className="px-4 py-3 font-mono font-medium text-[#1D1D1F]">
                           {order.orderNumber}
@@ -1205,12 +1408,12 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                 </div>
               )}
               <div className="rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
-                {data.users.length === 0 ? (
+                {filteredUsers.length === 0 ? (
                   <div className="p-8 text-center text-sm text-[#6E6E73]">
-                    No signed-in users found yet.
+                    No matching users found.
                   </div>
                 ) : (
-                  data.users.map((u) => (
+                  filteredUsers.map((u) => (
                     <div key={u.uid} className="p-4 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3 min-w-0">
                         {u.photoURL ? (
@@ -1328,8 +1531,10 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
               </div>
             </div>
           )}
-        </>
-      ) : null}
+            </>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

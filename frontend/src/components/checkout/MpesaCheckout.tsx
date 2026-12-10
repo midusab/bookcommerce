@@ -1,4 +1,4 @@
-import { AlertCircle, Lock, Smartphone } from 'lucide-react';
+import { Lock, Smartphone } from 'lucide-react';
 import { formatKES } from '../../data/books';
 import type { PaymentGatewayConfig } from '../../types/bookstore';
 
@@ -64,7 +64,6 @@ export function MpesaCheckout({
   onPhoneChange,
   onSubmit,
 }: MpesaCheckoutProps) {
-  const mpesaMissing = gatewayConfig && !gatewayConfig.mpesaConfigured;
   const normalizedPreview = normalizeKenyanPhone(phoneNumber);
   const canPay = !disabled && !quoteLoading && amountKes !== null;
 
@@ -80,20 +79,6 @@ export function MpesaCheckout({
         </span>
       </div>
 
-      {mpesaMissing && (
-        <div className="p-3.5 bg-white border border-black/10 rounded-xl text-xs text-[#515154] flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 text-[#C40007] shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            <p className="font-semibold text-[#1D1D1F]">Daraja API keys not configured</p>
-            <p className="mt-0.5">
-              Missing:{' '}
-              <span className="font-mono">{gatewayConfig.missingMpesaConfig.join(', ')}</span>. Add
-              them in Settings to initiate live Safaricom STK pushes.
-            </p>
-          </div>
-        </div>
-      )}
-
       <div>
         <label htmlFor="mpesa-phone-input" className="block text-xs font-medium text-[#515154] mb-1.5">
           Phone number
@@ -107,6 +92,12 @@ export function MpesaCheckout({
           disabled={disabled}
           value={phoneNumber}
           onChange={(e) => onPhoneChange(formatKenyanPhoneInput(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && canPay) {
+              e.preventDefault();
+              onSubmit();
+            }
+          }}
           placeholder="+254 7XX XXX XXX"
           aria-describedby="mpesa-phone-help"
           className="w-full min-h-[48px] px-4 py-2.5 bg-white border border-[#D2D2D7] rounded-xl text-sm font-mono tabular-nums text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#F40009] focus:ring-3 focus:ring-[#F40009]/15"

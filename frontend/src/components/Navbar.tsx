@@ -5,6 +5,7 @@ import {
   BookText,
   Compass,
   Feather,
+  Globe,
   Heart,
   Landmark,
   Layers,
@@ -14,12 +15,13 @@ import {
   Menu,
   Search,
   ShieldCheck,
-  ShoppingBasket,
+  ShoppingCart,
   User,
   Utensils,
   X,
 } from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
+import { SUPPORTED_COUNTRIES } from '../utils/geolocation';
 import { useStore } from '../context/StoreContext';
 import type { BookCategory } from '../types/bookstore';
 
@@ -53,7 +55,7 @@ export function Navbar({
   onOpenCart,
   onOpenSignIn,
 }: NavbarProps) {
-  const { user, isAdmin, categories, cart, wishlist } = useStore();
+  const { user, isAdmin, categories, cart, wishlist, visitorLocation, selectedCurrency, setVisitorCountry } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { scrollYProgress } = useScroll();
@@ -146,8 +148,30 @@ export function Navbar({
             )}
           </nav>
 
-          {/* Zone 3: Icon-only Sign In / Account, Wishlist & Cart controls + Mobile Menu */}
+          {/* Zone 3: Country/Region Pricing + Account, Wishlist & Cart controls + Mobile Menu */}
           <div className="flex items-center gap-2 shrink-0">
+            <label
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-2.5 rounded-xl bg-[#F5F5F7] border border-black/[0.08] text-xs font-medium text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer"
+              title={`Pricing region: ${visitorLocation.countryName} (${visitorLocation.pricingTier})`}
+            >
+              <Globe className="w-3.5 h-3.5 text-[#C40007] shrink-0" strokeWidth={1.75} />
+              <select
+                aria-label="Select country for regional pricing"
+                value={visitorLocation.countryCode}
+                onChange={(e) => setVisitorCountry(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#1D1D1F] focus:outline-none cursor-pointer pr-1"
+              >
+                {SUPPORTED_COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} · {c.name}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[10px] font-semibold text-[#6E6E73] tabular-nums">
+                {selectedCurrency}
+              </span>
+            </label>
+
             <button
               type="button"
               onClick={() => {
@@ -209,7 +233,7 @@ export function Navbar({
               title="Cart"
               className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-blue rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
             >
-              <ShoppingBasket className="w-4 h-4" strokeWidth={1.75} />
+              <ShoppingCart className="w-4 h-4" strokeWidth={1.75} />
               {totalBagCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1D1D1F] border border-white text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {totalBagCount}

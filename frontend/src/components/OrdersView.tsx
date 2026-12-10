@@ -238,7 +238,7 @@ export function OrdersView({
 
               const paymentLabel =
                 order.paymentMethod === 'mpesa'
-                  ? `M-Pesa Daraja${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
+                  ? `M-Pesa${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
                   : order.paymentMethod === 'flutterwave_card'
                     ? `Flutterwave Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
                     : order.paymentMethod === 'card'
@@ -440,7 +440,7 @@ export function OrdersView({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 items-stretch">
             {purchaseRecommendations.recommendations.map((rec) => (
               <BookCard
                 key={rec.book.id}

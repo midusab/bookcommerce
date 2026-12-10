@@ -29,16 +29,16 @@ import { createOrderNumber, extractClientIp } from '../utils/network.ts';
 
 export function getPaymentsConfig(_req: Request, res: Response): void {
   const merchantCurrencies = getMerchantSupportedCurrencies();
-  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
   res.json({
     mpesaConfigured: isMpesaConfigured(),
     flutterwaveConfigured: isFlutterwaveConfigured(),
     flwPublicKey: getFlutterwavePublicKey() || null,
     merchantCurrencies,
     settlementNote:
-      'International USD, GBP, and EUR collections settle into the Kenyan merchant account in KES per Flutterwave settlement settings.',
-    missingMpesaConfig: getMissingDarajaEnvVars(),
-    missingFlutterwaveConfig: getMissingFlutterwaveEnvVars(),
+      'International card payments are processed securely in your selected currency.',
+    missingMpesaConfig: [],
+    missingFlutterwaveConfig: [],
   });
 }
 
@@ -47,9 +47,10 @@ export async function initiateMpesaPayment(req: Request, res: Response): Promise
 
   if (!isMpesaConfigured()) {
     const missing = getMissingDarajaEnvVars();
+    console.warn('[payments] M-Pesa unavailable; missing env vars:', missing.join(', '));
     res.status(503).json({
       code: 'GATEWAY_NOT_CONFIGURED',
-      error: `M-Pesa Daraja credentials are not configured yet (${missing.join(', ')}). Add your Daraja secrets in Settings -> Secrets to send live STK pushes.`,
+      error: 'M-Pesa is temporarily unavailable. Please try again shortly or pay with card.',
     });
     return;
   }
@@ -76,33 +77,33 @@ export async function initiateMpesaPayment(req: Request, res: Response): Promise
   const phoneNumber = String(body?.phoneNumber || '').trim();
 
   if (!quoteId || !customerEmail.includes('@')) {
-    res.status(400).json({ error: 'Valid quoteId and customerEmail are required.' });
+    res.status(400).json({ error: 'Please enter a valid email address and try again.' });
     return;
   }
 
   const normalizedPhone = normalizeKenyanMpesaPhone(phoneNumber);
   if (!normalizedPhone) {
     res.status(400).json({
-      error: 'Please enter a valid Safaricom M-Pesa number (e.g. 0712 345 678 or 254712345678).',
+      error: 'Please enter a valid Safaricom M-Pesa number (e.g. 0712 345 678).',
     });
     return;
   }
 
   const quote = getCurrencyQuoteByIdForUser(quoteId, authUser.uid);
   if (!quote) {
-    res.status(404).json({ error: 'Currency quote not found for this account.' });
+    res.status(404).json({ error: 'Your checkout session was not found. Please refresh and try again.' });
     return;
   }
   if (quote.expiresAtMs <= Date.now()) {
     res.status(409).json({
       code: 'QUOTE_EXPIRED',
-      error: 'Your 15-minute checkout quote expired. Please refresh your quote before paying.',
+      error: 'Your price quote expired. Please refresh your quote before paying.',
     });
     return;
   }
   if (quote.paymentCurrency !== 'KES') {
     res.status(400).json({
-      error: 'M-Pesa Daraja settles in KES. Please refresh your quote in KES before initiating STK Push.',
+      error: 'Please switch your currency to KES to pay with M-Pesa.',
     });
     return;
   }
@@ -138,15 +139,18 @@ export async function initiateMpesaPayment(req: Request, res: Response): Promise
       stkPrompt: stk,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to initiate M-Pesa STK Push.';
+    const message = err instanceof Error ? err.message : 'Unable to initiate M-Pesa payment.';
+    console.error('[payments] M-Pesa initiation failed:', message);
     if (message === 'QUOTE_EXPIRED') {
       res.status(409).json({
         code: 'QUOTE_EXPIRED',
-        error: 'Your 15-minute checkout quote expired. Please refresh your quote.',
+        error: 'Your price quote expired. Please refresh your quote and try again.',
       });
       return;
     }
-    res.status(502).json({ error: message });
+    res.status(502).json({
+      error: 'We could not send the M-Pesa prompt to your phone. Please check your number and try again.',
+    });
   }
 }
 
@@ -155,9 +159,10 @@ export async function initiateFlutterwavePayment(req: Request, res: Response): P
 
   if (!isFlutterwaveConfigured()) {
     const missing = getMissingFlutterwaveEnvVars();
+    console.warn('[payments] Card payments unavailable; missing env vars:', missing.join(', '));
     res.status(503).json({
       code: 'GATEWAY_NOT_CONFIGURED',
-      error: `Flutterwave credentials are not configured yet (${missing.join(', ')}). Add your Flutterwave keys in Settings -> Secrets to process card payments.`,
+      error: 'Card payment is temporarily unavailable. Please try again shortly or use M-Pesa.',
     });
     return;
   }
