@@ -1893,7 +1893,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         wishlist,
         recentlyViewedIds,
         favoriteCategories,
-        limit: 4,
+        limit: 5,
       }),
     [orders, favoriteCategories, wishlist, recentlyViewedIds]
   );
