@@ -212,7 +212,7 @@ export function BookCard({
           <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
               <BookOpen className="w-3.5 h-3.5 text-[#C40007]" />
-              <span>Web Library</span>
+              <span>Read in MeLibrary</span>
             </span>
             <motion.span
               key={`${selectedFormat}-${selectedCurrency}-${effectiveKesPrice}`}

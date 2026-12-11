@@ -283,7 +283,7 @@ export function OrdersView({
                       {unlocked ? (
                         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#166534]">
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                          <span>Verified Payment · Web Reading Library Unlocked</span>
+                          <span>Verified Payment · Ready to Read in MeLibrary</span>
                         </p>
                       ) : pending ? (
                         <div className="flex flex-wrap items-center gap-3">
@@ -405,7 +405,7 @@ export function OrdersView({
                                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
-                                <span>Read in Web Library</span>
+                                <span>Read in MeLibrary</span>
                               </button>
 
                               {hasPdfExportForBook(item.bookId) ? (

@@ -299,7 +299,7 @@ export function CheckoutPage({
         });
         window.scrollTo({ top: 0, behavior: 'smooth' });
         showToast(
-          `Payment successful! ${result.order.orderNumber || ''} confirmed — your Web Library access is ready.`
+          `Payment successful! ${result.order.orderNumber || ''} confirmed — ready to read in MeLibrary.`
         );
         return;
       }
@@ -1201,7 +1201,7 @@ export function CheckoutPage({
                               Add External PDF Export License (+{formatBookAmount(PDF_EXPORT_FEE_KES)} / book)
                             </span>
                             <span className="text-xs text-[#515154] block">
-                              Standard purchase unlocks full reading inside the MeLibrary Web Library.
+                              Standard purchase unlocks full reading inside MeLibrary.
                               Check this option only if you also want to export offline PDF files externally.
                             </span>
                           </div>

@@ -277,7 +277,7 @@ export function WebBookReader({
   // Load book metadata & PDF stream
   const loadBook = useCallback(async () => {
     if (!user) {
-      setError('Sign in with Google to open your Web Library Reader.');
+      setError('Sign in with Google to read in MeLibrary.');
       setLoading(false);
       return;
     }

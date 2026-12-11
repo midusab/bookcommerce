@@ -97,7 +97,7 @@ export function OnboardingTour({
     },
     {
       id: 'library',
-      title: 'Read Inside Your Web Library',
+      title: 'Read in MeLibrary',
       description:
         'Every purchase immediately unlocks distraction-free reading inside the MeLibrary Web Reader with Paper, Sepia, and Night themes plus automatic reading progress.',
       tip: `Want an offline PDF file later? You can unlock External PDF Export (+KES ${PDF_EXPORT_FEE_KES}) anytime.`,

@@ -346,7 +346,7 @@ export async function createLockedCurrencyQuote(params: {
     if (entry.accessMode === 'pdf_export_upgrade') {
       const ownsBook = findAnyActiveBookEntitlement(params.userId, book.id);
       if (!ownsBook) {
-        throw new Error(`Purchase Web Library access for "${book.title}" before adding PDF Export.`);
+        throw new Error(`Purchase "${book.title}" to read in MeLibrary before adding PDF Export.`);
       }
       appliedExportFee = pdfExportFeeKes;
       effectiveKesPrice = applyCountryPricing(pdfExportFeeKes, params.countryCode);
