@@ -29,6 +29,7 @@ import {
   CategoryBreakdownChart,
   PaymentSplitDonut,
   RevenueTrendChart,
+  TopViewedBooksChart,
 } from './admin/AdminCharts';
 
 type AdminTab = 'overview' | 'books' | 'categories' | 'offers' | 'orders' | 'users' | 'behavior';
@@ -1455,58 +1456,17 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
 
           {/* User Behavior */}
           {tab === 'behavior' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-5 space-y-4">
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-3">
-                  <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-[#C40007]" />
-                    <span>Event Breakdown ({data.behavior.totalEvents})</span>
-                  </h2>
-                  {Object.keys(data.behavior.eventBreakdown).length === 0 ? (
-                    <p className="text-xs text-[#6E6E73]">No behavior events recorded yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {Object.entries(data.behavior.eventBreakdown).map(([eventType, count]) => (
-                        <div
-                          key={eventType}
-                          className="flex items-center justify-between text-xs py-1.5 border-b border-black/[0.05] last:border-0"
-                        >
-                          <span className="font-mono text-[#1D1D1F]">{eventType}</span>
-                          <span className="font-semibold text-[#C40007]">{count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-3">
-                  <h3 className="font-serif text-base font-semibold text-[#1D1D1F]">
-                    Most Viewed Books
-                  </h3>
-                  {data.behavior.topViewedBooks.length === 0 ? (
-                    <p className="text-xs text-[#6E6E73]">No book view data yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {data.behavior.topViewedBooks.map((item) => (
-                        <div
-                          key={item.bookId}
-                          className="flex items-center justify-between text-xs py-1"
-                        >
-                          <span className="text-[#1D1D1F] truncate">{item.title}</span>
-                          <span className="font-semibold text-[#515154] shrink-0">
-                            {item.count} views
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <BehaviorBarChart eventBreakdown={data.behavior.eventBreakdown} />
+                <TopViewedBooksChart books={data.behavior.topViewedBooks} />
               </div>
 
-              <div className="lg:col-span-7 rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
-                <div className="p-4">
-                  <h2 className="font-serif text-lg font-semibold text-[#1D1D1F]">
-                    Recent Reader Activity
+              <div className="rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
+                <div className="p-4 flex items-center justify-between gap-2">
+                  <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#C40007]" />
+                    <span>Recent Reader Activity ({data.behavior.totalEvents})</span>
                   </h2>
                 </div>
                 {data.behavior.recentEvents.length === 0 ? (
