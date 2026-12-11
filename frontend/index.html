@@ -33,6 +33,20 @@
         rel="stylesheet"
       />
     </noscript>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('melibrary_theme_v1');
+          var dark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.style.colorScheme = 'light';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="w-full bg-white text-[#1D1D1F] antialiased selection:bg-[#F40009] selection:text-white">
     <div id="root"></div>

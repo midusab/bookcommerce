@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Check, Headphones, LogOut, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
+import {
+  Check,
+  Headphones,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  User as UserIcon,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import type { AudioPlanId } from '../utils/pricingEngine';
@@ -35,6 +44,8 @@ export function AccountView({
     categories,
     audioSubscription,
     formatBookAmount,
+    theme,
+    toggleTheme,
   } = useStore();
   const [audioModalOpen, setAudioModalOpen] = useState(false);
 
@@ -72,6 +83,23 @@ export function AccountView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#F5F5F7] border border-black/10 hover:bg-black/[0.06] text-[#1D1D1F] text-sm font-medium rounded-xl transition-colors cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-4 h-4 text-amber-400" />
+                <span>Light Mode</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-4 h-4" />
+                <span>Dark Mode</span>
+              </>
+            )}
+          </button>
           {user ? (
             <>
               {isAdmin && onNavigateAdmin && (

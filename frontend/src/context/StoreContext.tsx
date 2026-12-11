@@ -88,6 +88,8 @@ const GUEST_CART_KEY = 'af_guest_cart_v1';
 const GUEST_WISHLIST_KEY = 'af_guest_wishlist_v1';
 const GUEST_RECENT_KEY = 'af_guest_recent_v1';
 const GUEST_PREFS_KEY = 'af_guest_prefs_v1';
+const THEME_STORAGE_KEY = 'melibrary_theme_v1';
+export type AppTheme = 'light' | 'dark';
 const NEWSLETTER_LOCAL_KEY = 'af_newsletter_emails_v1';
 const BEHAVIOR_SIGNALS_KEY = 'melibrary_behavior_signals_v1';
 const POLICY_ACCEPTANCE_KEY = 'melibrary_policy_acceptance_v1';
@@ -220,6 +222,9 @@ interface StoreContextValue {
   audioSubscription: AudioSubscriptionStatusDto;
   audioSubscriptionPlanId: AudioPlanId | null;
   setAudioSubscriptionPlanId: (planId: AudioPlanId | null) => void;
+  theme: AppTheme;
+  setTheme: (next: AppTheme) => void;
+  toggleTheme: () => void;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
   subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
@@ -363,6 +368,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [pdfExportUpgradeBookId, setPdfExportUpgradeBookId] = useState<string | null>(null);
   const [audioSubscriptionPlanId, setAudioSubscriptionPlanId] = useState<AudioPlanId | null>(null);
+  const [theme, setThemeState] = useState<AppTheme>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+      if (
+        typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
+      ) {
+        return 'dark';
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+      root.style.colorScheme = 'dark';
+    } else {
+      root.classList.remove('dark');
+      root.style.colorScheme = 'light';
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
+
+  const setTheme = useCallback((next: AppTheme) => {
+    setThemeState(next);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
   const [audioSubscription, setAudioSubscription] = useState<AudioSubscriptionStatusDto>({
     active: false,
     planId: null,
@@ -1922,6 +1967,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         audioSubscription,
         audioSubscriptionPlanId,
         setAudioSubscriptionPlanId,
+        theme,
+        setTheme,
+        toggleTheme,
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,

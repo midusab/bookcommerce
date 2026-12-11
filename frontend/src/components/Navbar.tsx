@@ -13,9 +13,11 @@ import {
   Library,
   LogIn,
   Menu,
+  Moon,
   Search,
   ShieldCheck,
   ShoppingCart,
+  Sun,
   User,
   Utensils,
   X,
@@ -66,6 +68,8 @@ export function Navbar({
     cart,
     wishlist,
     formatBookAmount,
+    theme,
+    toggleTheme,
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -434,6 +438,20 @@ export function Navbar({
 
             <button
               type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400" strokeWidth={1.75} />
+              ) : (
+                <Moon className="w-4 h-4" strokeWidth={1.75} />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => onNavigate('wishlist')}
               aria-label={`Wishlist, ${wishlist.length} saved items`}
               title="Wishlist"
@@ -678,8 +696,28 @@ export function Navbar({
               </div>
             </div>
 
-            {/* Social Sign-In Footer in Mobile Drawer */}
-            <div className="p-5 border-t border-black/[0.08] bg-[#F5F5F7]">
+            {/* Theme Toggle & Social Sign-In Footer in Mobile Drawer */}
+            <div className="p-5 border-t border-black/[0.08] bg-[#F5F5F7] space-y-3">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="w-full py-2.5 px-3.5 bg-white border border-black/10 rounded-xl text-xs font-medium text-[#1D1D1F] flex items-center justify-between cursor-pointer"
+              >
+                <span>Appearance</span>
+                <span className="inline-flex items-center gap-1.5 text-[#515154]">
+                  {theme === 'dark' ? (
+                    <>
+                      <Sun className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Dark Mode</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="w-3.5 h-3.5" />
+                      <span>Light Mode</span>
+                    </>
+                  )}
+                </span>
+              </button>
               {user ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">

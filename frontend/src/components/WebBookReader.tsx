@@ -1233,6 +1233,7 @@ export function WebBookReader({
   return (
     <div
       ref={readerRootRef}
+      data-reader-theme-root="true"
       className={`fixed inset-0 z-50 flex flex-col select-none ${palette.shell}`}
       onContextMenu={(e) => {
         e.preventDefault();

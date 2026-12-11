@@ -154,8 +154,8 @@ export function OrdersView({
               type="search"
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
-              placeholder="Filter by title or ML-XXXXXX..."
-              aria-label="Filter your library by book title or order number"
+              placeholder="Search your library..."
+              aria-label="Search your library by book title"
               className="w-full pl-10 pr-4 py-2.5 liquid-glass-input rounded-xl text-sm"
             />
           </div>
@@ -277,11 +277,6 @@ export function OrdersView({
         <div className="divide-y divide-black/[0.08] border-b border-black/[0.08]">
           <AnimatePresence initial={false}>
             {filteredOrders.map((order) => {
-              const placedDate = new Date(order.createdAtMs).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              });
               const unlocked = isOrderUnlocked(order.status);
               const pending = isOrderPending(order.status);
 
@@ -304,24 +299,14 @@ export function OrdersView({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22 }}
-                  className="py-8 first:pt-0 space-y-5"
+                  className="py-6 first:pt-0 space-y-4"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6E73]">
-                        <span className="font-mono font-semibold text-sm text-[#1D1D1F] tabular-nums">
-                          {order.orderNumber}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">Created {placedDate}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>Receipt: {order.customerEmail}</span>
-                      </div>
-
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
                       {unlocked ? (
                         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#166534]">
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                          <span>Verified Payment · Ready to Read in MeLibrary</span>
+                          <span>Ready to Read in MeLibrary</span>
                         </p>
                       ) : pending ? (
                         <div className="flex flex-wrap items-center gap-3">
