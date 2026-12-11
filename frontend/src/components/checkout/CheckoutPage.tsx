@@ -1201,12 +1201,10 @@ export function CheckoutPage({
                           <Headphones className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />
                           <div className="space-y-1">
                             <p className="text-sm font-semibold text-[#1D1D1F]">
-                              {activeAudioPlan.name} ({activeAudioPlan.durationDays} Days)
+                              Audio Plan — {activeAudioPlan.name} ({activeAudioPlan.durationDays} days)
                             </p>
                             <p className="text-xs text-[#515154]">
-                              {activeAudioPlan.tagline}. Unlimited hands-free listening across all
-                              your MeLibrary books—if you already have an active pass, days stack
-                              automatically.
+                              Listen to any book in your library hands-free. Extra days are added automatically if you already have an active plan.
                             </p>
                           </div>
                         </div>

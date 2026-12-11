@@ -27,27 +27,27 @@ export interface AudioSubscriptionPlan {
 export const AUDIO_SUBSCRIPTION_PLANS: AudioSubscriptionPlan[] = [
   {
     id: 'audio_weekly',
-    name: 'Weekly Audio Pass',
-    tagline: '7 days of unlimited Read Aloud listening',
+    name: 'Weekly',
+    tagline: '7 days of unlimited audio',
     kesPrice: 45,
     durationDays: 7,
   },
   {
     id: 'audio_monthly',
-    name: 'Monthly Audio Pass',
-    tagline: '30 days unlimited · Voice picker & Sleep Timer',
+    name: 'Monthly',
+    tagline: '30 days · Save 38%',
     kesPrice: 120,
     durationDays: 30,
     popular: true,
-    savingsBadge: 'Save 38%',
+    savingsBadge: 'Popular',
   },
   {
     id: 'audio_quarterly',
-    name: 'Quarterly Audio Pass',
-    tagline: '90 days unlimited · Best value (KES 100/mo)',
+    name: '3 Months',
+    tagline: '90 days · Best value',
     kesPrice: 300,
     durationDays: 90,
-    savingsBadge: 'Best Value',
+    savingsBadge: 'Best value',
   },
 ];
 

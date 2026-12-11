@@ -23,10 +23,12 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
-  Square,
   StickyNote,
   Sun,
+  Timer,
   Trash2,
   Volume2,
   X,
@@ -184,9 +186,12 @@ export function WebBookReader({
   // Focus reading ruler Y position
   const [rulerY, setRulerY] = useState<number | null>(null);
 
-  // Read Aloud (TTS) & Audio Pass state
+  // Audio player state
   const [ttsState, setTtsState] = useState<'idle' | 'speaking' | 'paused'>('idle');
   const [ttsLoading, setTtsLoading] = useState(false);
+  const [audioBarOpen, setAudioBarOpen] = useState(false);
+  const [audioMenu, setAudioMenu] = useState<'voice' | 'timer' | null>(null);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [audioModalOpen, setAudioModalOpen] = useState(false);
   const [previewUsed, setPreviewUsed] = useState(false);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -276,6 +281,7 @@ export function WebBookReader({
     }
     setTtsState('idle');
     setTtsLoading(false);
+    setIsPreviewPlaying(false);
   }, [ttsSupported]);
 
   // Arm / clear sleep timer when active
@@ -288,7 +294,7 @@ export function WebBookReader({
       sleepTimerRef.current = window.setTimeout(() => {
         stopTts();
         setSleepMinutes(0);
-        showToast('Sleep timer finished — Audio Listener paused.');
+        showToast('Sleep timer ended.');
       }, sleepMinutes * 60 * 1000);
     }
     return () => {
@@ -597,11 +603,11 @@ export function WebBookReader({
     [searchTerm, totalPages, getPagePlainText]
   );
 
-  // Read Aloud (Text-to-Speech) — gated by Audio Pass (with optional 15s preview)
+  // Audio playback — gated by Audio Plan (with optional 15s preview)
   const speakPage = useCallback(
     async (pageNum: number, isPreview = false) => {
       if (!ttsSupported) {
-        showToast('Read Aloud is not supported in this browser.');
+        showToast('Audio playback is not supported in this browser.');
         return;
       }
       window.speechSynthesis.cancel();
@@ -609,12 +615,15 @@ export function WebBookReader({
         window.clearTimeout(previewTimerRef.current);
         previewTimerRef.current = null;
       }
+      setAudioBarOpen(true);
+      setIsPreviewPlaying(isPreview);
       setTtsLoading(true);
       const text = await getPagePlainText(pageNum);
       setTtsLoading(false);
       if (!text || text.length < 4) {
         setTtsState('idle');
-        showToast(`No selectable text found on page ${pageNum} for Read Aloud.`);
+        setIsPreviewPlaying(false);
+        showToast(`No text to play on page ${pageNum}.`);
         return;
       }
 
@@ -632,8 +641,10 @@ export function WebBookReader({
       utterance.onend = () => {
         if (isPreview) {
           setTtsState('idle');
+          setIsPreviewPlaying(false);
+          setAudioBarOpen(false);
           setAudioModalOpen(true);
-          showToast('15s preview ended — activate MeLibrary Audio Pass for unlimited listening.');
+          showToast('Preview ended. Subscribe to keep listening.');
           return;
         }
         if (prefs.ttsAutoNext && pageNum < totalPages) {
@@ -643,18 +654,23 @@ export function WebBookReader({
           setTtsState('idle');
         }
       };
-      utterance.onerror = () => setTtsState('idle');
+      utterance.onerror = () => {
+        setTtsState('idle');
+        setIsPreviewPlaying(false);
+      };
       window.speechSynthesis.speak(utterance);
       setTtsState('speaking');
 
       if (isPreview) {
         setPreviewUsed(true);
-        showToast('Playing 15-second Audio Listener preview...');
+        showToast('Playing 15s preview...');
         previewTimerRef.current = window.setTimeout(() => {
           window.speechSynthesis.cancel();
           setTtsState('idle');
+          setIsPreviewPlaying(false);
+          setAudioBarOpen(false);
           setAudioModalOpen(true);
-          showToast('Preview complete — subscribe to MeLibrary Audio Pass to keep listening.');
+          showToast('Preview ended. Subscribe to keep listening.');
         }, 15_000);
       }
     },
@@ -672,16 +688,18 @@ export function WebBookReader({
 
   const toggleReadAloud = useCallback(() => {
     if (!ttsSupported) {
-      showToast('Read Aloud is not supported in this browser.');
+      showToast('Audio playback is not supported in this browser.');
       return;
     }
     if (!hasActiveAudioPass) {
       if (ttsState !== 'idle') {
         stopTts();
+        setAudioBarOpen(false);
       }
       setAudioModalOpen(true);
       return;
     }
+    setAudioBarOpen(true);
     if (ttsState === 'speaking') {
       window.speechSynthesis.pause();
       setTtsState('paused');
@@ -1055,81 +1073,37 @@ export function WebBookReader({
             )}
           </button>
 
-          {/* Read Aloud (Audio Pass Subscription) */}
+          {/* Listen (Audio Player Button) */}
           {ttsSupported && (
-            <div className="inline-flex items-center rounded-xl border border-current/15 overflow-hidden">
-              <button
-                type="button"
-                disabled={ttsLoading}
-                onClick={toggleReadAloud}
-                aria-label={
-                  !hasActiveAudioPass
-                    ? 'Unlock MeLibrary Audio Pass to listen'
-                    : ttsState === 'speaking'
-                      ? 'Pause Read Aloud'
-                      : 'Start Read Aloud'
-                }
-                title={
-                  hasActiveAudioPass
-                    ? 'Read Aloud (Space)'
-                    : 'Audio Pass required — click to preview or subscribe'
-                }
-                className={`h-9 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
-                  ttsState === 'speaking'
-                    ? 'bg-[#C40007] text-white'
-                    : !hasActiveAudioPass
-                      ? 'bg-[#FFF5F5] text-[#C40007]'
-                      : 'hover:opacity-80'
-                }`}
-              >
-                {ttsLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : !hasActiveAudioPass ? (
-                  <Headphones className="w-3.5 h-3.5" />
-                ) : ttsState === 'speaking' ? (
-                  <Pause className="w-3.5 h-3.5" />
-                ) : ttsState === 'paused' ? (
-                  <Play className="w-3.5 h-3.5" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
-                )}
-                <span className="hidden lg:inline">
-                  {!hasActiveAudioPass
-                    ? 'Audio Pass'
-                    : ttsState === 'speaking'
-                      ? 'Pause'
-                      : ttsState === 'paused'
-                        ? 'Resume'
-                        : 'Listen'}
-                </span>
-              </button>
-              {ttsState !== 'idle' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextIdx = (TTS_RATES.indexOf(prefs.ttsRate) + 1) % TTS_RATES.length;
-                      const nextRate = TTS_RATES[nextIdx] || 1;
-                      updatePrefs({ ttsRate: nextRate });
-                      showToast(`Read Aloud speed: ${nextRate}x`);
-                    }}
-                    title="Change reading speed"
-                    className="h-9 px-2 border-l border-current/15 text-[11px] font-mono tabular-nums hover:opacity-80 cursor-pointer"
-                  >
-                    {prefs.ttsRate}x
-                  </button>
-                  <button
-                    type="button"
-                    onClick={stopTts}
-                    aria-label="Stop Read Aloud"
-                    title="Stop Read Aloud"
-                    className="w-8 h-9 border-l border-current/15 inline-flex items-center justify-center hover:opacity-80 cursor-pointer"
-                  >
-                    <Square className="w-3 h-3 fill-current" />
-                  </button>
-                </>
+            <button
+              type="button"
+              disabled={ttsLoading}
+              onClick={toggleReadAloud}
+              aria-label={
+                !hasActiveAudioPass
+                  ? 'Listen to this book'
+                  : ttsState === 'speaking'
+                    ? 'Pause audio'
+                    : 'Play audio'
+              }
+              title="Listen (Space)"
+              className={`h-9 px-3 rounded-xl border inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                ttsState === 'speaking'
+                  ? 'bg-[#C40007] text-white border-[#C40007]'
+                  : 'border-current/15 hover:opacity-80'
+              }`}
+            >
+              {ttsLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : ttsState === 'speaking' ? (
+                <Pause className="w-3.5 h-3.5" />
+              ) : (
+                <Headphones className="w-3.5 h-3.5" />
               )}
-            </div>
+              <span className="hidden lg:inline">
+                {ttsState === 'speaking' ? 'Playing' : 'Listen'}
+              </span>
+            </button>
           )}
 
           {/* Display & Reading Comfort Settings */}
@@ -1344,83 +1318,6 @@ export function WebBookReader({
                   className="w-4 h-4 accent-[#C40007] cursor-pointer"
                 />
               </label>
-
-              {ttsSupported && (
-                <div className="space-y-2 pt-2 border-t border-current/10">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold inline-flex items-center gap-1.5">
-                      <Headphones className="w-3.5 h-3.5 text-[#C40007]" />
-                      <span>Audio Listener</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        setAudioModalOpen(true);
-                      }}
-                      className="text-[11px] font-semibold text-[#C40007] hover:underline cursor-pointer"
-                    >
-                      {hasActiveAudioPass
-                        ? `Active (${audioSubscription.daysRemaining || payload?.readerLicense?.audioSubscription?.daysRemaining || 1}d)`
-                        : 'Get Pass'}
-                    </button>
-                  </div>
-
-                  <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
-                    <span>Auto-next page on Listen</span>
-                    <input
-                      type="checkbox"
-                      checked={prefs.ttsAutoNext}
-                      onChange={(e) => updatePrefs({ ttsAutoNext: e.target.checked })}
-                      className="w-4 h-4 accent-[#C40007] cursor-pointer"
-                    />
-                  </label>
-
-                  {availableVoices.length > 0 && (
-                    <div className="space-y-1">
-                      <label htmlFor="reader-voice-select" className={`text-[11px] ${palette.muted}`}>
-                        Narrator Voice
-                      </label>
-                      <select
-                        id="reader-voice-select"
-                        value={prefs.ttsVoiceName}
-                        onChange={(e) => updatePrefs({ ttsVoiceName: e.target.value })}
-                        className="w-full h-8 px-2 rounded-lg border border-current/15 bg-transparent text-xs"
-                      >
-                        <option value="">System Default Voice</option>
-                        {availableVoices.slice(0, 20).map((v) => (
-                          <option key={`${v.name}-${v.lang}`} value={v.name}>
-                            {v.name} ({v.lang})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <span className={`text-[11px] ${palette.muted}`}>Sleep Timer</span>
-                    <div className="grid grid-cols-4 gap-1">
-                      {[0, 15, 30, 45].map((mins) => (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => {
-                            setSleepMinutes(mins);
-                            showToast(mins === 0 ? 'Sleep timer off' : `Sleep timer set: ${mins} min`);
-                          }}
-                          className={`h-7 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                            sleepMinutes === mins
-                              ? 'bg-[#C40007] text-white border-[#C40007]'
-                              : 'border-current/15 hover:bg-current/10'
-                          }`}
-                        >
-                          {mins === 0 ? 'Off' : `${mins}m`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Session Stats */}
@@ -1459,7 +1356,7 @@ export function WebBookReader({
               ['B', 'Toggle bookmark'],
               ['N', 'Open notes'],
               ['/ or S', 'Search inside book'],
-              ['Space', 'Read Aloud Play / Pause'],
+              ['Space', 'Play / Pause audio'],
               ['F', 'Toggle fullscreen'],
               ['Esc', 'Close panel / reader'],
             ].map(([k, desc]) => (
@@ -1916,6 +1813,252 @@ export function WebBookReader({
         </div>
       </div>
 
+      {/* Familiar Bottom Audio Mini-Player (Spotify / Audible style) */}
+      {ttsSupported && audioBarOpen && payload && !error && (
+        <div className={`relative px-4 sm:px-6 py-2.5 border-t shrink-0 ${palette.bar}`}>
+          {/* Sleep Timer Popover */}
+          {audioMenu === 'timer' && (
+            <div
+              className={`absolute right-4 sm:right-6 bottom-full mb-2 w-56 rounded-2xl border shadow-2xl p-3 space-y-2 z-40 ${palette.panel}`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">Sleep timer</span>
+                <button
+                  type="button"
+                  onClick={() => setAudioMenu(null)}
+                  className="p-1 rounded-lg hover:bg-current/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[0, 15, 30, 45].map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => {
+                      setSleepMinutes(mins);
+                      setAudioMenu(null);
+                      showToast(mins === 0 ? 'Sleep timer off' : `Sleep timer: ${mins} min`);
+                    }}
+                    className={`py-1.5 px-2.5 rounded-xl text-xs font-medium border cursor-pointer ${
+                      sleepMinutes === mins
+                        ? 'bg-[#C40007] text-white border-[#C40007]'
+                        : 'border-current/15 hover:bg-current/10'
+                    }`}
+                  >
+                    {mins === 0 ? 'Off' : `${mins} min`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Voice & Auto-play Popover */}
+          {audioMenu === 'voice' && (
+            <div
+              className={`absolute right-4 sm:right-6 bottom-full mb-2 w-64 rounded-2xl border shadow-2xl p-3.5 space-y-3 z-40 ${palette.panel}`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">Audio settings</span>
+                <button
+                  type="button"
+                  onClick={() => setAudioMenu(null)}
+                  className="p-1 rounded-lg hover:bg-current/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {availableVoices.length > 0 && (
+                <div className="space-y-1">
+                  <label htmlFor="mini-player-voice" className={`text-[11px] ${palette.muted}`}>
+                    Voice
+                  </label>
+                  <select
+                    id="mini-player-voice"
+                    value={prefs.ttsVoiceName}
+                    onChange={(e) => {
+                      updatePrefs({ ttsVoiceName: e.target.value });
+                      showToast('Voice updated');
+                    }}
+                    className="w-full h-8 px-2 rounded-lg border border-current/15 bg-transparent text-xs"
+                  >
+                    <option value="">Default</option>
+                    {availableVoices.slice(0, 20).map((v) => (
+                      <option key={`${v.name}-${v.lang}`} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                <span>Auto-play next page</span>
+                <input
+                  type="checkbox"
+                  checked={prefs.ttsAutoNext}
+                  onChange={(e) => updatePrefs({ ttsAutoNext: e.target.checked })}
+                  className="w-4 h-4 accent-[#C40007] cursor-pointer"
+                />
+              </label>
+
+              {hasActiveAudioPass && (
+                <div className="pt-2 border-t border-current/10 flex items-center justify-between text-[11px]">
+                  <span className={palette.muted}>
+                    Audio Plan · {audioSubscription.daysRemaining || payload.readerLicense.audioSubscription?.daysRemaining || 1}d left
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAudioMenu(null);
+                      setAudioModalOpen(true);
+                    }}
+                    className="font-semibold text-[#C40007] hover:underline cursor-pointer"
+                  >
+                    Renew
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+            {/* Left: Now Playing info */}
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-xl bg-[#C40007]/12 text-[#C40007] flex items-center justify-center shrink-0">
+                <Headphones className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold truncate">{payload.book.title}</p>
+                <p className={`text-[11px] truncate ${palette.muted}`}>
+                  {isPreviewPlaying
+                    ? 'Free preview · 15s'
+                    : ttsLoading
+                      ? 'Loading audio...'
+                      : ttsState === 'speaking'
+                        ? `Playing · Page ${currentPage} of ${totalPages}`
+                        : ttsState === 'paused'
+                          ? `Paused · Page ${currentPage} of ${totalPages}`
+                          : `Ready · Page ${currentPage} of ${totalPages}`}
+                </p>
+              </div>
+            </div>
+
+            {/* Center: Universal Play/Pause & Skip Controls */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={currentPage <= 1 || isPreviewPlaying}
+                onClick={() => {
+                  const prevPage = Math.max(1, currentPage - 1);
+                  setCurrentPage(prevPage);
+                  if (hasActiveAudioPass) void speakPage(prevPage, false);
+                }}
+                aria-label="Previous page"
+                title="Previous page"
+                className="w-8 h-8 rounded-full hover:bg-current/10 inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                disabled={ttsLoading}
+                onClick={toggleReadAloud}
+                aria-label={ttsState === 'speaking' ? 'Pause' : 'Play'}
+                title={ttsState === 'speaking' ? 'Pause (Space)' : 'Play (Space)'}
+                className="w-10 h-10 rounded-full bg-[#C40007] hover:bg-[#A30006] text-white inline-flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                {ttsLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : ttsState === 'speaking' ? (
+                  <Pause className="w-4 h-4 fill-current" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages || isPreviewPlaying}
+                onClick={() => {
+                  const nextPage = Math.min(totalPages, currentPage + 1);
+                  setCurrentPage(nextPage);
+                  if (hasActiveAudioPass) void speakPage(nextPage, false);
+                }}
+                aria-label="Next page"
+                title="Next page"
+                className="w-8 h-8 rounded-full hover:bg-current/10 inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Right: Speed, Sleep Timer, Voice, Close */}
+            <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextIdx = (TTS_RATES.indexOf(prefs.ttsRate) + 1) % TTS_RATES.length;
+                  const nextRate = TTS_RATES[nextIdx] || 1;
+                  updatePrefs({ ttsRate: nextRate });
+                  showToast(`Speed: ${nextRate}x`);
+                }}
+                title="Playback speed"
+                className="h-8 px-2.5 rounded-full border border-current/15 text-xs font-semibold tabular-nums hover:bg-current/10 cursor-pointer"
+              >
+                {prefs.ttsRate}x
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAudioMenu((m) => (m === 'timer' ? null : 'timer'))}
+                aria-label="Sleep timer"
+                title="Sleep timer"
+                className={`h-8 px-2 rounded-full border inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${
+                  sleepMinutes > 0 || audioMenu === 'timer'
+                    ? 'bg-[#C40007] text-white border-[#C40007]'
+                    : 'border-current/15 hover:bg-current/10'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" />
+                {sleepMinutes > 0 && <span className="tabular-nums">{sleepMinutes}m</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAudioMenu((m) => (m === 'voice' ? null : 'voice'))}
+                aria-label="Voice and audio settings"
+                title="Voice & settings"
+                className={`w-8 h-8 rounded-full border inline-flex items-center justify-center cursor-pointer ${
+                  audioMenu === 'voice'
+                    ? 'bg-[#C40007] text-white border-[#C40007]'
+                    : 'border-current/15 hover:bg-current/10'
+                }`}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  stopTts();
+                  setAudioMenu(null);
+                  setAudioBarOpen(false);
+                }}
+                aria-label="Close audio player"
+                title="Close player"
+                className="w-8 h-8 rounded-full hover:bg-current/10 inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Interactive Scrubber & Page Controls */}
       {payload && !error && (
         <footer className={`px-4 sm:px-6 py-2.5 border-t space-y-2 shrink-0 ${palette.bar}`}>
@@ -1988,7 +2131,7 @@ export function WebBookReader({
           if (onSubscribeAudioPass) {
             onSubscribeAudioPass(planId);
           } else {
-            showToast('Open your Account or Checkout to activate MeLibrary Audio Pass.');
+            showToast('Open Account or Checkout to get your Audio Plan.');
           }
         }}
       />

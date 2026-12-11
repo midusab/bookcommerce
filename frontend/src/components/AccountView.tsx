@@ -142,13 +142,13 @@ export function AccountView({
             <div className="space-y-1">
               <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
                 {audioSubscription.active
-                  ? `${audioSubscription.planName || 'MeLibrary Audio Pass'} · Active`
-                  : 'MeLibrary Audio Listener Pass'}
+                  ? `Audio Plan · ${audioSubscription.daysRemaining} days left`
+                  : 'Audio Plan'}
               </h2>
               <p className="text-sm text-[#515154]">
                 {audioSubscription.active && audioSubscription.expiresAt
-                  ? `${audioSubscription.daysRemaining} days remaining (renews/expires ${new Date(audioSubscription.expiresAt).toLocaleDateString()}). Unlimited Read Aloud across every book.`
-                  : `Listen to every book in your library hands-free with custom voices, speed control, and a sleep timer from ${formatBookAmount(45)}/week.`}
+                  ? `Active until ${new Date(audioSubscription.expiresAt).toLocaleDateString()}. Open any book and tap Listen.`
+                  : `Listen to any book in your library hands-free from ${formatBookAmount(45)}/week.`}
               </p>
             </div>
           </div>
@@ -159,7 +159,7 @@ export function AccountView({
             className="min-h-[44px] px-5 py-2.5 liquid-cta-blue text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
           >
             <Headphones className="w-4 h-4" />
-            <span>{audioSubscription.active ? 'Extend Pass' : 'Subscribe Now'}</span>
+            <span>{audioSubscription.active ? 'Renew' : 'Get Audio'}</span>
           </button>
         </section>
       )}

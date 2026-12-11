@@ -171,13 +171,13 @@ export function OrdersView({
             <div>
               <p className="text-sm font-semibold text-[#1D1D1F]">
                 {audioSubscription.active
-                  ? `${audioSubscription.planName || 'MeLibrary Audio Pass'} Active`
-                  : 'Listen Hands-Free with MeLibrary Audio Pass'}
+                  ? `Audio Plan · ${audioSubscription.daysRemaining} days left`
+                  : 'Listen to your books'}
               </p>
               <p className="text-xs text-[#515154]">
                 {audioSubscription.active && audioSubscription.expiresAt
-                  ? `${audioSubscription.daysRemaining} days remaining (expires ${new Date(audioSubscription.expiresAt).toLocaleDateString()}). Unlimited Read Aloud unlocked in every book.`
-                  : `Unlock unlimited Read Aloud, voice selector, variable speed & sleep timer across all your books from ${formatBookAmount(45)}/week.`}
+                  ? `Active until ${new Date(audioSubscription.expiresAt).toLocaleDateString()}. Tap Listen inside any book.`
+                  : `Play any book hands-free with speed, voice, and sleep timer from ${formatBookAmount(45)}/week.`}
               </p>
             </div>
           </div>
@@ -188,7 +188,7 @@ export function OrdersView({
               className="min-h-[40px] px-4 py-2 rounded-xl liquid-cta-blue text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             >
               <Headphones className="w-3.5 h-3.5" />
-              <span>{audioSubscription.active ? 'Extend Audio Pass' : 'Get Audio Pass'}</span>
+              <span>{audioSubscription.active ? 'Renew' : 'Get Audio'}</span>
             </button>
           )}
         </section>
@@ -435,7 +435,7 @@ export function OrdersView({
                               {item.bookId.startsWith('audio_') ? (
                                 <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E8F8EE] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold">
                                   <Headphones className="w-3.5 h-3.5" />
-                                  <span>Audio Pass Activated</span>
+                                  <span>Audio Active</span>
                                 </span>
                               ) : (
                                 <>

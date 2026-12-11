@@ -124,13 +124,13 @@ export function OrderSummary({
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug">
-                MeLibrary — {audioPlan.name}
+                Audio Plan — {audioPlan.name}
               </p>
               <p className="text-xs text-[#515154] mt-0.5">
-                Unlimited Read Aloud across all MeLibrary titles
+                Listen to all your books hands-free
               </p>
               <p className="text-xs text-[#6E6E73] mt-1 tabular-nums">
-                {audioPlan.durationDays} days · Voice picker &amp; sleep timer
+                {audioPlan.durationDays} days · Speed, voice &amp; sleep timer
               </p>
             </div>
             <div className="text-right shrink-0">
@@ -244,7 +244,7 @@ export function OrderSummary({
           <span>Digital delivery</span>
           <span>
             {isAudioSub
-              ? 'Instant Audio Pass activation'
+              ? 'Instant audio access'
               : isPdfUpgrade
                 ? 'Instant PDF export unlock'
                 : 'Read in MeLibrary'}
@@ -294,7 +294,7 @@ export function OrderSummary({
           </button>
         ) : (
           <span className="text-[#6E6E73]">
-            {isAudioSub ? 'Auto-extends if active' : 'Permanent export license'}
+            {isAudioSub ? 'Starts right after payment' : 'Permanent export license'}
           </span>
         )}
         {lockedQuote && (
