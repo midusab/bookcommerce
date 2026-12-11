@@ -30,8 +30,8 @@ import {
 } from '../utils/readerStorage';
 import { formatLabel } from '../utils/recommendations';
 import { AudioPassModal } from './AudioPassModal';
-import { BookCard } from './BookCard';
 import { BookImage } from './BookImage';
+import { RecommendationCard } from './RecommendationCard';
 import { WebBookReader } from './WebBookReader';
 
 interface OrdersViewProps {
@@ -996,15 +996,17 @@ export function OrdersView({
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
-            {purchaseRecommendations.recommendations.map((rec) => (
-              <BookCard
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {purchaseRecommendations.recommendations.slice(0, 4).map((rec, idx) => (
+              <RecommendationCard
                 key={rec.book.id}
                 book={rec.book}
+                reason={rec.reason}
+                defaultFormat={rec.recommendedFormat}
+                rank={idx + 1}
+                variant="horizontal"
                 onSelect={onSelectBook}
                 onOpenCart={onOpenCart}
-                defaultFormat={rec.recommendedFormat}
-                recommendationNote={rec.reason}
               />
             ))}
           </div>

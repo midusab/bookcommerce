@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import { formatLabel, getPurchaseRecommendations } from '../utils/recommendations';
-import { BookCard } from './BookCard';
+import { RecommendationCard } from './RecommendationCard';
 
 interface BasedOnReadingProps {
   onSelectBook: (book: Book) => void;
@@ -61,7 +61,7 @@ export function BasedOnReading({
       className="w-full py-6 md:py-10 bg-white"
     >
       <div className="w-full px-4 sm:px-6 lg:px-10">
-        <div className="space-y-8">
+        <div className="rounded-3xl border border-black/[0.08] bg-[#F5F5F7] p-5 sm:p-8 space-y-6">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -167,32 +167,57 @@ export function BasedOnReading({
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
-            {recommendations.map((rec, idx) => (
+          {recommendations.length > 0 && (
+            <div className="space-y-5">
+              {/* #1 Editorial Spotlight Pick */}
               <motion.div
-                key={`${rec.book.id}-${focusBookId || 'all'}`}
+                key={`spot-${recommendations[0].book.id}-${focusBookId || 'all'}`}
                 layout
-                initial={{ opacity: 0, y: 18, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{
-                  duration: 0.36,
-                  delay: idx * 0.055,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                className="h-full flex flex-col"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
               >
-                <div className="flex-1 flex flex-col [&>article]:flex-1">
-                  <BookCard
-                    book={rec.book}
-                    onSelect={onSelectBook}
-                    onOpenCart={onOpenCart}
-                    defaultFormat={rec.recommendedFormat}
-                    recommendationNote={hasPurchaseHistory ? rec.reason : undefined}
-                  />
-                </div>
+                <RecommendationCard
+                  book={recommendations[0].book}
+                  reason={recommendations[0].reason}
+                  defaultFormat={recommendations[0].recommendedFormat}
+                  variant="spotlight"
+                  onSelect={onSelectBook}
+                  onOpenCart={onOpenCart}
+                />
               </motion.div>
-            ))}
-          </div>
+
+              {/* 2-Column Horizontal Editorial Companion Picks */}
+              {recommendations.length > 1 && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {recommendations.slice(1).map((rec, idx) => (
+                    <motion.div
+                      key={`${rec.book.id}-${focusBookId || 'all'}`}
+                      layout
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.34,
+                        delay: (idx + 1) * 0.05,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      className="h-full"
+                    >
+                      <RecommendationCard
+                        book={rec.book}
+                        reason={rec.reason}
+                        defaultFormat={rec.recommendedFormat}
+                        rank={idx + 2}
+                        variant="horizontal"
+                        onSelect={onSelectBook}
+                        onOpenCart={onOpenCart}
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

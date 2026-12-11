@@ -13,7 +13,7 @@ import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
 import type { AudioPlanId } from '../utils/pricingEngine';
 import { AudioPassModal } from './AudioPassModal';
-import { BookCard } from './BookCard';
+import { RecommendationCard } from './RecommendationCard';
 
 interface AccountViewProps {
   onSelectBook: (book: Book) => void;
@@ -241,16 +241,16 @@ export function AccountView({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
-          {purchaseRecommendations.recommendations.map((rec) => (
-            <BookCard
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {purchaseRecommendations.recommendations.slice(0, 4).map((rec, idx) => (
+            <RecommendationCard
               key={rec.book.id}
               book={rec.book}
-              onSelect={onSelectBook}
+              reason={purchaseRecommendations.hasPurchaseHistory ? rec.reason : undefined}
               defaultFormat={rec.recommendedFormat}
-              recommendationNote={
-                purchaseRecommendations.hasPurchaseHistory ? rec.reason : undefined
-              }
+              rank={idx + 1}
+              variant="horizontal"
+              onSelect={onSelectBook}
             />
           ))}
         </div>
