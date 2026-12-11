@@ -41,6 +41,7 @@ import {
   BOOKS,
 } from './data/books';
 import type { Book, BookCategory, BookFormat, CurrencyCode } from './types/bookstore';
+import type { AudioPlanId } from './utils/pricingEngine';
 import { searchBooks } from './utils/search';
 import { applyPageSeo } from './utils/seo';
 import { validateEmail } from './utils/validation';
@@ -131,6 +132,7 @@ function BookstoreShell() {
     policyAcceptedAt,
     acceptLegalPolicy,
     setPdfExportUpgradeBookId,
+    setAudioSubscriptionPlanId,
   } = useStore();
 
   const [initialRoute] = useState(() => resolveRouteFromLocation());
@@ -258,7 +260,14 @@ function BookstoreShell() {
   };
 
   const handleUpgradePdfExport = (bookId: string) => {
+    setAudioSubscriptionPlanId(null);
     setPdfExportUpgradeBookId(bookId);
+    navigateTo('checkout');
+  };
+
+  const handleSubscribeAudioPass = (planId: AudioPlanId) => {
+    setPdfExportUpgradeBookId(null);
+    setAudioSubscriptionPlanId(planId);
     navigateTo('checkout');
   };
 
@@ -797,6 +806,7 @@ function BookstoreShell() {
                 onSelectBook={handleSelectBook}
                 onOpenCart={() => setCartOpen(true)}
                 onUpgradePdfExport={handleUpgradePdfExport}
+                onSubscribeAudioPass={handleSubscribeAudioPass}
               />
             )}
 
@@ -806,6 +816,7 @@ function BookstoreShell() {
                 onOpenCart={() => setCartOpen(true)}
                 onOrderComplete={() => navigateTo('orders')}
                 onUpgradePdfExport={handleUpgradePdfExport}
+                onSubscribeAudioPass={handleSubscribeAudioPass}
               />
             )}
 
@@ -815,6 +826,7 @@ function BookstoreShell() {
                 onNavigateOrders={() => navigateTo('orders')}
                 onNavigateAdmin={() => navigateTo('admin')}
                 onStartTour={handleReplayTour}
+                onSubscribeAudioPass={handleSubscribeAudioPass}
               />
             )}
 

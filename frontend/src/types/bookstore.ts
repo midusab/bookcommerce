@@ -145,7 +145,20 @@ export interface UserProfile {
   recentlyViewed: string[];
 }
 
-export type BookAccessMode = 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+export type BookAccessMode =
+  | 'web_read'
+  | 'web_read_plus_pdf'
+  | 'pdf_export_upgrade'
+  | 'audio_subscription';
+
+export interface AudioSubscriptionStatusDto {
+  active: boolean;
+  planId: string | null;
+  planName: string | null;
+  startedAt: string | null;
+  expiresAt: string | null;
+  daysRemaining: number;
+}
 
 export interface CurrencyQuoteItemDto {
   bookId: string;

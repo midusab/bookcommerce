@@ -2,9 +2,11 @@ import type { Request, Response } from 'express';
 import { getAuthenticatedUser } from '../middleware/auth.ts';
 import {
   CURRENT_POLICY_VERSION,
+  getActiveAudioSubscription,
   getPolicyAcceptance,
   recordPolicyAcceptance,
 } from '../services/ledger.ts';
+import { AUDIO_SUBSCRIPTION_PLANS } from '../services/pricingEngine.ts';
 import { extractClientIp } from '../utils/network.ts';
 
 export function getSession(_req: Request, res: Response): void {
@@ -60,5 +62,14 @@ export function acceptLegalPolicy(req: Request, res: Response): void {
     accepted: true,
     policyVersion: saved.policyVersion,
     acceptedAt: saved.acceptedAt,
+  });
+}
+
+export function getAudioSubscriptionStatus(_req: Request, res: Response): void {
+  const user = getAuthenticatedUser(res);
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({
+    plans: AUDIO_SUBSCRIPTION_PLANS,
+    subscription: getActiveAudioSubscription(user.uid),
   });
 }

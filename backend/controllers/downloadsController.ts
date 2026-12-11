@@ -12,6 +12,7 @@ import {
 } from '../services/downloads.ts';
 import {
   findAnyActiveBookEntitlement,
+  getActiveAudioSubscription,
   getOrderById,
   hasPdfExportEntitlement,
 } from '../services/ledger.ts';
@@ -101,6 +102,7 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
 
   const order = getOrderById(entitlement.orderId);
   const pdfExportUnlocked = hasPdfExportEntitlement(authUser.uid, bookId);
+  const audioSubscription = getActiveAudioSubscription(authUser.uid);
   const storedPdf = await getBookEditionStorageInfo(bookId, 'pdf');
 
   const chapters: { id: string; title: string; paragraphs: string[] }[] = [
@@ -151,6 +153,7 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
       accessCode: order?.accessCode || null,
       pdfExportUnlocked,
       pdfExportFeeKes: getPdfExportFeeKes(),
+      audioSubscription,
     },
   });
 }

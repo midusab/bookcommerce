@@ -49,6 +49,7 @@ import {
   CURRENT_POLICY_VERSION,
   snapToBookPriceBand,
   type AlgorithmicPriceResult,
+  type AudioPlanId,
 } from '../utils/pricingEngine';
 import {
   getPurchaseRecommendations,
@@ -60,6 +61,7 @@ import {
   type VisitorLocation,
 } from '../utils/geolocation';
 import type {
+  AudioSubscriptionStatusDto,
   Book,
   BookCategory,
   BookFormat,
@@ -176,7 +178,11 @@ interface StoreContextValue {
   refreshServerOrders: () => Promise<void>;
   createCheckoutQuote: (
     currencyOverride?: CurrencyCode,
-    options?: { includePdfExport?: boolean; pdfExportUpgradeBookId?: string | null }
+    options?: {
+      includePdfExport?: boolean;
+      pdfExportUpgradeBookId?: string | null;
+      audioSubscriptionPlanId?: AudioPlanId | null;
+    }
   ) => Promise<CurrencyQuoteDto>;
   initiateMpesaCheckout: (input: {
     quoteId: string;
@@ -211,6 +217,9 @@ interface StoreContextValue {
   acceptLegalPolicy: () => Promise<void>;
   pdfExportUpgradeBookId: string | null;
   setPdfExportUpgradeBookId: (bookId: string | null) => void;
+  audioSubscription: AudioSubscriptionStatusDto;
+  audioSubscriptionPlanId: AudioPlanId | null;
+  setAudioSubscriptionPlanId: (planId: AudioPlanId | null) => void;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
   subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
@@ -353,6 +362,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   );
   const [pdfExportUpgradeBookId, setPdfExportUpgradeBookId] = useState<string | null>(null);
+  const [audioSubscriptionPlanId, setAudioSubscriptionPlanId] = useState<AudioPlanId | null>(null);
+  const [audioSubscription, setAudioSubscription] = useState<AudioSubscriptionStatusDto>({
+    active: false,
+    planId: null,
+    planName: null,
+    startedAt: null,
+    expiresAt: null,
+    daysRemaining: 0,
+  });
 
   const [firestoreReviews, setFirestoreReviews] = useState<ReviewItem[]>([]);
   const [firestoreOrders, setFirestoreOrders] = useState<OrderRecord[]>([]);
@@ -641,6 +659,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!user) {
       setServerOrders([]);
       setServerEntitlements([]);
+      setAudioSubscription({
+        active: false,
+        planId: null,
+        planName: null,
+        startedAt: null,
+        expiresAt: null,
+        daysRemaining: 0,
+      });
       return;
     }
     try {
@@ -650,12 +676,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as {
         orders?: ServerOrderWithPaymentDto[];
         entitlements?: PurchaseEntitlementDto[];
+        audioSubscription?: AudioSubscriptionStatusDto;
       };
       if (Array.isArray(data.orders)) {
         setServerOrders(data.orders.map(mapServerOrderToOrderRecord));
       }
       if (Array.isArray(data.entitlements)) {
         setServerEntitlements(data.entitlements);
+      }
+      if (data.audioSubscription) {
+        setAudioSubscription(data.audioSubscription);
       }
     } catch {
       // Non-fatal if Express API is temporarily restarting
@@ -1316,23 +1346,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const createCheckoutQuote = useCallback(
     async (
       currencyOverride?: CurrencyCode,
-      options?: { includePdfExport?: boolean; pdfExportUpgradeBookId?: string | null }
+      options?: {
+        includePdfExport?: boolean;
+        pdfExportUpgradeBookId?: string | null;
+        audioSubscriptionPlanId?: AudioPlanId | null;
+      }
     ): Promise<CurrencyQuoteDto> => {
+      const audioPlanId = options?.audioSubscriptionPlanId ?? audioSubscriptionPlanId;
       const upgradeId = options?.pdfExportUpgradeBookId ?? pdfExportUpgradeBookId;
-      if (!upgradeId && cart.length === 0) {
+      if (!audioPlanId && !upgradeId && cart.length === 0) {
         throw new Error('Your reading bag is empty.');
       }
       const headers = await getBearerHeaders(true);
-      const quoteItems = upgradeId
-        ? [{ bookId: upgradeId, format: 'pdf', accessMode: 'pdf_export_upgrade' as const }]
-        : cart.map((item) => ({
-            bookId: item.bookId,
-            format: item.format,
-            accessMode: options?.includePdfExport
-              ? ('web_read_plus_pdf' as const)
-              : ('web_read' as const),
-            includePdfExport: Boolean(options?.includePdfExport),
-          }));
+      const quoteItems = audioPlanId
+        ? [{ bookId: audioPlanId, format: 'epub', accessMode: 'audio_subscription' as const }]
+        : upgradeId
+          ? [{ bookId: upgradeId, format: 'pdf', accessMode: 'pdf_export_upgrade' as const }]
+          : cart.map((item) => ({
+              bookId: item.bookId,
+              format: item.format,
+              accessMode: options?.includePdfExport
+                ? ('web_read_plus_pdf' as const)
+                : ('web_read' as const),
+              includePdfExport: Boolean(options?.includePdfExport),
+            }));
 
       const res = await fetch('/api/currency/quote', {
         method: 'POST',
@@ -1363,6 +1400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [
       cart,
+      audioSubscriptionPlanId,
       pdfExportUpgradeBookId,
       getBearerHeaders,
       selectedCurrency,
@@ -1459,17 +1497,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       const data = (await res.json().catch(() => ({}))) as FlutterwaveVerifyResponse;
       if (data.verified && data.order?.status === 'PAID') {
-        if (!pdfExportUpgradeBookId) {
+        if (!pdfExportUpgradeBookId && !audioSubscriptionPlanId) {
           await clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
+        setAudioSubscriptionPlanId(null);
         await refreshServerOrders();
       } else {
         await refreshServerOrders();
       }
       return data;
     },
-    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders, pdfExportUpgradeBookId]
+    [
+      getBearerHeaders,
+      clearCartAfterOrder,
+      refreshServerOrders,
+      pdfExportUpgradeBookId,
+      audioSubscriptionPlanId,
+    ]
   );
 
   const pollPaymentStatus = useCallback(
@@ -1483,15 +1528,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       const data = (await res.json()) as PaymentStatusPollResponse;
       if (data.order?.status === 'PAID') {
-        if (!pdfExportUpgradeBookId) {
+        if (!pdfExportUpgradeBookId && !audioSubscriptionPlanId) {
           await clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
+        setAudioSubscriptionPlanId(null);
         await refreshServerOrders();
       }
       return data;
     },
-    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders, pdfExportUpgradeBookId]
+    [
+      getBearerHeaders,
+      clearCartAfterOrder,
+      refreshServerOrders,
+      pdfExportUpgradeBookId,
+      audioSubscriptionPlanId,
+    ]
   );
 
   const downloadPurchasedBook = useCallback(
@@ -1867,6 +1919,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         acceptLegalPolicy,
         pdfExportUpgradeBookId,
         setPdfExportUpgradeBookId,
+        audioSubscription,
+        audioSubscriptionPlanId,
+        setAudioSubscriptionPlanId,
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,

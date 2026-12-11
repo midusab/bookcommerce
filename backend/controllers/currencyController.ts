@@ -34,7 +34,11 @@ export async function createQuote(req: Request, res: Response): Promise<void> {
       items?: {
         bookId: string;
         format: string;
-        accessMode?: 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+        accessMode?:
+          | 'web_read'
+          | 'web_read_plus_pdf'
+          | 'pdf_export_upgrade'
+          | 'audio_subscription';
         includePdfExport?: boolean;
       }[];
       currency?: string;

@@ -12,6 +12,49 @@ export function getPdfExportFeeKes(): number {
   return Math.min(15, Math.max(10, Math.round(raw)));
 }
 
+export type AudioPlanId = 'audio_weekly' | 'audio_monthly' | 'audio_quarterly';
+
+export interface AudioSubscriptionPlan {
+  id: AudioPlanId;
+  name: string;
+  tagline: string;
+  kesPrice: number;
+  durationDays: number;
+  popular?: boolean;
+  savingsBadge?: string;
+}
+
+export const AUDIO_SUBSCRIPTION_PLANS: AudioSubscriptionPlan[] = [
+  {
+    id: 'audio_weekly',
+    name: 'Weekly Audio Pass',
+    tagline: '7 days of unlimited Read Aloud listening',
+    kesPrice: 45,
+    durationDays: 7,
+  },
+  {
+    id: 'audio_monthly',
+    name: 'Monthly Audio Pass',
+    tagline: '30 days unlimited · Voice picker & Sleep Timer',
+    kesPrice: 120,
+    durationDays: 30,
+    popular: true,
+    savingsBadge: 'Save 38%',
+  },
+  {
+    id: 'audio_quarterly',
+    name: 'Quarterly Audio Pass',
+    tagline: '90 days unlimited · Best value (KES 100/mo)',
+    kesPrice: 300,
+    durationDays: 90,
+    savingsBadge: 'Best Value',
+  },
+];
+
+export function getAudioSubscriptionPlan(planId: string): AudioSubscriptionPlan | undefined {
+  return AUDIO_SUBSCRIPTION_PLANS.find((p) => p.id === planId);
+}
+
 /**
  * Enforces the merchant pricing rule:
  * Base book prices must be in [70, 110] KES and divisible by 5.

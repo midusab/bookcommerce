@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, FileText, Lock, Scale, ShieldCheck } from 'lucide-react';
+import { ChevronRight, FileText, Headphones, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { convertKesWithRates, formatCurrency, formatKES, getBookById } from '../../data/books';
 import { useStore } from '../../context/StoreContext';
 import type {
@@ -10,7 +10,11 @@ import type {
 } from '../../types/bookstore';
 import { launchFlutterwaveInline } from '../../utils/flutterwave';
 import { getDefaultPaymentMethod } from '../../utils/geolocation';
-import { PDF_EXPORT_FEE_KES } from '../../utils/pricingEngine';
+import {
+  getAudioSubscriptionPlan,
+  PDF_EXPORT_FEE_KES,
+  type AudioPlanId,
+} from '../../utils/pricingEngine';
 import {
   validateCustomerName,
   validateEmail,
@@ -37,6 +41,7 @@ interface CheckoutPageProps {
   onOpenCart: () => void;
   onOrderComplete: () => void;
   onUpgradePdfExport?: (bookId: string) => void;
+  onSubscribeAudioPass?: (planId: AudioPlanId) => void;
 }
 
 function maskPhoneNumber(normalized254: string): string {
@@ -57,6 +62,7 @@ export function CheckoutPage({
   onOpenCart,
   onOrderComplete,
   onUpgradePdfExport,
+  onSubscribeAudioPass,
 }: CheckoutPageProps) {
   const {
     user,
@@ -84,14 +90,21 @@ export function CheckoutPage({
     acceptLegalPolicy,
     pdfExportUpgradeBookId,
     setPdfExportUpgradeBookId,
+    audioSubscriptionPlanId,
+    setAudioSubscriptionPlanId,
     showToast,
   } = useStore();
 
   const [includePdfExport, setIncludePdfExport] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [acceptingPolicy, setAcceptingPolicy] = useState(false);
-  const isPdfUpgradeMode = Boolean(pdfExportUpgradeBookId);
+  const isAudioSubMode = Boolean(audioSubscriptionPlanId);
+  const activeAudioPlan = audioSubscriptionPlanId
+    ? getAudioSubscriptionPlan(audioSubscriptionPlanId)
+    : undefined;
+  const isPdfUpgradeMode = Boolean(pdfExportUpgradeBookId) && !isAudioSubMode;
   const upgradeBook = pdfExportUpgradeBookId ? getBookById(pdfExportUpgradeBookId) : undefined;
+  const isSpecialCheckout = isAudioSubMode || isPdfUpgradeMode;
 
   // Customer info (minimal digital fields: full name & receipt email)
   const [customerName, setCustomerName] = useState(user?.displayName || '');
@@ -216,12 +229,13 @@ export function CheckoutPage({
       currencyOverride?: CurrencyCode,
       includeExportOverride?: boolean
     ): Promise<CurrencyQuoteDto | null> => {
-      if (!user || (!isPdfUpgradeMode && cart.length === 0)) return null;
+      if (!user || (!isSpecialCheckout && cart.length === 0)) return null;
       setQuoteLoading(true);
       try {
         const quote = await createCheckoutQuote(currencyOverride, {
           includePdfExport: includeExportOverride ?? includePdfExport,
           pdfExportUpgradeBookId,
+          audioSubscriptionPlanId,
         });
         setLockedQuote(quote);
         return quote;
@@ -239,12 +253,21 @@ export function CheckoutPage({
         setQuoteLoading(false);
       }
     },
-    [user, isPdfUpgradeMode, cart.length, createCheckoutQuote, includePdfExport, pdfExportUpgradeBookId]
+    [
+      user,
+      isSpecialCheckout,
+      cart.length,
+      createCheckoutQuote,
+      includePdfExport,
+      pdfExportUpgradeBookId,
+      audioSubscriptionPlanId,
+    ]
   );
 
   // Automatically lock an authoritative backend quote on checkout entry & cart updates
   useEffect(() => {
-    if (!user || (!isPdfUpgradeMode && cart.length === 0) || paymentInFlight || completedReceipt) return;
+    if (!user || (!isSpecialCheckout && cart.length === 0) || paymentInFlight || completedReceipt)
+      return;
     const effectiveCurrency: CurrencyCode =
       paymentMethod === 'mpesa' ? 'KES' : selectedCurrency;
     if (paymentMethod === 'mpesa' && selectedCurrency !== 'KES') {
@@ -252,7 +275,7 @@ export function CheckoutPage({
     }
     void lockQuote(effectiveCurrency, includePdfExport);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, cartFingerprint, includePdfExport, pdfExportUpgradeBookId]);
+  }, [user?.uid, cartFingerprint, includePdfExport, pdfExportUpgradeBookId, audioSubscriptionPlanId]);
 
   // Real-time M-Pesa status stream (SSE) + lightweight fallback poll
   useEffect(() => {
@@ -288,10 +311,11 @@ export function CheckoutPage({
         setProcessingDetail(null);
         setActiveTxRef(null);
         setCheckoutError(null);
-        if (!isPdfUpgradeMode) {
+        if (!isSpecialCheckout) {
           void clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
+        setAudioSubscriptionPlanId(null);
         void refreshServerOrders();
         setCompletedReceipt({
           order: result.order as NonNullable<typeof completedReceipt>['order'],
@@ -395,8 +419,9 @@ export function CheckoutPage({
     pollPaymentStatus,
     clearCartAfterOrder,
     refreshServerOrders,
-    isPdfUpgradeMode,
+    isSpecialCheckout,
     setPdfExportUpgradeBookId,
+    setAudioSubscriptionPlanId,
     showToast,
   ]);
 
@@ -410,10 +435,11 @@ export function CheckoutPage({
         setProcessingDetail(null);
         setActiveTxRef(null);
         setCheckoutError(null);
-        if (!isPdfUpgradeMode) {
+        if (!isSpecialCheckout) {
           void clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
+        setAudioSubscriptionPlanId(null);
         void refreshServerOrders();
         setCompletedReceipt({ order: res.order, payment: res.payment });
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -733,8 +759,8 @@ export function CheckoutPage({
     }
   };
 
-  // Empty cart fallback (only when there is no completed receipt or PDF upgrade to display)
-  if (!completedReceipt && !isPdfUpgradeMode && cart.length === 0) {
+  // Empty cart fallback (only when there is no completed receipt, audio pass, or PDF upgrade to display)
+  if (!completedReceipt && !isSpecialCheckout && cart.length === 0) {
     return (
       <div className="w-full px-4 sm:px-6 lg:px-10 py-16">
         <div className="max-w-md mx-auto text-center space-y-4">
@@ -953,6 +979,10 @@ export function CheckoutPage({
               setCompletedReceipt(null);
               onUpgradePdfExport?.(bookId);
             }}
+            onSubscribeAudioPass={(planId) => {
+              setCompletedReceipt(null);
+              onSubscribeAudioPass?.(planId);
+            }}
           />
         ) : !user ? (
           <section className="max-w-lg py-6 space-y-4">
@@ -987,6 +1017,8 @@ export function CheckoutPage({
                 quoteRemainingMs={quoteRemainingMs}
                 isQuoteExpired={isQuoteExpired}
                 paymentInFlight={paymentInFlight}
+                audioPlan={activeAudioPlan}
+                pdfUpgradeBookId={isPdfUpgradeMode ? pdfExportUpgradeBookId : null}
                 onRefreshQuote={() => void lockQuote(displayCurrency)}
                 onEditBag={onOpenCart}
               />
@@ -1163,7 +1195,30 @@ export function CheckoutPage({
                     aria-label="Reading license and PDF export option"
                     className="pt-5 border-t border-black/[0.08] space-y-3"
                   >
-                    {isPdfUpgradeMode ? (
+                    {isAudioSubMode && activeAudioPlan ? (
+                      <div className="rounded-2xl border border-[#C40007]/25 bg-[#FFF5F5] p-4 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <Headphones className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-[#1D1D1F]">
+                              {activeAudioPlan.name} ({activeAudioPlan.durationDays} Days)
+                            </p>
+                            <p className="text-xs text-[#515154]">
+                              {activeAudioPlan.tagline}. Unlimited hands-free listening across all
+                              your MeLibrary books—if you already have an active pass, days stack
+                              automatically.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAudioSubscriptionPlanId(null)}
+                          className="text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] cursor-pointer shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : isPdfUpgradeMode ? (
                       <div className="rounded-2xl border border-[#C40007]/25 bg-[#FFF5F5] p-4 flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3">
                           <FileText className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />

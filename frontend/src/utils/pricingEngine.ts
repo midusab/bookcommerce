@@ -6,6 +6,49 @@ export const MAX_ALGORITHMIC_DISCOUNT_PERCENT = 30;
 export const MIN_DISCOUNTED_PRICE_KES = 50;
 export const CURRENT_POLICY_VERSION = '2026-12-v1';
 
+export type AudioPlanId = 'audio_weekly' | 'audio_monthly' | 'audio_quarterly';
+
+export interface AudioSubscriptionPlan {
+  id: AudioPlanId;
+  name: string;
+  tagline: string;
+  kesPrice: number;
+  durationDays: number;
+  popular?: boolean;
+  savingsBadge?: string;
+}
+
+export const AUDIO_SUBSCRIPTION_PLANS: AudioSubscriptionPlan[] = [
+  {
+    id: 'audio_weekly',
+    name: 'Weekly Audio Pass',
+    tagline: '7 days of unlimited Read Aloud listening',
+    kesPrice: 45,
+    durationDays: 7,
+  },
+  {
+    id: 'audio_monthly',
+    name: 'Monthly Audio Pass',
+    tagline: '30 days unlimited · Voice picker & Sleep Timer',
+    kesPrice: 120,
+    durationDays: 30,
+    popular: true,
+    savingsBadge: 'Save 38%',
+  },
+  {
+    id: 'audio_quarterly',
+    name: 'Quarterly Audio Pass',
+    tagline: '90 days unlimited · Best value (KES 100/mo)',
+    kesPrice: 300,
+    durationDays: 90,
+    savingsBadge: 'Best Value',
+  },
+];
+
+export function getAudioSubscriptionPlan(planId: string): AudioSubscriptionPlan | undefined {
+  return AUDIO_SUBSCRIPTION_PLANS.find((p) => p.id === planId);
+}
+
 export function snapToBookPriceBand(rawPrice: number): number {
   if (!Number.isFinite(rawPrice)) return 85;
   const clamped = Math.min(MAX_BOOK_PRICE_KES, Math.max(MIN_BOOK_PRICE_KES, rawPrice));

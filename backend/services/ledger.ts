@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { ServerBookFormat } from './catalog.ts';
 import { emitPaymentUpdate } from './paymentEvents.ts';
+import { getAudioSubscriptionPlan } from './pricingEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,7 +34,20 @@ export type PaymentEventProcessingStatus =
   | 'REJECTED_SIGNATURE'
   | 'FAILED';
 
-export type BookAccessMode = 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+export type BookAccessMode =
+  | 'web_read'
+  | 'web_read_plus_pdf'
+  | 'pdf_export_upgrade'
+  | 'audio_subscription';
+
+export interface AudioSubscriptionStatus {
+  active: boolean;
+  planId: string | null;
+  planName: string | null;
+  startedAt: string | null;
+  expiresAt: string | null;
+  daysRemaining: number;
+}
 
 export interface OrderSnapshotItem {
   bookId: string;
@@ -251,6 +265,20 @@ ledgerDb.exec(`
     user_agent TEXT NOT NULL DEFAULT '',
     UNIQUE(user_id, policy_version)
   );
+
+  CREATE TABLE IF NOT EXISTS audio_subscriptions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    plan_id TEXT NOT NULL,
+    plan_name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_audio_subs_user_expires ON audio_subscriptions(user_id, expires_at DESC);
 `);
 try {
   const peCols = ledgerDb.prepare('PRAGMA table_info(purchase_entitlements)').all() as {
@@ -763,7 +791,37 @@ export function fulfillOrderAtomically(params: {
        WHERE user_id = ? AND book_id = ? AND status = 'ACTIVE'`
     );
 
+    const insertAudioSubStmt = ledgerDb.prepare(
+      `INSERT INTO audio_subscriptions (
+        id, user_id, order_id, plan_id, plan_name, status, started_at, expires_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`
+    );
+
     for (const item of order.items) {
+      if (item.accessMode === 'audio_subscription') {
+        const plan = getAudioSubscriptionPlan(item.bookId);
+        const durationDays = plan?.durationDays || 30;
+        const currentSub = getActiveAudioSubscription(order.userId);
+        const startBaseMs =
+          currentSub.active && currentSub.expiresAt
+            ? Math.max(Date.now(), Date.parse(currentSub.expiresAt))
+            : Date.now();
+        const startedAt = new Date(startBaseMs).toISOString();
+        const expiresAt = new Date(startBaseMs + durationDays * 24 * 60 * 60 * 1000).toISOString();
+
+        insertAudioSubStmt.run(
+          `asub_${crypto.randomUUID()}`,
+          order.userId,
+          order.id,
+          plan?.id || item.bookId,
+          plan?.name || item.title,
+          startedAt,
+          expiresAt,
+          now
+        );
+        continue;
+      }
+
       const unlocksPdfExport =
         item.accessMode === 'web_read_plus_pdf' || item.accessMode === 'pdf_export_upgrade'
           ? 1
@@ -943,6 +1001,52 @@ export function getPolicyAcceptance(
     userId: String(row.user_id),
     policyVersion: String(row.policy_version),
     acceptedAt: String(row.accepted_at),
+  };
+}
+
+export function getActiveAudioSubscription(userId: string): AudioSubscriptionStatus {
+  const row = ledgerDb
+    .prepare(
+      `SELECT a.plan_id, a.plan_name, a.started_at, a.expires_at
+       FROM audio_subscriptions a
+       JOIN orders o ON o.id = a.order_id
+       WHERE a.user_id = ? AND a.status = 'ACTIVE' AND o.status = 'PAID'
+       ORDER BY a.expires_at DESC
+       LIMIT 1`
+    )
+    .get(userId) as Record<string, unknown> | undefined;
+
+  if (!row || !row.expires_at) {
+    return {
+      active: false,
+      planId: null,
+      planName: null,
+      startedAt: null,
+      expiresAt: null,
+      daysRemaining: 0,
+    };
+  }
+
+  const expiresMs = Date.parse(String(row.expires_at));
+  const remainingMs = Number.isFinite(expiresMs) ? expiresMs - Date.now() : 0;
+  if (remainingMs <= 0) {
+    return {
+      active: false,
+      planId: String(row.plan_id),
+      planName: String(row.plan_name),
+      startedAt: String(row.started_at),
+      expiresAt: String(row.expires_at),
+      daysRemaining: 0,
+    };
+  }
+
+  return {
+    active: true,
+    planId: String(row.plan_id),
+    planName: String(row.plan_name),
+    startedAt: String(row.started_at),
+    expiresAt: String(row.expires_at),
+    daysRemaining: Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))),
   };
 }
 

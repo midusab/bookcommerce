@@ -1,7 +1,9 @@
-import { Check, LogOut, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
-import { BOOK_CATEGORIES } from '../data/books';
+import { useState } from 'react';
+import { Check, Headphones, LogOut, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
+import type { AudioPlanId } from '../utils/pricingEngine';
+import { AudioPassModal } from './AudioPassModal';
 import { BookCard } from './BookCard';
 
 interface AccountViewProps {
@@ -9,6 +11,7 @@ interface AccountViewProps {
   onNavigateOrders: () => void;
   onNavigateAdmin?: () => void;
   onStartTour?: () => void;
+  onSubscribeAudioPass?: (planId: AudioPlanId) => void;
 }
 
 export function AccountView({
@@ -16,6 +19,7 @@ export function AccountView({
   onNavigateOrders,
   onNavigateAdmin,
   onStartTour,
+  onSubscribeAudioPass,
 }: AccountViewProps) {
   const {
     user,
@@ -29,7 +33,10 @@ export function AccountView({
     purchaseRecommendations,
     orders,
     categories,
+    audioSubscription,
+    formatBookAmount,
   } = useStore();
+  const [audioModalOpen, setAudioModalOpen] = useState(false);
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-10 md:py-14 space-y-10">
@@ -125,6 +132,38 @@ export function AccountView({
         </div>
       )}
 
+      {/* Audio Listener Subscription Card */}
+      {user && onSubscribeAudioPass && (
+        <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#C40007] text-white flex items-center justify-center shrink-0">
+              <Headphones className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
+                {audioSubscription.active
+                  ? `${audioSubscription.planName || 'MeLibrary Audio Pass'} · Active`
+                  : 'MeLibrary Audio Listener Pass'}
+              </h2>
+              <p className="text-sm text-[#515154]">
+                {audioSubscription.active && audioSubscription.expiresAt
+                  ? `${audioSubscription.daysRemaining} days remaining (renews/expires ${new Date(audioSubscription.expiresAt).toLocaleDateString()}). Unlimited Read Aloud across every book.`
+                  : `Listen to every book in your library hands-free with custom voices, speed control, and a sleep timer from ${formatBookAmount(45)}/week.`}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAudioModalOpen(true)}
+            className="min-h-[44px] px-5 py-2.5 liquid-cta-blue text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
+          >
+            <Headphones className="w-4 h-4" />
+            <span>{audioSubscription.active ? 'Extend Pass' : 'Subscribe Now'}</span>
+          </button>
+        </section>
+      )}
+
       {/* Reading Interests Selector */}
       {categories.length > 0 && (
         <section className="liquid-glass rounded-2xl p-6 sm:p-8 space-y-4">
@@ -188,6 +227,14 @@ export function AccountView({
           ))}
         </div>
       </section>
+      <AudioPassModal
+        open={audioModalOpen}
+        onClose={() => setAudioModalOpen(false)}
+        onSelectPlan={(planId) => {
+          setAudioModalOpen(false);
+          onSubscribeAudioPass?.(planId);
+        }}
+      />
     </div>
   );
 }

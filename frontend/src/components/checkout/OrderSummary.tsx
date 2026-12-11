@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, RefreshCw } from 'lucide-react';
+import { ChevronDown, Clock, FileText, Headphones, RefreshCw } from 'lucide-react';
 import { formatCurrency, formatKES, getBookById } from '../../data/books';
 import type { CartItem, CurrencyCode, CurrencyQuoteDto } from '../../types/bookstore';
+import type { AudioSubscriptionPlan } from '../../utils/pricingEngine';
 import { BookImage } from '../BookImage';
 
 interface OrderSummaryProps {
@@ -13,6 +14,8 @@ interface OrderSummaryProps {
   isQuoteExpired: boolean;
   discountAmount?: number;
   paymentInFlight: boolean;
+  audioPlan?: AudioSubscriptionPlan;
+  pdfUpgradeBookId?: string | null;
   onRefreshQuote: () => void;
   onEditBag: () => void;
 }
@@ -33,28 +36,44 @@ export function OrderSummary({
   isQuoteExpired,
   discountAmount = 0,
   paymentInFlight,
+  audioPlan,
+  pdfUpgradeBookId,
   onRefreshQuote,
   onEditBag,
 }: OrderSummaryProps) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
-  const lineEntries = cart
-    .map((item) => {
-      const book = getBookById(item.bookId);
-      if (!book) return null;
-      const edition = book.editions[item.format];
-      const quotedLine = lockedQuote?.items.find(
-        (q) => q.bookId === book.id && q.format === item.format
-      );
-      return {
-        key: item.id,
-        book,
-        edition,
-        quantity: item.quantity || 1,
-        quotedUnitAmount: quotedLine?.unitAmount ?? null,
-      };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const isAudioSub = Boolean(audioPlan);
+  const upgradeBook = !isAudioSub && pdfUpgradeBookId ? getBookById(pdfUpgradeBookId) : undefined;
+  const isPdfUpgrade = Boolean(upgradeBook);
+
+  const lineEntries =
+    isAudioSub || isPdfUpgrade
+      ? []
+      : cart
+          .map((item) => {
+            const book = getBookById(item.bookId);
+            if (!book) return null;
+            const edition = book.editions[item.format];
+            const quotedLine = lockedQuote?.items.find(
+              (q) => q.bookId === book.id && q.format === item.format
+            );
+            return {
+              key: item.id,
+              book,
+              edition,
+              quantity: item.quantity || 1,
+              quotedUnitAmount: quotedLine?.unitAmount ?? null,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const itemCount = isAudioSub || isPdfUpgrade ? 1 : lineEntries.length;
+  const itemCountLabel = isAudioSub
+    ? '1 pass'
+    : isPdfUpgrade
+      ? '1 add-on'
+      : `${lineEntries.length} ${lineEntries.length === 1 ? 'edition' : 'editions'}`;
 
   const hasQuote = Boolean(lockedQuote && lockedQuote.paymentCurrency === displayCurrency);
   const quotedSubtotal = hasQuote ? lockedQuote!.convertedAmount : null;
@@ -96,33 +115,28 @@ export function OrderSummary({
         </button>
       </div>
 
-      {/* Itemized Books */}
+      {/* Itemized Books / Audio Pass / PDF Export Upgrade */}
       <div className="divide-y divide-black/[0.06]">
-        {lineEntries.map(({ key, book, edition, quantity, quotedUnitAmount }) => (
-          <div key={key} className="py-3.5 first:pt-0 flex items-start gap-3.5">
-            <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
-              <BookImage
-                src={book.coverImage}
-                alt={book.title}
-                title={book.title}
-                className="w-full h-full object-cover"
-              />
+        {isAudioSub && audioPlan ? (
+          <div className="py-3.5 first:pt-0 flex items-start gap-3.5">
+            <div className="w-12 h-14 bg-[#FFF0F0] border border-[#F40009]/20 rounded-lg flex items-center justify-center shrink-0">
+              <Headphones className="w-5 h-5 text-[#C40007]" aria-hidden="true" />
             </div>
-
             <div className="flex-1 min-w-0">
-              <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug truncate">
-                {book.title}
+              <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug">
+                MeLibrary — {audioPlan.name}
               </p>
-              <p className="text-xs text-[#515154] truncate mt-0.5">{book.author}</p>
+              <p className="text-xs text-[#515154] mt-0.5">
+                Unlimited Read Aloud across all MeLibrary titles
+              </p>
               <p className="text-xs text-[#6E6E73] mt-1 tabular-nums">
-                {edition.label} · {edition.fileSize} · Qty {quantity}
+                {audioPlan.durationDays} days · Voice picker &amp; sleep timer
               </p>
             </div>
-
             <div className="text-right shrink-0">
-              {quotedUnitAmount !== null && hasQuote ? (
+              {quotedSubtotal !== null ? (
                 <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                  {formatCurrency(quotedUnitAmount, displayCurrency)}
+                  {formatCurrency(quotedSubtotal, displayCurrency)}
                 </span>
               ) : (
                 <span
@@ -132,7 +146,76 @@ export function OrderSummary({
               )}
             </div>
           </div>
-        ))}
+        ) : isPdfUpgrade && upgradeBook ? (
+          <div className="py-3.5 first:pt-0 flex items-start gap-3.5">
+            <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
+              <BookImage
+                src={upgradeBook.coverImage}
+                alt={upgradeBook.title}
+                title={upgradeBook.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug truncate">
+                {upgradeBook.title}
+              </p>
+              <p className="text-xs text-[#515154] truncate mt-0.5">{upgradeBook.author}</p>
+              <p className="text-xs text-[#C40007] font-medium mt-1 inline-flex items-center gap-1">
+                <FileText className="w-3 h-3" aria-hidden="true" />
+                <span>External PDF Export Add-on</span>
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              {quotedSubtotal !== null ? (
+                <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
+                  {formatCurrency(quotedSubtotal, displayCurrency)}
+                </span>
+              ) : (
+                <span
+                  aria-label="Calculating quote"
+                  className="inline-block w-16 h-4 bg-[#EBEBEF] rounded animate-pulse"
+                />
+              )}
+            </div>
+          </div>
+        ) : (
+          lineEntries.map(({ key, book, edition, quantity, quotedUnitAmount }) => (
+            <div key={key} className="py-3.5 first:pt-0 flex items-start gap-3.5">
+              <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
+                <BookImage
+                  src={book.coverImage}
+                  alt={book.title}
+                  title={book.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug truncate">
+                  {book.title}
+                </p>
+                <p className="text-xs text-[#515154] truncate mt-0.5">{book.author}</p>
+                <p className="text-xs text-[#6E6E73] mt-1 tabular-nums">
+                  {edition.label} · {edition.fileSize} · Qty {quantity}
+                </p>
+              </div>
+
+              <div className="text-right shrink-0">
+                {quotedUnitAmount !== null && hasQuote ? (
+                  <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
+                    {formatCurrency(quotedUnitAmount, displayCurrency)}
+                  </span>
+                ) : (
+                  <span
+                    aria-label="Calculating quote"
+                    className="inline-block w-16 h-4 bg-[#EBEBEF] rounded animate-pulse"
+                  />
+                )}
+              </div>
+            </div>
+          ))
+        )}
       </div>
 
       {/* Totals Breakdown */}
@@ -159,7 +242,13 @@ export function OrderSummary({
 
         <div className="flex items-center justify-between text-xs text-[#6E6E73]">
           <span>Digital delivery</span>
-          <span>Instant EPUB / PDF</span>
+          <span>
+            {isAudioSub
+              ? 'Instant Audio Pass activation'
+              : isPdfUpgrade
+                ? 'Instant PDF export unlock'
+                : 'Read in MeLibrary'}
+          </span>
         </div>
 
         {lockedQuote && displayCurrency !== 'KES' && (
@@ -194,14 +283,20 @@ export function OrderSummary({
       </div>
 
       <div className="flex items-center justify-between pt-1 text-xs">
-        <button
-          type="button"
-          disabled={paymentInFlight}
-          onClick={onEditBag}
-          className="font-medium text-[#C40007] hover:underline disabled:opacity-40 cursor-pointer"
-        >
-          Edit bag
-        </button>
+        {!isAudioSub && !isPdfUpgrade ? (
+          <button
+            type="button"
+            disabled={paymentInFlight}
+            onClick={onEditBag}
+            className="font-medium text-[#C40007] hover:underline disabled:opacity-40 cursor-pointer"
+          >
+            Edit bag
+          </button>
+        ) : (
+          <span className="text-[#6E6E73]">
+            {isAudioSub ? 'Auto-extends if active' : 'Permanent export license'}
+          </span>
+        )}
         {lockedQuote && (
           <span className="font-mono text-[11px] text-[#86868B] tabular-nums">
             Quote {lockedQuote.quoteRef}
@@ -226,7 +321,7 @@ export function OrderSummary({
         >
           <span className="inline-flex items-center gap-2 text-sm font-medium text-[#1D1D1F]">
             <span>
-              {mobileExpanded ? 'Hide order summary' : `Show order summary (${lineEntries.length})`}
+              {mobileExpanded ? 'Hide order summary' : `Show order summary (${itemCount})`}
             </span>
             <ChevronDown
               className={`w-4 h-4 text-[#6E6E73] transition-transform duration-150 ${
@@ -254,7 +349,7 @@ export function OrderSummary({
         <div className="flex items-center justify-between gap-2 pb-4 border-b border-black/[0.08]">
           <h2 className="font-serif text-lg font-semibold text-[#1D1D1F]">Order summary</h2>
           <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
-            {lineEntries.length} {lineEntries.length === 1 ? 'edition' : 'editions'}
+            {itemCountLabel}
           </span>
         </div>
 

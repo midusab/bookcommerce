@@ -33,6 +33,7 @@ export interface ReaderPreferences {
   focusRuler: boolean;
   ttsRate: number;
   ttsAutoNext: boolean;
+  ttsVoiceName: string;
 }
 
 const BOOK_DATA_KEY = 'melibrary_reader_studio_books_v1';
@@ -47,6 +48,7 @@ const DEFAULT_PREFS: ReaderPreferences = {
   focusRuler: false,
   ttsRate: 1.0,
   ttsAutoNext: true,
+  ttsVoiceName: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {

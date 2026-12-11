@@ -17,6 +17,7 @@ import {
 } from './ledger.ts';
 import {
   computeAlgorithmicBookPrice,
+  getAudioSubscriptionPlan,
   getPdfExportFeeKes,
   type BehaviorSignalsInput,
 } from './pricingEngine.ts';
@@ -285,7 +286,18 @@ export async function createLockedCurrencyQuote(params: {
   >();
   for (const raw of params.items) {
     if (!raw || typeof raw.bookId !== 'string') continue;
-    const book = getServerBookById(raw.bookId.trim());
+    const rawId = raw.bookId.trim();
+    if (raw.accessMode === 'audio_subscription') {
+      const plan = getAudioSubscriptionPlan(rawId);
+      if (!plan) continue;
+      deduped.set(`audio:${plan.id}`, {
+        bookId: plan.id,
+        format: 'epub',
+        accessMode: 'audio_subscription',
+      });
+      continue;
+    }
+    const book = getServerBookById(rawId);
     if (!book) continue;
     const format = normalizeServerFormat(raw.format);
     const accessMode: BookAccessMode =
@@ -337,6 +349,38 @@ export async function createLockedCurrencyQuote(params: {
   let convertedTotal = 0;
 
   for (const entry of deduped.values()) {
+    if (entry.accessMode === 'audio_subscription') {
+      const plan = getAudioSubscriptionPlan(entry.bookId)!;
+      const effectiveKesPrice = applyCountryPricing(plan.kesPrice, params.countryCode);
+      const unitConverted = convertKesAmount(
+        effectiveKesPrice,
+        resolution.currency,
+        fx.rates,
+        rounding.step
+      );
+      baseAmountKes += effectiveKesPrice;
+      convertedTotal =
+        resolution.currency === 'KES'
+          ? baseAmountKes
+          : Math.round((convertedTotal + unitConverted) * 100) / 100;
+
+      snapshotItems.push({
+        bookId: plan.id,
+        title: `${plan.name} (${plan.durationDays} Days)`,
+        author: 'MeLibrary Audio Listener',
+        format: 'epub',
+        quantity: 1,
+        baseKesPrice: effectiveKesPrice,
+        unitAmount: unitConverted,
+        coverImage: '/src/assets/images/melibrary-logo.webp',
+        accessMode: 'audio_subscription',
+        discountPercent: 0,
+        discountReasons: [],
+        pdfExportFeeKes: 0,
+      });
+      continue;
+    }
+
     const book = getServerBookById(entry.bookId)!;
     let effectiveKesPrice: number;
     let discountPercent = 0;

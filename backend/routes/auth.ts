@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   acceptLegalPolicy,
+  getAudioSubscriptionStatus,
   getPolicyStatus,
   getSession,
   verifyAdminSession,
@@ -12,6 +13,11 @@ export function createAuthRouter(): Router {
   router.get('/session', requireAuth('Invalid or expired session.'), getSession);
   router.get('/policy', requireAuth('Sign in required.'), getPolicyStatus);
   router.post('/policy/accept', requireAuth('Sign in required.'), acceptLegalPolicy);
+  router.get(
+    '/audio-subscription',
+    requireAuth('Sign in required.'),
+    getAudioSubscriptionStatus
+  );
   router.get('/admin/verify', requireAdmin(), verifyAdminSession);
   return router;
 }

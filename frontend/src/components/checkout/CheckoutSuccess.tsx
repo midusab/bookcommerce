@@ -1,9 +1,20 @@
 import { useState } from 'react';
-import { BookOpen, Check, CheckCircle2, Copy, Download, FileText, KeyRound, Lock, Tablet } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileText,
+  Headphones,
+  KeyRound,
+  Lock,
+  Tablet,
+} from 'lucide-react';
 import { formatCurrency, formatKES, getBookById } from '../../data/books';
 import { useStore } from '../../context/StoreContext';
 import type { BookFormat, ServerOrderDto, ServerPaymentDto } from '../../types/bookstore';
-import { PDF_EXPORT_FEE_KES } from '../../utils/pricingEngine';
+import { PDF_EXPORT_FEE_KES, type AudioPlanId } from '../../utils/pricingEngine';
 import { BookImage } from '../BookImage';
 import { WebBookReader } from '../WebBookReader';
 
@@ -13,6 +24,7 @@ interface CheckoutSuccessProps {
   onViewLibrary: () => void;
   onContinueBrowsing: () => void;
   onUpgradePdfExport?: (bookId: string) => void;
+  onSubscribeAudioPass?: (planId: AudioPlanId) => void;
 }
 
 export function CheckoutSuccess({
@@ -21,6 +33,7 @@ export function CheckoutSuccess({
   onViewLibrary,
   onContinueBrowsing,
   onUpgradePdfExport,
+  onSubscribeAudioPass,
 }: CheckoutSuccessProps) {
   const { downloadPurchasedBook, hasPdfExportForBook, formatBookAmount, showToast } = useStore();
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -197,51 +210,64 @@ export function CheckoutSuccess({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveReaderBook({
-                        bookId: item.bookId,
-                        title: item.title,
-                      })
-                    }
-                    className="min-h-[44px] px-4 py-2.5 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-                  >
-                    <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Read in MeLibrary</span>
-                  </button>
-
-                  {hasPdfExportForBook(item.bookId) ||
-                  item.accessMode === 'web_read_plus_pdf' ||
-                  item.accessMode === 'pdf_export_upgrade' ? (
+                  {item.accessMode === 'audio_subscription' ? (
                     <button
                       type="button"
-                      disabled={isDownloading}
-                      onClick={() =>
-                        void handleDownload(
-                          downloadKey,
-                          item.bookId,
-                          'pdf',
-                          item.title,
-                          item.author
-                        )
-                      }
-                      className="min-h-[44px] px-3.5 py-2.5 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                      onClick={onViewLibrary}
+                      className="min-h-[44px] px-4 py-2.5 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                     >
-                      <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{isDownloading ? 'Exporting...' : 'Export PDF'}</span>
+                      <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Start Listening in My Library</span>
                     </button>
                   ) : (
-                    onUpgradePdfExport && (
+                    <>
                       <button
                         type="button"
-                        onClick={() => onUpgradePdfExport(item.bookId)}
-                        className="min-h-[44px] px-3.5 py-2.5 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        onClick={() =>
+                          setActiveReaderBook({
+                            bookId: item.bookId,
+                            title: item.title,
+                          })
+                        }
+                        className="min-h-[44px] px-4 py-2.5 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                       >
-                        <Lock className="w-3.5 h-3.5 text-[#C40007] shrink-0" aria-hidden="true" />
-                        <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
+                        <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Read in MeLibrary</span>
                       </button>
-                    )
+
+                      {hasPdfExportForBook(item.bookId) ||
+                      item.accessMode === 'web_read_plus_pdf' ||
+                      item.accessMode === 'pdf_export_upgrade' ? (
+                        <button
+                          type="button"
+                          disabled={isDownloading}
+                          onClick={() =>
+                            void handleDownload(
+                              downloadKey,
+                              item.bookId,
+                              'pdf',
+                              item.title,
+                              item.author
+                            )
+                          }
+                          className="min-h-[44px] px-3.5 py-2.5 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{isDownloading ? 'Exporting...' : 'Export PDF'}</span>
+                        </button>
+                      ) : (
+                        onUpgradePdfExport && (
+                          <button
+                            type="button"
+                            onClick={() => onUpgradePdfExport(item.bookId)}
+                            className="min-h-[44px] px-3.5 py-2.5 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <Lock className="w-3.5 h-3.5 text-[#C40007] shrink-0" aria-hidden="true" />
+                            <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
+                          </button>
+                        )
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -276,6 +302,10 @@ export function CheckoutSuccess({
           onUpgradePdfExport={(bookId) => {
             setActiveReaderBook(null);
             onUpgradePdfExport?.(bookId);
+          }}
+          onSubscribeAudioPass={(planId) => {
+            setActiveReaderBook(null);
+            onSubscribeAudioPass?.(planId);
           }}
         />
       )}

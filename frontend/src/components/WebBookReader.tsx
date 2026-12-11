@@ -8,6 +8,7 @@ import {
   Columns2,
   Download,
   Eye,
+  Headphones,
   Keyboard,
   List,
   Loader2,
@@ -38,7 +39,9 @@ import {
 } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useStore } from '../context/StoreContext';
-import { PDF_EXPORT_FEE_KES } from '../utils/pricingEngine';
+import type { AudioSubscriptionStatusDto } from '../types/bookstore';
+import { PDF_EXPORT_FEE_KES, type AudioPlanId } from '../utils/pricingEngine';
+import { AudioPassModal } from './AudioPassModal';
 import {
   formatReadingDuration,
   loadReaderBookData,
@@ -95,6 +98,7 @@ interface ReaderPayload {
     accessCode: string | null;
     pdfExportUnlocked: boolean;
     pdfExportFeeKes: number;
+    audioSubscription?: AudioSubscriptionStatusDto;
   };
 }
 
@@ -103,6 +107,7 @@ interface WebBookReaderProps {
   bookTitleFallback?: string;
   onClose: () => void;
   onUpgradePdfExport: (bookId: string) => void;
+  onSubscribeAudioPass?: (planId: AudioPlanId) => void;
 }
 
 const NOTE_COLOR_STYLES: Record<NoteColor, { dot: string; card: string; label: string }> = {
@@ -135,8 +140,15 @@ export function WebBookReader({
   bookTitleFallback,
   onClose,
   onUpgradePdfExport,
+  onSubscribeAudioPass,
 }: WebBookReaderProps) {
-  const { user, formatBookAmount, downloadPurchasedBook, showToast } = useStore();
+  const {
+    user,
+    formatBookAmount,
+    downloadPurchasedBook,
+    audioSubscription,
+    showToast,
+  } = useStore();
 
   const [prefs, setPrefs] = useState<ReaderPreferences>(loadReaderPrefs);
   const [bookData, setBookData] = useState<ReaderBookData>(() => loadReaderBookData(bookId));
@@ -172,11 +184,37 @@ export function WebBookReader({
   // Focus reading ruler Y position
   const [rulerY, setRulerY] = useState<number | null>(null);
 
-  // Read Aloud (TTS) state
+  // Read Aloud (TTS) & Audio Pass state
   const [ttsState, setTtsState] = useState<'idle' | 'speaking' | 'paused'>('idle');
   const [ttsLoading, setTtsLoading] = useState(false);
+  const [audioModalOpen, setAudioModalOpen] = useState(false);
+  const [previewUsed, setPreviewUsed] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [sleepMinutes, setSleepMinutes] = useState<number>(0);
+  const sleepTimerRef = useRef<number | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
   const ttsSupported =
     typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined';
+
+  const hasActiveAudioPass = Boolean(
+    audioSubscription.active || payload?.readerLicense?.audioSubscription?.active
+  );
+
+  // Load browser speech synthesis voices for the Voice Picker
+  useEffect(() => {
+    if (!ttsSupported) return;
+    const syncVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        setAvailableVoices(voices);
+      }
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+    };
+  }, [ttsSupported]);
 
   // Refs for DOM & PDF.js lifecycle
   const readerRootRef = useRef<HTMLDivElement | null>(null);
@@ -225,12 +263,41 @@ export function WebBookReader({
 
   // Stop speech synthesis helper
   const stopTts = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    if (sleepTimerRef.current !== null) {
+      window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = null;
+    }
     if (ttsSupported) {
       window.speechSynthesis.cancel();
     }
     setTtsState('idle');
     setTtsLoading(false);
   }, [ttsSupported]);
+
+  // Arm / clear sleep timer when active
+  useEffect(() => {
+    if (sleepTimerRef.current !== null) {
+      window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = null;
+    }
+    if (sleepMinutes > 0 && ttsState === 'speaking') {
+      sleepTimerRef.current = window.setTimeout(() => {
+        stopTts();
+        setSleepMinutes(0);
+        showToast('Sleep timer finished — Audio Listener paused.');
+      }, sleepMinutes * 60 * 1000);
+    }
+    return () => {
+      if (sleepTimerRef.current !== null) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+    };
+  }, [sleepMinutes, ttsState, stopTts, showToast]);
 
   // Extract PDF outline (Table of Contents)
   const extractPdfOutline = useCallback(async (doc: PDFDocumentProxy): Promise<OutlineEntry[]> => {
@@ -530,14 +597,18 @@ export function WebBookReader({
     [searchTerm, totalPages, getPagePlainText]
   );
 
-  // Read Aloud (Text-to-Speech)
+  // Read Aloud (Text-to-Speech) — gated by Audio Pass (with optional 15s preview)
   const speakPage = useCallback(
-    async (pageNum: number) => {
+    async (pageNum: number, isPreview = false) => {
       if (!ttsSupported) {
         showToast('Read Aloud is not supported in this browser.');
         return;
       }
       window.speechSynthesis.cancel();
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
       setTtsLoading(true);
       const text = await getPagePlainText(pageNum);
       setTtsLoading(false);
@@ -547,15 +618,27 @@ export function WebBookReader({
         return;
       }
 
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(
+        isPreview ? text.slice(0, 320) : text
+      );
       utterance.rate = prefs.ttsRate;
+      if (prefs.ttsVoiceName) {
+        const chosen = availableVoices.find((v) => v.name === prefs.ttsVoiceName);
+        if (chosen) utterance.voice = chosen;
+      }
       utterance.onstart = () => setTtsState('speaking');
       utterance.onpause = () => setTtsState('paused');
       utterance.onresume = () => setTtsState('speaking');
       utterance.onend = () => {
+        if (isPreview) {
+          setTtsState('idle');
+          setAudioModalOpen(true);
+          showToast('15s preview ended — activate MeLibrary Audio Pass for unlimited listening.');
+          return;
+        }
         if (prefs.ttsAutoNext && pageNum < totalPages) {
           setCurrentPage(pageNum + 1);
-          void speakPage(pageNum + 1);
+          void speakPage(pageNum + 1, false);
         } else {
           setTtsState('idle');
         }
@@ -563,13 +646,40 @@ export function WebBookReader({
       utterance.onerror = () => setTtsState('idle');
       window.speechSynthesis.speak(utterance);
       setTtsState('speaking');
+
+      if (isPreview) {
+        setPreviewUsed(true);
+        showToast('Playing 15-second Audio Listener preview...');
+        previewTimerRef.current = window.setTimeout(() => {
+          window.speechSynthesis.cancel();
+          setTtsState('idle');
+          setAudioModalOpen(true);
+          showToast('Preview complete — subscribe to MeLibrary Audio Pass to keep listening.');
+        }, 15_000);
+      }
     },
-    [ttsSupported, getPagePlainText, prefs.ttsRate, prefs.ttsAutoNext, totalPages, showToast]
+    [
+      ttsSupported,
+      getPagePlainText,
+      prefs.ttsRate,
+      prefs.ttsVoiceName,
+      prefs.ttsAutoNext,
+      availableVoices,
+      totalPages,
+      showToast,
+    ]
   );
 
   const toggleReadAloud = useCallback(() => {
     if (!ttsSupported) {
       showToast('Read Aloud is not supported in this browser.');
+      return;
+    }
+    if (!hasActiveAudioPass) {
+      if (ttsState !== 'idle') {
+        stopTts();
+      }
+      setAudioModalOpen(true);
       return;
     }
     if (ttsState === 'speaking') {
@@ -579,9 +689,9 @@ export function WebBookReader({
       window.speechSynthesis.resume();
       setTtsState('speaking');
     } else {
-      void speakPage(currentPage);
+      void speakPage(currentPage, false);
     }
-  }, [ttsSupported, ttsState, speakPage, currentPage, showToast]);
+  }, [ttsSupported, hasActiveAudioPass, ttsState, stopTts, speakPage, currentPage, showToast]);
 
   // Bookmark toggle for current page
   const isCurrentPageBookmarked = useMemo(
@@ -945,21 +1055,37 @@ export function WebBookReader({
             )}
           </button>
 
-          {/* Read Aloud (TTS) */}
+          {/* Read Aloud (Audio Pass Subscription) */}
           {ttsSupported && (
-            <div className="hidden sm:inline-flex items-center rounded-xl border border-current/15 overflow-hidden">
+            <div className="inline-flex items-center rounded-xl border border-current/15 overflow-hidden">
               <button
                 type="button"
                 disabled={ttsLoading}
                 onClick={toggleReadAloud}
-                aria-label={ttsState === 'speaking' ? 'Pause Read Aloud' : 'Start Read Aloud'}
-                title="Read Aloud (Space)"
+                aria-label={
+                  !hasActiveAudioPass
+                    ? 'Unlock MeLibrary Audio Pass to listen'
+                    : ttsState === 'speaking'
+                      ? 'Pause Read Aloud'
+                      : 'Start Read Aloud'
+                }
+                title={
+                  hasActiveAudioPass
+                    ? 'Read Aloud (Space)'
+                    : 'Audio Pass required — click to preview or subscribe'
+                }
                 className={`h-9 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
-                  ttsState === 'speaking' ? 'bg-[#C40007] text-white' : 'hover:opacity-80'
+                  ttsState === 'speaking'
+                    ? 'bg-[#C40007] text-white'
+                    : !hasActiveAudioPass
+                      ? 'bg-[#FFF5F5] text-[#C40007]'
+                      : 'hover:opacity-80'
                 }`}
               >
                 {ttsLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : !hasActiveAudioPass ? (
+                  <Headphones className="w-3.5 h-3.5" />
                 ) : ttsState === 'speaking' ? (
                   <Pause className="w-3.5 h-3.5" />
                 ) : ttsState === 'paused' ? (
@@ -968,7 +1094,13 @@ export function WebBookReader({
                   <Volume2 className="w-3.5 h-3.5" />
                 )}
                 <span className="hidden lg:inline">
-                  {ttsState === 'speaking' ? 'Pause' : ttsState === 'paused' ? 'Resume' : 'Listen'}
+                  {!hasActiveAudioPass
+                    ? 'Audio Pass'
+                    : ttsState === 'speaking'
+                      ? 'Pause'
+                      : ttsState === 'paused'
+                        ? 'Resume'
+                        : 'Listen'}
                 </span>
               </button>
               {ttsState !== 'idle' && (
@@ -1214,18 +1346,80 @@ export function WebBookReader({
               </label>
 
               {ttsSupported && (
-                <label className="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Volume2 className="w-3.5 h-3.5 text-[#C40007]" />
+                <div className="space-y-2 pt-2 border-t border-current/10">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold inline-flex items-center gap-1.5">
+                      <Headphones className="w-3.5 h-3.5 text-[#C40007]" />
+                      <span>Audio Listener</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        setAudioModalOpen(true);
+                      }}
+                      className="text-[11px] font-semibold text-[#C40007] hover:underline cursor-pointer"
+                    >
+                      {hasActiveAudioPass
+                        ? `Active (${audioSubscription.daysRemaining || payload?.readerLicense?.audioSubscription?.daysRemaining || 1}d)`
+                        : 'Get Pass'}
+                    </button>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
                     <span>Auto-next page on Listen</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={prefs.ttsAutoNext}
-                    onChange={(e) => updatePrefs({ ttsAutoNext: e.target.checked })}
-                    className="w-4 h-4 accent-[#C40007] cursor-pointer"
-                  />
-                </label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.ttsAutoNext}
+                      onChange={(e) => updatePrefs({ ttsAutoNext: e.target.checked })}
+                      className="w-4 h-4 accent-[#C40007] cursor-pointer"
+                    />
+                  </label>
+
+                  {availableVoices.length > 0 && (
+                    <div className="space-y-1">
+                      <label htmlFor="reader-voice-select" className={`text-[11px] ${palette.muted}`}>
+                        Narrator Voice
+                      </label>
+                      <select
+                        id="reader-voice-select"
+                        value={prefs.ttsVoiceName}
+                        onChange={(e) => updatePrefs({ ttsVoiceName: e.target.value })}
+                        className="w-full h-8 px-2 rounded-lg border border-current/15 bg-transparent text-xs"
+                      >
+                        <option value="">System Default Voice</option>
+                        {availableVoices.slice(0, 20).map((v) => (
+                          <option key={`${v.name}-${v.lang}`} value={v.name}>
+                            {v.name} ({v.lang})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <span className={`text-[11px] ${palette.muted}`}>Sleep Timer</span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[0, 15, 30, 45].map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => {
+                            setSleepMinutes(mins);
+                            showToast(mins === 0 ? 'Sleep timer off' : `Sleep timer set: ${mins} min`);
+                          }}
+                          className={`h-7 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                            sleepMinutes === mins
+                              ? 'bg-[#C40007] text-white border-[#C40007]'
+                              : 'border-current/15 hover:bg-current/10'
+                          }`}
+                        >
+                          {mins === 0 ? 'Off' : `${mins}m`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
 
@@ -1781,6 +1975,23 @@ export function WebBookReader({
           </div>
         </footer>
       )}
+      <AudioPassModal
+        open={audioModalOpen}
+        onClose={() => setAudioModalOpen(false)}
+        previewUsed={previewUsed}
+        onTryPreview={() => {
+          void speakPage(currentPage, true);
+        }}
+        onSelectPlan={(planId) => {
+          setAudioModalOpen(false);
+          stopTts();
+          if (onSubscribeAudioPass) {
+            onSubscribeAudioPass(planId);
+          } else {
+            showToast('Open your Account or Checkout to activate MeLibrary Audio Pass.');
+          }
+        }}
+      />
     </div>
   );
 }
