@@ -74,7 +74,7 @@ const LazyWishlistView = lazy(() =>
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
 
-const BOOKS_PER_PAGE = 10;
+const BOOKS_PER_PAGE = 5;
 
 const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
   Fiction: Feather,
