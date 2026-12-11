@@ -33,6 +33,8 @@ export type PaymentEventProcessingStatus =
   | 'REJECTED_SIGNATURE'
   | 'FAILED';
 
+export type BookAccessMode = 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+
 export interface OrderSnapshotItem {
   bookId: string;
   title: string;
@@ -42,6 +44,10 @@ export interface OrderSnapshotItem {
   baseKesPrice: number;
   unitAmount: number;
   coverImage: string;
+  accessMode?: BookAccessMode;
+  discountPercent?: number;
+  discountReasons?: string[];
+  pdfExportFeeKes?: number;
 }
 
 export interface LedgerOrder {
@@ -108,7 +114,17 @@ export interface LedgerPurchaseEntitlement {
   bookId: string;
   format: ServerBookFormat;
   status: 'ACTIVE' | 'REVOKED';
+  pdfExportUnlocked: boolean;
   grantedAt: string;
+}
+
+export const CURRENT_POLICY_VERSION = '2026-12-v1';
+
+export interface PolicyAcceptanceRecord {
+  id: string;
+  userId: string;
+  policyVersion: string;
+  acceptedAt: string;
 }
 
 function resolveDbPath(): string {
@@ -219,12 +235,35 @@ ledgerDb.exec(`
     book_id TEXT NOT NULL,
     format TEXT NOT NULL,
     status TEXT NOT NULL,
+    export_unlocked INTEGER NOT NULL DEFAULT 0,
     granted_at TEXT NOT NULL,
     UNIQUE(order_id, book_id, format)
   );
 
   CREATE INDEX IF NOT EXISTS idx_entitlements_user_book ON purchase_entitlements(user_id, book_id, format, status);
+
+  CREATE TABLE IF NOT EXISTS policy_acceptances (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    accepted_at TEXT NOT NULL,
+    ip_address TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    UNIQUE(user_id, policy_version)
+  );
 `);
+try {
+  const peCols = ledgerDb.prepare('PRAGMA table_info(purchase_entitlements)').all() as {
+    name?: string;
+  }[];
+  if (!peCols.some((c) => c.name === 'export_unlocked')) {
+    ledgerDb.exec(
+      'ALTER TABLE purchase_entitlements ADD COLUMN export_unlocked INTEGER NOT NULL DEFAULT 0'
+    );
+  }
+} catch {
+  // Ignore if already exists
+}
 
 export function runInTransaction<T>(fn: () => T): T {
   ledgerDb.exec('BEGIN IMMEDIATE');
@@ -709,20 +748,35 @@ export function fulfillOrderAtomically(params: {
       .run(now, generatedAccessCode, now, order.id);
 
     const insertEntStmt = ledgerDb.prepare(
-      `INSERT OR IGNORE INTO purchase_entitlements (
-        id, order_id, user_id, book_id, format, status, granted_at
-      ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)`
+      `INSERT INTO purchase_entitlements (
+        id, order_id, user_id, book_id, format, status, export_unlocked, granted_at
+      ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+      ON CONFLICT(order_id, book_id, format) DO UPDATE SET
+        export_unlocked = MAX(export_unlocked, excluded.export_unlocked)`
+    );
+    const unlockExistingStmt = ledgerDb.prepare(
+      `UPDATE purchase_entitlements
+       SET export_unlocked = 1
+       WHERE user_id = ? AND book_id = ? AND status = 'ACTIVE'`
     );
 
     for (const item of order.items) {
+      const unlocksPdfExport =
+        item.accessMode === 'web_read_plus_pdf' || item.accessMode === 'pdf_export_upgrade'
+          ? 1
+          : 0;
       insertEntStmt.run(
         `ent_${crypto.randomUUID()}`,
         order.id,
         order.userId,
         item.bookId,
         item.format,
+        unlocksPdfExport,
         now
       );
+      if (unlocksPdfExport === 1) {
+        unlockExistingStmt.run(order.userId, item.bookId);
+      }
     }
 
     if (!evtCheck?.id) {
@@ -761,6 +815,19 @@ export function fulfillOrderAtomically(params: {
   });
 }
 
+function mapEntitlementRow(row: Record<string, unknown>): LedgerPurchaseEntitlement {
+  return {
+    id: String(row.id),
+    orderId: String(row.order_id),
+    userId: String(row.user_id),
+    bookId: String(row.book_id),
+    format: String(row.format) as ServerBookFormat,
+    status: String(row.status) as 'ACTIVE' | 'REVOKED',
+    pdfExportUnlocked: Boolean(Number(row.export_unlocked || 0)),
+    grantedAt: String(row.granted_at),
+  };
+}
+
 export function findActiveEntitlement(
   userId: string,
   bookId: string,
@@ -772,21 +839,43 @@ export function findActiveEntitlement(
        JOIN orders o ON o.id = pe.order_id
        WHERE pe.user_id = ? AND pe.book_id = ? AND pe.format = ?
          AND pe.status = 'ACTIVE' AND o.status = 'PAID'
-       ORDER BY pe.granted_at DESC
+       ORDER BY pe.export_unlocked DESC, pe.granted_at DESC
        LIMIT 1`
     )
     .get(userId, bookId, format) as Record<string, unknown> | undefined;
 
-  if (!row) return null;
-  return {
-    id: String(row.id),
-    orderId: String(row.order_id),
-    userId: String(row.user_id),
-    bookId: String(row.book_id),
-    format: String(row.format) as ServerBookFormat,
-    status: String(row.status) as 'ACTIVE' | 'REVOKED',
-    grantedAt: String(row.granted_at),
-  };
+  return row ? mapEntitlementRow(row) : null;
+}
+
+export function findAnyActiveBookEntitlement(
+  userId: string,
+  bookId: string
+): LedgerPurchaseEntitlement | null {
+  const row = ledgerDb
+    .prepare(
+      `SELECT pe.* FROM purchase_entitlements pe
+       JOIN orders o ON o.id = pe.order_id
+       WHERE pe.user_id = ? AND pe.book_id = ?
+         AND pe.status = 'ACTIVE' AND o.status = 'PAID'
+       ORDER BY pe.export_unlocked DESC, pe.granted_at DESC
+       LIMIT 1`
+    )
+    .get(userId, bookId) as Record<string, unknown> | undefined;
+
+  return row ? mapEntitlementRow(row) : null;
+}
+
+export function hasPdfExportEntitlement(userId: string, bookId: string): boolean {
+  const row = ledgerDb
+    .prepare(
+      `SELECT pe.id FROM purchase_entitlements pe
+       JOIN orders o ON o.id = pe.order_id
+       WHERE pe.user_id = ? AND pe.book_id = ?
+         AND pe.status = 'ACTIVE' AND pe.export_unlocked = 1 AND o.status = 'PAID'
+       LIMIT 1`
+    )
+    .get(userId, bookId) as { id?: string } | undefined;
+  return Boolean(row?.id);
 }
 
 export function getUserEntitlements(userId: string): LedgerPurchaseEntitlement[] {
@@ -799,15 +888,59 @@ export function getUserEntitlements(userId: string): LedgerPurchaseEntitlement[]
     )
     .all(userId) as Record<string, unknown>[];
 
-  return rows.map((row) => ({
+  return rows.map(mapEntitlementRow);
+}
+
+export function recordPolicyAcceptance(params: {
+  userId: string;
+  policyVersion?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}): PolicyAcceptanceRecord {
+  const version = (params.policyVersion || CURRENT_POLICY_VERSION).trim();
+  const now = new Date().toISOString();
+  const id = `pol_${crypto.randomUUID()}`;
+
+  ledgerDb
+    .prepare(
+      `INSERT INTO policy_acceptances (id, user_id, policy_version, accepted_at, ip_address, user_agent)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, policy_version) DO UPDATE SET
+         accepted_at = excluded.accepted_at,
+         ip_address = excluded.ip_address,
+         user_agent = excluded.user_agent`
+    )
+    .run(
+      id,
+      params.userId,
+      version,
+      now,
+      (params.ipAddress || '').slice(0, 100),
+      (params.userAgent || '').slice(0, 240)
+    );
+
+  return getPolicyAcceptance(params.userId, version)!;
+}
+
+export function getPolicyAcceptance(
+  userId: string,
+  policyVersion = CURRENT_POLICY_VERSION
+): PolicyAcceptanceRecord | null {
+  const row = ledgerDb
+    .prepare(
+      `SELECT id, user_id, policy_version, accepted_at
+       FROM policy_acceptances
+       WHERE user_id = ? AND policy_version = ?
+       LIMIT 1`
+    )
+    .get(userId, policyVersion) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
     id: String(row.id),
-    orderId: String(row.order_id),
     userId: String(row.user_id),
-    bookId: String(row.book_id),
-    format: String(row.format) as ServerBookFormat,
-    status: String(row.status) as 'ACTIVE' | 'REVOKED',
-    grantedAt: String(row.granted_at),
-  }));
+    policyVersion: String(row.policy_version),
+    acceptedAt: String(row.accepted_at),
+  };
 }
 
 export function getAllOrdersForAdmin(limit = 200): LedgerOrder[] {

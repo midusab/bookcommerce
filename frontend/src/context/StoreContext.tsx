@@ -38,12 +38,18 @@ import {
   BOOK_CATEGORIES,
   BOOKS,
   getBookById,
+  getFlashSaleDeal,
   kesToUsd,
   normalizeBookFormat,
   setRuntimeCatalogData,
   type FlashSaleDeal,
 } from '../data/books';
-import { downloadDigitalEdition } from '../utils/digitalDownload';
+import {
+  computeAlgorithmicBookPrice,
+  CURRENT_POLICY_VERSION,
+  snapToBookPriceBand,
+  type AlgorithmicPriceResult,
+} from '../utils/pricingEngine';
 import {
   getPurchaseRecommendations,
   type PurchaseRecommendationResult,
@@ -81,6 +87,8 @@ const GUEST_WISHLIST_KEY = 'af_guest_wishlist_v1';
 const GUEST_RECENT_KEY = 'af_guest_recent_v1';
 const GUEST_PREFS_KEY = 'af_guest_prefs_v1';
 const NEWSLETTER_LOCAL_KEY = 'af_newsletter_emails_v1';
+const BEHAVIOR_SIGNALS_KEY = 'melibrary_behavior_signals_v1';
+const POLICY_ACCEPTANCE_KEY = 'melibrary_policy_acceptance_v1';
 
 interface MpesaInitiationResponse {
   order: ServerOrderDto;
@@ -166,19 +174,24 @@ interface StoreContextValue {
   ) => Promise<void>;
   deleteReview: (reviewId: string) => Promise<void>;
   refreshServerOrders: () => Promise<void>;
-  createCheckoutQuote: (currencyOverride?: CurrencyCode) => Promise<CurrencyQuoteDto>;
+  createCheckoutQuote: (
+    currencyOverride?: CurrencyCode,
+    options?: { includePdfExport?: boolean; pdfExportUpgradeBookId?: string | null }
+  ) => Promise<CurrencyQuoteDto>;
   initiateMpesaCheckout: (input: {
     quoteId: string;
     customerName: string;
     customerEmail: string;
     phoneNumber: string;
     countryCode?: string;
+    policyAccepted?: boolean;
   }) => Promise<MpesaInitiationResponse>;
   initiateFlutterwaveCheckout: (input: {
     quoteId: string;
     customerName: string;
     customerEmail: string;
     countryCode?: string;
+    policyAccepted?: boolean;
   }) => Promise<FlutterwaveInitiationResponse>;
   verifyFlutterwaveCheckout: (input: {
     transactionId: string;
@@ -191,6 +204,13 @@ interface StoreContextValue {
     title: string,
     author: string
   ) => Promise<void>;
+  getAlgorithmicPriceForBook: (book: Book, format: BookFormat) => AlgorithmicPriceResult;
+  hasPdfExportForBook: (bookId: string) => boolean;
+  policyAccepted: boolean;
+  policyAcceptedAt: string | null;
+  acceptLegalPolicy: () => Promise<void>;
+  pdfExportUpgradeBookId: string | null;
+  setPdfExportUpgradeBookId: (bookId: string | null) => void;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
   subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
@@ -311,6 +331,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [guestPrefs, setGuestPrefs] = useState<BookCategory[]>(() =>
     readLocalJson<BookCategory[]>(GUEST_PREFS_KEY, [])
   );
+  const [behaviorClicks, setBehaviorClicks] = useState<{
+    bookClicks: Record<string, number>;
+    categoryClicks: Record<string, number>;
+  }>(() =>
+    readLocalJson<{ bookClicks: Record<string, number>; categoryClicks: Record<string, number> }>(
+      BEHAVIOR_SIGNALS_KEY,
+      { bookClicks: {}, categoryClicks: {} }
+    )
+  );
+  const [policyState, setPolicyState] = useState<{ accepted: boolean; acceptedAt: string | null }>(
+    () => {
+      const saved = readLocalJson<{ version?: string; acceptedAt?: string } | null>(
+        POLICY_ACCEPTANCE_KEY,
+        null
+      );
+      if (saved && saved.version === CURRENT_POLICY_VERSION && saved.acceptedAt) {
+        return { accepted: true, acceptedAt: saved.acceptedAt };
+      }
+      return { accepted: false, acceptedAt: null };
+    }
+  );
+  const [pdfExportUpgradeBookId, setPdfExportUpgradeBookId] = useState<string | null>(null);
 
   const [firestoreReviews, setFirestoreReviews] = useState<ReviewItem[]>([]);
   const [firestoreOrders, setFirestoreOrders] = useState<OrderRecord[]>([]);
@@ -375,8 +417,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       const mappedBooks: Book[] = (data.books || []).map((b) => {
-        const epubKes = Number(b.epub_kes_price ?? b.pdf_kes_price ?? 100);
-        const pdfKes = Number(b.pdf_kes_price ?? b.epub_kes_price ?? 100);
+        const epubKes = snapToBookPriceBand(Number(b.epub_kes_price ?? b.pdf_kes_price ?? 85));
+        const pdfKes = snapToBookPriceBand(Number(b.pdf_kes_price ?? b.epub_kes_price ?? 85));
         const slug = b.slug || b.id;
         return {
           id: b.id,
@@ -1272,18 +1314,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createCheckoutQuote = useCallback(
-    async (currencyOverride?: CurrencyCode): Promise<CurrencyQuoteDto> => {
-      if (cart.length === 0) {
+    async (
+      currencyOverride?: CurrencyCode,
+      options?: { includePdfExport?: boolean; pdfExportUpgradeBookId?: string | null }
+    ): Promise<CurrencyQuoteDto> => {
+      const upgradeId = options?.pdfExportUpgradeBookId ?? pdfExportUpgradeBookId;
+      if (!upgradeId && cart.length === 0) {
         throw new Error('Your reading bag is empty.');
       }
       const headers = await getBearerHeaders(true);
+      const quoteItems = upgradeId
+        ? [{ bookId: upgradeId, format: 'pdf', accessMode: 'pdf_export_upgrade' as const }]
+        : cart.map((item) => ({
+            bookId: item.bookId,
+            format: item.format,
+            accessMode: options?.includePdfExport
+              ? ('web_read_plus_pdf' as const)
+              : ('web_read' as const),
+            includePdfExport: Boolean(options?.includePdfExport),
+          }));
+
       const res = await fetch('/api/currency/quote', {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          items: cart.map((item) => ({ bookId: item.bookId, format: item.format })),
+          items: quoteItems,
           currency: currencyOverride || selectedCurrency,
           countryCode: visitorLocation.countryCode,
+          behaviorSignals: {
+            bookClicks: behaviorClicks.bookClicks,
+            categoryClicks: behaviorClicks.categoryClicks,
+            wishlistBookIds: wishlist.map((w) => w.bookId),
+          },
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -1299,7 +1361,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       return data.quote;
     },
-    [cart, getBearerHeaders, selectedCurrency, visitorLocation.countryCode]
+    [
+      cart,
+      pdfExportUpgradeBookId,
+      getBearerHeaders,
+      selectedCurrency,
+      visitorLocation.countryCode,
+      behaviorClicks,
+      wishlist,
+    ]
   );
 
   const initiateMpesaCheckout = useCallback(
@@ -1309,6 +1379,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       customerEmail: string;
       phoneNumber: string;
       countryCode?: string;
+      policyAccepted?: boolean;
     }): Promise<MpesaInitiationResponse> => {
       const headers = await getBearerHeaders(true);
       const res = await fetch('/api/payments/mpesa/initiate', {
@@ -1320,6 +1391,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           customerEmail: input.customerEmail,
           phoneNumber: input.phoneNumber,
           countryCode: input.countryCode || visitorLocation.countryCode,
+          policyAccepted: Boolean(input.policyAccepted ?? policyState.accepted),
+          policyVersion: CURRENT_POLICY_VERSION,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<MpesaInitiationResponse> & {
@@ -1334,7 +1407,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void refreshServerOrders();
       return data as MpesaInitiationResponse;
     },
-    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders]
+    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders, policyState.accepted]
   );
 
   const initiateFlutterwaveCheckout = useCallback(
@@ -1343,6 +1416,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       customerName: string;
       customerEmail: string;
       countryCode?: string;
+      policyAccepted?: boolean;
     }): Promise<FlutterwaveInitiationResponse> => {
       const headers = await getBearerHeaders(true);
       const res = await fetch('/api/payments/flutterwave/initiate', {
@@ -1353,6 +1427,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           customerName: input.customerName,
           customerEmail: input.customerEmail,
           countryCode: input.countryCode || visitorLocation.countryCode,
+          policyAccepted: Boolean(input.policyAccepted ?? policyState.accepted),
+          policyVersion: CURRENT_POLICY_VERSION,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<FlutterwaveInitiationResponse> & {
@@ -1367,7 +1443,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void refreshServerOrders();
       return data as FlutterwaveInitiationResponse;
     },
-    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders]
+    [getBearerHeaders, visitorLocation.countryCode, refreshServerOrders, policyState.accepted]
   );
 
   const verifyFlutterwaveCheckout = useCallback(
@@ -1383,14 +1459,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       const data = (await res.json().catch(() => ({}))) as FlutterwaveVerifyResponse;
       if (data.verified && data.order?.status === 'PAID') {
-        await clearCartAfterOrder();
+        if (!pdfExportUpgradeBookId) {
+          await clearCartAfterOrder();
+        }
+        setPdfExportUpgradeBookId(null);
         await refreshServerOrders();
       } else {
         await refreshServerOrders();
       }
       return data;
     },
-    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders]
+    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders, pdfExportUpgradeBookId]
   );
 
   const pollPaymentStatus = useCallback(
@@ -1404,25 +1483,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       const data = (await res.json()) as PaymentStatusPollResponse;
       if (data.order?.status === 'PAID') {
-        await clearCartAfterOrder();
+        if (!pdfExportUpgradeBookId) {
+          await clearCartAfterOrder();
+        }
+        setPdfExportUpgradeBookId(null);
         await refreshServerOrders();
       }
       return data;
     },
-    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders]
+    [getBearerHeaders, clearCartAfterOrder, refreshServerOrders, pdfExportUpgradeBookId]
   );
 
   const downloadPurchasedBook = useCallback(
-    async (bookId: string, format: BookFormat, title: string, author: string) => {
+    async (bookId: string, format: BookFormat, title: string, _author: string) => {
       if (!user) {
-        throw new Error('Sign in with Google to download your books.');
+        throw new Error('Sign in with Google to export licensed PDFs.');
       }
 
       const headers = await getBearerHeaders(true);
       const tokenRes = await fetch('/api/downloads/token', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ bookId, format }),
+        body: JSON.stringify({ bookId, format: 'pdf' }),
       });
 
       if (tokenRes.ok) {
@@ -1431,41 +1513,153 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const fileRes = await fetch(data.downloadUrl);
           if (!fileRes.ok) {
             const errJson = (await fileRes.json().catch(() => ({}))) as { error?: string };
-            throw new Error(errJson.error || 'Verified file download failed.');
+            throw new Error(errJson.error || 'Verified PDF export failed.');
           }
           const blob = await fileRes.blob();
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `${bookId}-melibrary.${format}`;
+          a.download = `${bookId}-melibrary.pdf`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           URL.revokeObjectURL(url);
-          showToast(`Downloading verified "${title}" (${format.toUpperCase()})`);
+          showToast(`Exporting licensed PDF for "${title}"`);
           return;
         }
       }
 
-      // Allow pre-existing legacy Firestore receipts created before backend ledger cutover
-      const hasLegacyFirestorePurchase = firestoreOrders.some(
-        (o) =>
-          (o.status === 'Completed' || o.status === 'Confirmed' || o.status === 'Delivered') &&
-          o.items.some((it) => it.bookId === bookId && it.format === format)
+      const errData = (await tokenRes.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+      };
+      const err = new Error(
+        errData.error ||
+          'External PDF export requires a PDF Export license. You can read this edition anytime in the Web Reader.'
       );
+      if (errData.code) (err as Error & { code?: string }).code = errData.code;
+      throw err;
+    },
+    [user, getBearerHeaders, showToast]
+  );
 
-      if (hasLegacyFirestorePurchase) {
-        downloadDigitalEdition(bookId, format, title, author);
-        showToast(`Downloading "${title}" (${format.toUpperCase()})`);
-        return;
+  // Sync policy acceptance status with backend when user signs in
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void (async () => {
+      try {
+        const headers = await getBearerHeaders(false);
+        const res = await fetch('/api/auth/policy', { headers });
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as { accepted?: boolean; acceptedAt?: string | null };
+        if (data.accepted && data.acceptedAt) {
+          setPolicyState({ accepted: true, acceptedAt: data.acceptedAt });
+          writeLocalJson(POLICY_ACCEPTANCE_KEY, {
+            version: CURRENT_POLICY_VERSION,
+            acceptedAt: data.acceptedAt,
+          });
+        }
+      } catch {
+        // Keep local policy state
       }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user, getBearerHeaders]);
 
-      const errData = (await tokenRes.json().catch(() => ({}))) as { error?: string };
-      throw new Error(
-        errData.error || 'Purchase payment has not been verified for this edition.'
+  const acceptLegalPolicy = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    setPolicyState({ accepted: true, acceptedAt: nowIso });
+    writeLocalJson(POLICY_ACCEPTANCE_KEY, {
+      version: CURRENT_POLICY_VERSION,
+      acceptedAt: nowIso,
+    });
+    if (user) {
+      try {
+        const headers = await getBearerHeaders(true);
+        const res = await fetch('/api/auth/policy/accept', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ version: CURRENT_POLICY_VERSION, accepted: true }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { acceptedAt?: string };
+          if (data.acceptedAt) {
+            setPolicyState({ accepted: true, acceptedAt: data.acceptedAt });
+            writeLocalJson(POLICY_ACCEPTANCE_KEY, {
+              version: CURRENT_POLICY_VERSION,
+              acceptedAt: data.acceptedAt,
+            });
+          }
+        }
+      } catch {
+        // Local record persists; checkout also re-records server-side
+      }
+    }
+    showToast('Legal & Digital Reading Policy accepted');
+  }, [user, getBearerHeaders, showToast]);
+
+  const paidOrdersCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.status === 'PAID' ||
+          o.status === 'Completed' ||
+          o.status === 'Confirmed' ||
+          o.status === 'Delivered'
+      ).length,
+    [orders]
+  );
+
+  const purchasedCategories = useMemo(() => {
+    const cats = new Set<string>();
+    for (const o of orders) {
+      if (
+        o.status !== 'PAID' &&
+        o.status !== 'Completed' &&
+        o.status !== 'Confirmed' &&
+        o.status !== 'Delivered'
+      ) {
+        continue;
+      }
+      for (const item of o.items) {
+        const found = catalogBooks.find((b) => b.id === item.bookId) ?? getBookById(item.bookId);
+        if (found?.category) cats.add(found.category);
+      }
+    }
+    return Array.from(cats);
+  }, [orders, catalogBooks]);
+
+  const getAlgorithmicPriceForBook = useCallback(
+    (book: Book, format: BookFormat): AlgorithmicPriceResult => {
+      const flash = getFlashSaleDeal(book.id, format);
+      return computeAlgorithmicBookPrice({
+        bookId: book.id,
+        category: book.category,
+        rawBaseKesPrice: book.editions[format].kesPrice,
+        promoDiscountPercent: flash?.discountPercent || 0,
+        signals: {
+          bookClicks: behaviorClicks.bookClicks,
+          categoryClicks: behaviorClicks.categoryClicks,
+          wishlistBookIds: wishlist.map((w) => w.bookId),
+          purchasedOrderCount: paidOrdersCount,
+          purchasedCategories,
+          cartSize: cart.length,
+        },
+      });
+    },
+    [behaviorClicks, wishlist, paidOrdersCount, purchasedCategories, cart.length]
+  );
+
+  const hasPdfExportForBook = useCallback(
+    (bookId: string): boolean => {
+      return serverEntitlements.some(
+        (ent) => ent.bookId === bookId && ent.status === 'ACTIVE' && Boolean(ent.pdfExportUnlocked)
       );
     },
-    [user, getBearerHeaders, firestoreOrders, showToast]
+    [serverEntitlements]
   );
 
   const favoriteCategories = useMemo(
@@ -1517,6 +1711,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const viewedBook = catalogBooks.find((b) => b.id === bookId) ?? getBookById(bookId);
+    setBehaviorClicks((prev) => {
+      const nextBookClicks = {
+        ...prev.bookClicks,
+        [bookId]: Math.min(20, (prev.bookClicks[bookId] || 0) + 1),
+      };
+      const cat = viewedBook?.category;
+      const nextCategoryClicks = cat
+        ? { ...prev.categoryClicks, [cat]: Math.min(50, (prev.categoryClicks[cat] || 0) + 1) }
+        : prev.categoryClicks;
+      const updated = { bookClicks: nextBookClicks, categoryClicks: nextCategoryClicks };
+      writeLocalJson(BEHAVIOR_SIGNALS_KEY, updated);
+      return updated;
+    });
     void fetch('/api/analytics/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1653,6 +1860,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         verifyFlutterwaveCheckout,
         pollPaymentStatus,
         downloadPurchasedBook,
+        getAlgorithmicPriceForBook,
+        hasPdfExportForBook,
+        policyAccepted: policyState.accepted,
+        policyAcceptedAt: policyState.acceptedAt,
+        acceptLegalPolicy,
+        pdfExportUpgradeBookId,
+        setPdfExportUpgradeBookId,
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,

@@ -9,6 +9,7 @@ import {
   FileText,
   Library,
   Loader2,
+  Lock,
   RefreshCw,
   Search,
   Tablet,
@@ -18,14 +19,17 @@ import { AnimatePresence, motion } from 'motion/react';
 import { formatCurrency, formatKES, getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat, OrderStatus } from '../types/bookstore';
+import { PDF_EXPORT_FEE_KES } from '../utils/pricingEngine';
 import { formatLabel } from '../utils/recommendations';
 import { BookCard } from './BookCard';
 import { BookImage } from './BookImage';
+import { WebBookReader } from './WebBookReader';
 
 interface OrdersViewProps {
   onBrowseCatalog: () => void;
   onSelectBook: (book: Book) => void;
   onOpenCart: () => void;
+  onUpgradePdfExport?: (bookId: string) => void;
 }
 
 function isOrderUnlocked(status: OrderStatus): boolean {
@@ -45,6 +49,7 @@ export function OrdersView({
   onBrowseCatalog,
   onSelectBook,
   onOpenCart,
+  onUpgradePdfExport,
 }: OrdersViewProps) {
   const {
     user,
@@ -54,6 +59,8 @@ export function OrdersView({
     authLoading,
     authError,
     downloadPurchasedBook,
+    hasPdfExportForBook,
+    formatBookAmount,
     pollPaymentStatus,
     showToast,
   } = useStore();
@@ -61,6 +68,10 @@ export function OrdersView({
   const [lookupQuery, setLookupQuery] = useState('');
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [checkingTxRef, setCheckingTxRef] = useState<string | null>(null);
+  const [activeReaderBook, setActiveReaderBook] = useState<{
+    bookId: string;
+    title: string;
+  } | null>(null);
 
   const filteredOrders = lookupQuery.trim()
     ? orders.filter((o) => {
@@ -272,7 +283,7 @@ export function OrdersView({
                       {unlocked ? (
                         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#166534]">
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                          <span>Verified Payment · Instant Downloads Unlocked</span>
+                          <span>Verified Payment · Web Reading Library Unlocked</span>
                         </p>
                       ) : pending ? (
                         <div className="flex flex-wrap items-center gap-3">
@@ -382,27 +393,52 @@ export function OrdersView({
                           </div>
 
                           {unlocked && (
-                            <button
-                              type="button"
-                              disabled={isDownloading}
-                              onClick={() =>
-                                void handleDownload(
-                                  itemKey,
-                                  item.bookId,
-                                  item.format,
-                                  item.title,
-                                  item.author
+                            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveReaderBook({
+                                    bookId: item.bookId,
+                                    title: item.title,
+                                  })
+                                }
+                                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
+                              >
+                                <BookOpen className="w-3.5 h-3.5" />
+                                <span>Read in Web Library</span>
+                              </button>
+
+                              {hasPdfExportForBook(item.bookId) ? (
+                                <button
+                                  type="button"
+                                  disabled={isDownloading}
+                                  onClick={() =>
+                                    void handleDownload(
+                                      itemKey,
+                                      item.bookId,
+                                      'pdf',
+                                      item.title,
+                                      item.author
+                                    )
+                                  }
+                                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>{isDownloading ? 'Exporting...' : 'Export PDF'}</span>
+                                </button>
+                              ) : (
+                                onUpgradePdfExport && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpgradePdfExport(item.bookId)}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl cursor-pointer whitespace-nowrap"
+                                  >
+                                    <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                                    <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
+                                  </button>
                                 )
-                              }
-                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-blue text-xs font-medium rounded-xl disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap self-start sm:self-center"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>
-                                {isDownloading
-                                  ? 'Authorizing...'
-                                  : `Download ${item.format.toUpperCase()}`}
-                              </span>
-                            </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       );
@@ -453,6 +489,17 @@ export function OrdersView({
             ))}
           </div>
         </section>
+      )}
+      {activeReaderBook && (
+        <WebBookReader
+          bookId={activeReaderBook.bookId}
+          bookTitleFallback={activeReaderBook.title}
+          onClose={() => setActiveReaderBook(null)}
+          onUpgradePdfExport={(bookId) => {
+            setActiveReaderBook(null);
+            onUpgradePdfExport?.(bookId);
+          }}
+        />
       )}
     </div>
   );

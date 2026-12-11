@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import process from 'node:process';
 import { getServerBookById, type ServerBook, type ServerBookFormat } from './catalog.ts';
-import { findActiveEntitlement, getOrderById } from './ledger.ts';
+import {
+  findAnyActiveBookEntitlement,
+  getOrderById,
+  hasPdfExportEntitlement,
+} from './ledger.ts';
 
 const RUNTIME_DOWNLOAD_SECRET = crypto.randomBytes(32).toString('hex');
 const DOWNLOAD_TOKEN_TTL_MS = 5 * 60 * 1000;
@@ -23,9 +27,13 @@ export function issueSignedDownloadToken(params: {
   bookId: string;
   format: ServerBookFormat;
 }): { token: string; expiresAtMs: number; entitlementOrderId: string } {
-  const entitlement = findActiveEntitlement(params.uid, params.bookId, params.format);
+  const entitlement = findAnyActiveBookEntitlement(params.uid, params.bookId);
   if (!entitlement) {
     throw new Error('NO_ENTITLEMENT');
+  }
+
+  if (!hasPdfExportEntitlement(params.uid, params.bookId)) {
+    throw new Error('PDF_EXPORT_UPGRADE_REQUIRED');
   }
 
   const expiresAtMs = Date.now() + DOWNLOAD_TOKEN_TTL_MS;
@@ -33,7 +41,7 @@ export function issueSignedDownloadToken(params: {
     uid: params.uid,
     orderId: entitlement.orderId,
     bookId: params.bookId,
-    format: params.format,
+    format: 'pdf',
     exp: expiresAtMs,
   };
 
@@ -78,9 +86,8 @@ export function verifySignedDownloadToken(token: string): SignedDownloadPayload 
     throw new Error('Download link expired. Request a new download from My Library.');
   }
 
-  const active = findActiveEntitlement(payload.uid, payload.bookId, payload.format);
-  if (!active) {
-    throw new Error('Purchase entitlement is not active.');
+  if (!hasPdfExportEntitlement(payload.uid, payload.bookId)) {
+    throw new Error('External PDF export license is not active for this title.');
   }
 
   return payload;

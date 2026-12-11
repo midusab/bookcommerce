@@ -1,4 +1,5 @@
 import type { AdminBookRecord, AdminOfferRecord } from './supabase.ts';
+import { snapToBookPriceBand } from './pricingEngine.ts';
 
 export type ServerBookFormat = 'epub' | 'pdf';
 
@@ -63,7 +64,7 @@ export function syncRuntimeServerCatalog(
       epub: {
         format: 'epub',
         label: 'EPUB',
-        kesPrice: Number(b.epub_kes_price ?? b.pdf_kes_price ?? 100),
+        kesPrice: snapToBookPriceBand(Number(b.epub_kes_price ?? b.pdf_kes_price ?? 85)),
         isbn: b.epub_isbn || '',
         sku: `ML-${b.slug.toUpperCase()}-EPUB`,
         fileSize: b.epub_file_size || '2.0 MB',
@@ -71,7 +72,7 @@ export function syncRuntimeServerCatalog(
       pdf: {
         format: 'pdf',
         label: 'PDF',
-        kesPrice: Number(b.pdf_kes_price ?? b.epub_kes_price ?? 100),
+        kesPrice: snapToBookPriceBand(Number(b.pdf_kes_price ?? b.epub_kes_price ?? 85)),
         isbn: b.pdf_isbn || '',
         sku: `ML-${b.slug.toUpperCase()}-PDF`,
         fileSize: b.pdf_file_size || '4.0 MB',

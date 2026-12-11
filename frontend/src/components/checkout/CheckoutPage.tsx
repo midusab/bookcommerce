@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Lock, ShieldCheck } from 'lucide-react';
+import { ChevronRight, FileText, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { convertKesWithRates, formatCurrency, formatKES, getBookById } from '../../data/books';
 import { useStore } from '../../context/StoreContext';
 import type {
@@ -10,11 +10,13 @@ import type {
 } from '../../types/bookstore';
 import { launchFlutterwaveInline } from '../../utils/flutterwave';
 import { getDefaultPaymentMethod } from '../../utils/geolocation';
+import { PDF_EXPORT_FEE_KES } from '../../utils/pricingEngine';
 import {
   validateCustomerName,
   validateEmail,
   validateKenyanPhone,
 } from '../../utils/validation';
+import { LegalPolicyModal } from '../LegalPolicyModal';
 import { CheckoutError, type CheckoutErrorState } from './CheckoutError';
 import { CheckoutSuccess } from './CheckoutSuccess';
 import { CurrencySelector } from './CurrencySelector';
@@ -34,6 +36,7 @@ interface CheckoutPageProps {
   onBack: () => void;
   onOpenCart: () => void;
   onOrderComplete: () => void;
+  onUpgradePdfExport?: (bookId: string) => void;
 }
 
 function maskPhoneNumber(normalized254: string): string {
@@ -49,7 +52,12 @@ function sanitizePaymentErrorMessage(raw: string | undefined, fallback: string):
   return raw;
 }
 
-export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPageProps) {
+export function CheckoutPage({
+  onBack,
+  onOpenCart,
+  onOrderComplete,
+  onUpgradePdfExport,
+}: CheckoutPageProps) {
   const {
     user,
     cart,
@@ -68,8 +76,20 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     initiateFlutterwaveCheckout,
     verifyFlutterwaveCheckout,
     pollPaymentStatus,
+    formatBookAmount,
+    policyAccepted,
+    policyAcceptedAt,
+    acceptLegalPolicy,
+    pdfExportUpgradeBookId,
+    setPdfExportUpgradeBookId,
     showToast,
   } = useStore();
+
+  const [includePdfExport, setIncludePdfExport] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [acceptingPolicy, setAcceptingPolicy] = useState(false);
+  const isPdfUpgradeMode = Boolean(pdfExportUpgradeBookId);
+  const upgradeBook = pdfExportUpgradeBookId ? getBookById(pdfExportUpgradeBookId) : undefined;
 
   // Customer info (minimal digital fields: full name & receipt email)
   const [customerName, setCustomerName] = useState(user?.displayName || '');
@@ -190,11 +210,17 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
   );
 
   const lockQuote = useCallback(
-    async (currencyOverride?: CurrencyCode): Promise<CurrencyQuoteDto | null> => {
-      if (!user || cart.length === 0) return null;
+    async (
+      currencyOverride?: CurrencyCode,
+      includeExportOverride?: boolean
+    ): Promise<CurrencyQuoteDto | null> => {
+      if (!user || (!isPdfUpgradeMode && cart.length === 0)) return null;
       setQuoteLoading(true);
       try {
-        const quote = await createCheckoutQuote(currencyOverride);
+        const quote = await createCheckoutQuote(currencyOverride, {
+          includePdfExport: includeExportOverride ?? includePdfExport,
+          pdfExportUpgradeBookId,
+        });
         setLockedQuote(quote);
         return quote;
       } catch (err) {
@@ -211,20 +237,20 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
         setQuoteLoading(false);
       }
     },
-    [user, cart.length, createCheckoutQuote]
+    [user, isPdfUpgradeMode, cart.length, createCheckoutQuote, includePdfExport, pdfExportUpgradeBookId]
   );
 
   // Automatically lock an authoritative backend quote on checkout entry & cart updates
   useEffect(() => {
-    if (!user || cart.length === 0 || paymentInFlight || completedReceipt) return;
+    if (!user || (!isPdfUpgradeMode && cart.length === 0) || paymentInFlight || completedReceipt) return;
     const effectiveCurrency: CurrencyCode =
       paymentMethod === 'mpesa' ? 'KES' : selectedCurrency;
     if (paymentMethod === 'mpesa' && selectedCurrency !== 'KES') {
       setSelectedCurrency('KES');
     }
-    void lockQuote(effectiveCurrency);
+    void lockQuote(effectiveCurrency, includePdfExport);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, cartFingerprint]);
+  }, [user?.uid, cartFingerprint, includePdfExport, pdfExportUpgradeBookId]);
 
   // Real-time M-Pesa status stream (SSE) + lightweight fallback poll
   useEffect(() => {
@@ -505,6 +531,17 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     const contact = validateCustomerFields();
     if (!contact) return;
 
+    if (!policyAccepted) {
+      setCheckoutError({
+        kind: 'failed',
+        title: 'Legal & Reading Policy acceptance required',
+        message:
+          'Please review and accept the MeLibrary Legal Policy & Digital Reading License below before paying.',
+      });
+      setLegalModalOpen(true);
+      return;
+    }
+
     const targetCurrency: CurrencyCode = paymentMethod === 'mpesa' ? 'KES' : selectedCurrency;
     const activeQuote = lockedQuote;
 
@@ -548,6 +585,7 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
           customerEmail: contact.email,
           phoneNumber: normalized,
           countryCode: visitorLocation.countryCode,
+          policyAccepted: true,
         });
         setActiveOrderNumber(res.order.orderNumber);
         setActiveTxRef(res.payment.transactionRef);
@@ -588,6 +626,7 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
         customerName: contact.name,
         customerEmail: contact.email,
         countryCode: visitorLocation.countryCode,
+        policyAccepted: true,
       });
 
       initiatedTxRef = init.payment.transactionRef;
@@ -670,8 +709,8 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     }
   };
 
-  // Empty cart fallback (only when there is no completed receipt to display)
-  if (!completedReceipt && cart.length === 0) {
+  // Empty cart fallback (only when there is no completed receipt or PDF upgrade to display)
+  if (!completedReceipt && !isPdfUpgradeMode && cart.length === 0) {
     return (
       <div className="w-full px-4 sm:px-6 lg:px-10 py-16">
         <div className="max-w-md mx-auto text-center space-y-4">
@@ -841,6 +880,10 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
             payment={completedReceipt.payment}
             onViewLibrary={onOrderComplete}
             onContinueBrowsing={onBack}
+            onUpgradePdfExport={(bookId) => {
+              setCompletedReceipt(null);
+              onUpgradePdfExport?.(bookId);
+            }}
           />
         ) : !user ? (
           <section className="max-w-lg py-6 space-y-4">
@@ -1046,6 +1089,95 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                     />
                   </section>
 
+                  {/* 3B. Reading License & Paid External PDF Export Add-On */}
+                  <section
+                    aria-label="Reading license and PDF export option"
+                    className="pt-5 border-t border-black/[0.08] space-y-3"
+                  >
+                    {isPdfUpgradeMode ? (
+                      <div className="rounded-2xl border border-[#C40007]/25 bg-[#FFF5F5] p-4 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <FileText className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-[#1D1D1F]">
+                              External PDF Export License Upgrade
+                            </p>
+                            <p className="text-xs text-[#515154]">
+                              Unlock external PDF download for{' '}
+                              <strong>{upgradeBook?.title || 'your library book'}</strong> (+
+                              {formatBookAmount(PDF_EXPORT_FEE_KES)}).
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPdfExportUpgradeBookId(null)}
+                          className="text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] cursor-pointer shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] p-4 space-y-2.5">
+                        <label className="flex items-start gap-3 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            disabled={quoteLoading || paymentInFlight}
+                            checked={includePdfExport}
+                            onChange={(e) => setIncludePdfExport(e.target.checked)}
+                            className="mt-1 w-4 h-4 accent-[#C40007] rounded cursor-pointer shrink-0"
+                          />
+                          <div className="space-y-0.5 text-xs sm:text-sm">
+                            <span className="font-semibold text-[#1D1D1F] block">
+                              Add External PDF Export License (+{formatBookAmount(PDF_EXPORT_FEE_KES)} / book)
+                            </span>
+                            <span className="text-xs text-[#515154] block">
+                              Standard purchase unlocks full reading inside the MeLibrary Web Library.
+                              Check this option only if you also want to export offline PDF files externally.
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Mandatory Legal Policy Acceptance */}
+                    <div
+                      className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        policyAccepted
+                          ? 'bg-[#E8F8EE]/60 border-[#16A34A]/30'
+                          : 'bg-white border-black/[0.12]'
+                      }`}
+                    >
+                      <label className="flex items-start gap-3 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={policyAccepted}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setAcceptingPolicy(true);
+                              void acceptLegalPolicy().finally(() => setAcceptingPolicy(false));
+                            }
+                          }}
+                          disabled={acceptingPolicy || policyAccepted}
+                          className="mt-1 w-4 h-4 accent-[#15803D] rounded cursor-pointer shrink-0"
+                        />
+                        <span className="text-xs text-[#1D1D1F] leading-relaxed">
+                          I agree to the{' '}
+                          <strong>MeLibrary Legal Policy &amp; Digital Reading License</strong>{' '}
+                          (in-web reading terms, paid PDF export rules, algorithmic pricing, and privacy notice).
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setLegalModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C40007] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        <span>Read Policy</span>
+                      </button>
+                    </div>
+                  </section>
+
                   {/* 4. Lazy-Loaded Payment Interface */}
                   <section aria-label="Payment details">
                     <Suspense
@@ -1148,6 +1280,23 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
           </button>
         </div>
       )}
+
+      <LegalPolicyModal
+        open={legalModalOpen}
+        alreadyAccepted={policyAccepted}
+        acceptedAt={policyAcceptedAt}
+        accepting={acceptingPolicy}
+        onAccept={async () => {
+          setAcceptingPolicy(true);
+          try {
+            await acceptLegalPolicy();
+            setLegalModalOpen(false);
+          } finally {
+            setAcceptingPolicy(false);
+          }
+        }}
+        onClose={() => setLegalModalOpen(false)}
+      />
     </div>
   );
 }

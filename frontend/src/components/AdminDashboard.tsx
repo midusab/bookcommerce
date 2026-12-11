@@ -153,11 +153,11 @@ const EMPTY_BOOK_FORM = {
   pages: 240,
   cover_image: '',
   description: '',
-  epub_kes_price: 100,
+  epub_kes_price: 85,
   epub_isbn: '',
   epub_storage_path: '',
   epub_file_size: '',
-  pdf_kes_price: 150,
+  pdf_kes_price: 85,
   pdf_isbn: '',
   pdf_storage_path: '',
   pdf_file_size: '',
@@ -929,11 +929,13 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
 
                 <div>
                   <label className="block text-xs font-medium text-[#515154] mb-1">
-                    Price (KES) — Same for PDF &amp; EPUB
+                    Web Reading Price (KES 70–110, divisible by 5)
                   </label>
                   <input
                     type="number"
-                    min={0}
+                    min={70}
+                    max={110}
+                    step={5}
                     required
                     value={bookForm.pdf_kes_price}
                     onChange={(e) => {
@@ -944,9 +946,12 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                         pdf_kes_price: val,
                       });
                     }}
-                    placeholder="Price (KES)"
+                    placeholder="70, 75, 80, ..., 110"
                     className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
                   />
+                  <p className="text-[11px] text-[#6E6E73] mt-1">
+                    Allowed base prices: KES 70, 75, 80, 85, 90, 95, 100, 105, 110. Algorithmic behavioral discounts apply automatically.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

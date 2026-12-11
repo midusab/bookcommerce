@@ -8,6 +8,12 @@ import { syncRuntimeServerCatalog } from '../services/catalog.ts';
 import { convertPdfToEpub } from '../services/converter.ts';
 import { getAllOrdersForAdmin } from '../services/ledger.ts';
 import {
+  BOOK_PRICE_STEP_KES,
+  isValidBookPriceBand,
+  MAX_BOOK_PRICE_KES,
+  MIN_BOOK_PRICE_KES,
+} from '../services/pricingEngine.ts';
+import {
   createAdminBook,
   createAdminCategory,
   createAdminOffer,
@@ -119,10 +125,14 @@ export async function addBook(req: Request, res: Response): Promise<void> {
       res.status(400).json({ error: 'Book title and author are required.' });
       return;
     }
-    const unifiedPrice = Math.max(
-      0,
-      Number(body.kes_price ?? body.epub_kes_price ?? body.pdf_kes_price ?? 100)
-    );
+    const rawPrice = Number(body.kes_price ?? body.epub_kes_price ?? body.pdf_kes_price ?? 85);
+    if (!isValidBookPriceBand(rawPrice)) {
+      res.status(400).json({
+        error: `Book price must be between KES ${MIN_BOOK_PRICE_KES} and KES ${MAX_BOOK_PRICE_KES} and divisible by ${BOOK_PRICE_STEP_KES}.`,
+      });
+      return;
+    }
+    const unifiedPrice = rawPrice;
     const created = await createAdminBook({
       title,
       subtitle: typeof body.subtitle === 'string' ? body.subtitle : '',
@@ -166,7 +176,13 @@ export async function editBook(req: Request, res: Response): Promise<void> {
     }
     const rawBody = { ...(req.body as Record<string, unknown>) };
     if (rawBody.kes_price !== undefined) {
-      const unified = Math.max(0, Number(rawBody.kes_price));
+      const unified = Number(rawBody.kes_price);
+      if (!isValidBookPriceBand(unified)) {
+        res.status(400).json({
+          error: `Book price must be between KES ${MIN_BOOK_PRICE_KES} and KES ${MAX_BOOK_PRICE_KES} and divisible by ${BOOK_PRICE_STEP_KES}.`,
+        });
+        return;
+      }
       rawBody.epub_kes_price = unified;
       rawBody.pdf_kes_price = unified;
     }

@@ -30,15 +30,26 @@ export async function createQuote(req: Request, res: Response): Promise<void> {
   const authUser = getAuthenticatedUser(res);
   try {
     const body = req.body as {
-      items?: { bookId: string; format: string }[];
+      items?: {
+        bookId: string;
+        format: string;
+        accessMode?: 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+        includePdfExport?: boolean;
+      }[];
       currency?: string;
       countryCode?: string;
+      behaviorSignals?: {
+        bookClicks?: Record<string, number>;
+        categoryClicks?: Record<string, number>;
+        wishlistBookIds?: string[];
+      };
     };
     const quote = await createLockedCurrencyQuote({
       userId: authUser.uid,
       items: Array.isArray(body?.items) ? body.items : [],
       requestedCurrency: typeof body?.currency === 'string' ? body.currency : undefined,
       countryCode: typeof body?.countryCode === 'string' ? body.countryCode : undefined,
+      behaviorSignals: body?.behaviorSignals,
     });
     res.status(201).json({ quote });
   } catch (err) {

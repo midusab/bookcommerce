@@ -33,24 +33,12 @@ function extractTextOperators(content: string): string[] {
   return lines;
 }
 
-/**
- * Extracts readable text from PDF streams (uncompressed or FlateDecode)
- * and packages a clean DRM-free EPUB 3.0 archive.
- */
-export function convertPdfToEpub(params: {
-  pdfBuffer: Buffer;
-  title: string;
-  author: string;
-  isbn?: string;
-  description?: string;
-}): { epubBuffer: Buffer; extractedParagraphs: number } {
-  const rawLatin = params.pdfBuffer.toString('latin1');
+export function extractPdfParagraphs(pdfBuffer: Buffer): string[] {
+  const rawLatin = pdfBuffer.toString('latin1');
   const extractedLines: string[] = [];
 
-  // Extract from uncompressed text operators
   extractedLines.push(...extractTextOperators(rawLatin));
 
-  // Extract from FlateDecode streams
   const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
   let match: RegExpExecArray | null;
   while ((match = streamRegex.exec(rawLatin)) !== null) {
@@ -64,9 +52,23 @@ export function convertPdfToEpub(params: {
     if (extractedLines.length > 5000) break;
   }
 
-  const paragraphs = extractedLines
+  return extractedLines
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter((l) => l.length >= 3);
+}
+
+/**
+ * Extracts readable text from PDF streams (uncompressed or FlateDecode)
+ * and packages a clean DRM-free EPUB 3.0 archive.
+ */
+export function convertPdfToEpub(params: {
+  pdfBuffer: Buffer;
+  title: string;
+  author: string;
+  isbn?: string;
+  description?: string;
+}): { epubBuffer: Buffer; extractedParagraphs: number } {
+  const paragraphs = extractPdfParagraphs(params.pdfBuffer);
 
   const safeTitle = params.title.trim() || 'Untitled Edition';
   const safeAuthor = params.author.trim() || 'MeLibrary Author';

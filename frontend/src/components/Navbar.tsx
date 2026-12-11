@@ -238,6 +238,7 @@ export function Navbar({
               <span>Catalog</span>
             </a>
             <button
+              id="nav-my-library"
               type="button"
               onClick={() => onNavigate('orders')}
               className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
@@ -454,6 +455,7 @@ export function Navbar({
             </button>
 
             <button
+              id="nav-cart-button"
               type="button"
               onClick={onOpenCart}
               aria-label={`Cart, ${totalBagCount} items`}

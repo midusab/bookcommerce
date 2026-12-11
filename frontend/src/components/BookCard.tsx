@@ -1,17 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BookOpen,
   Check,
-  Download,
   Eye,
   FileText,
   Heart,
   ShoppingCart,
+  Sparkles,
   Star,
   Tablet,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import type { Book, BookFormat } from '../types/bookstore';
 import { BookImage } from './BookImage';
 
@@ -37,8 +37,15 @@ export function BookCard({
   defaultFormat = 'epub',
   recommendationNote,
 }: BookCardProps) {
-  const { isInWishlist, toggleWishlist, getReviewsForBook, addToCart, formatBookAmount, selectedCurrency } =
-    useStore();
+  const {
+    isInWishlist,
+    toggleWishlist,
+    getReviewsForBook,
+    addToCart,
+    formatBookAmount,
+    selectedCurrency,
+    getAlgorithmicPriceForBook,
+  } = useStore();
   const cardInstanceId = useId();
   const [selectedFormat, setSelectedFormat] = useState<BookFormat>(defaultFormat);
   const [justAdded, setJustAdded] = useState(false);
@@ -58,8 +65,8 @@ export function BookCard({
 
   const saved = isInWishlist(book.id);
   const edition = book.editions[selectedFormat];
-  const flashDeal = getFlashSaleDeal(book.id, selectedFormat);
-  const effectiveKesPrice = getEffectiveKesPrice(book, selectedFormat);
+  const algorithmicPrice = getAlgorithmicPriceForBook(book, selectedFormat);
+  const effectiveKesPrice = algorithmicPrice.finalKesPrice;
   const bookReviews = getReviewsForBook(book.id);
   const avgRating =
     bookReviews.length > 0
@@ -104,6 +111,16 @@ export function BookCard({
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
           />
         </a>
+
+        {algorithmicPrice.discountPercent > 0 && (
+          <span
+            title={algorithmicPrice.reasons.join(' · ')}
+            className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#C40007] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
+          >
+            <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>-{algorithmicPrice.discountPercent}%</span>
+          </span>
+        )}
 
         <button
           type="button"
@@ -194,8 +211,8 @@ export function BookCard({
 
           <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Download className="w-3.5 h-3.5 text-[#C40007]" />
-              <span>Instant · {edition.fileSize}</span>
+              <BookOpen className="w-3.5 h-3.5 text-[#C40007]" />
+              <span>Web Library</span>
             </span>
             <motion.span
               key={`${selectedFormat}-${selectedCurrency}-${effectiveKesPrice}`}
@@ -204,9 +221,9 @@ export function BookCard({
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               className="inline-flex items-baseline gap-1.5 tabular-nums"
             >
-              {flashDeal && (
+              {algorithmicPrice.discountPercent > 0 && (
                 <span className="text-xs text-[#6E6E73] line-through">
-                  {formatBookAmount(edition.kesPrice)}
+                  {formatBookAmount(algorithmicPrice.baseKesPrice)}
                 </span>
               )}
               <span className="text-base font-semibold text-[#1D1D1F]">
@@ -214,6 +231,11 @@ export function BookCard({
               </span>
             </motion.span>
           </div>
+          {algorithmicPrice.reasons.length > 0 && (
+            <p className="text-[11px] text-[#15803D] font-medium truncate">
+              {algorithmicPrice.reasons[0]}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <a

@@ -1,17 +1,25 @@
 import crypto from 'node:crypto';
 import process from 'node:process';
 import {
-  getEffectiveServerKesPrice,
   getServerBookById,
+  getServerFlashDeal,
   normalizeServerFormat,
   type ServerBookFormat,
 } from './catalog.ts';
 import {
+  findAnyActiveBookEntitlement,
+  getUserOrders,
   insertCurrencyQuote,
+  type BookAccessMode,
   type LedgerCurrencyQuote,
   type OrderSnapshotItem,
   type SupportedCurrency,
 } from './ledger.ts';
+import {
+  computeAlgorithmicBookPrice,
+  getPdfExportFeeKes,
+  type BehaviorSignalsInput,
+} from './pricingEngine.ts';
 
 export const ALL_CURRENCIES: SupportedCurrency[] = ['KES', 'USD', 'GBP', 'EUR'];
 export const QUOTE_TTL_MS = 15 * 60 * 1000;
@@ -256,6 +264,8 @@ export function convertKesAmount(
 export interface QuoteCartItemInput {
   bookId: string;
   format: string;
+  accessMode?: BookAccessMode;
+  includePdfExport?: boolean;
 }
 
 export async function createLockedCurrencyQuote(params: {
@@ -263,28 +273,64 @@ export async function createLockedCurrencyQuote(params: {
   items: QuoteCartItemInput[];
   requestedCurrency?: string;
   countryCode?: string;
+  behaviorSignals?: BehaviorSignalsInput;
 }): Promise<LedgerCurrencyQuote> {
   if (!Array.isArray(params.items) || params.items.length === 0 || params.items.length > 20) {
     throw new Error('Cart must contain between 1 and 20 valid digital editions.');
   }
 
-  const deduped = new Map<string, { bookId: string; format: ServerBookFormat }>();
+  const deduped = new Map<
+    string,
+    { bookId: string; format: ServerBookFormat; accessMode: BookAccessMode }
+  >();
   for (const raw of params.items) {
     if (!raw || typeof raw.bookId !== 'string') continue;
     const book = getServerBookById(raw.bookId.trim());
     if (!book) continue;
     const format = normalizeServerFormat(raw.format);
-    deduped.set(`${book.id}:${format}`, { bookId: book.id, format });
+    const accessMode: BookAccessMode =
+      raw.accessMode === 'pdf_export_upgrade'
+        ? 'pdf_export_upgrade'
+        : raw.accessMode === 'web_read_plus_pdf' || raw.includePdfExport
+          ? 'web_read_plus_pdf'
+          : 'web_read';
+    deduped.set(`${book.id}:${format}:${accessMode}`, {
+      bookId: book.id,
+      format,
+      accessMode,
+    });
   }
 
   if (deduped.size === 0) {
     throw new Error('No valid books were supplied for pricing.');
   }
 
+  // Derive authoritative loyalty & purchased categories from verified PAID orders in SQLite
+  const verifiedOrders = getUserOrders(params.userId).filter((o) => o.order.status === 'PAID');
+  const purchasedCategories = new Set<string>();
+  for (const entry of verifiedOrders) {
+    for (const it of entry.order.items) {
+      const catBook = getServerBookById(it.bookId);
+      if (catBook?.category) purchasedCategories.add(catBook.category);
+    }
+  }
+
+  const authoritativeSignals: BehaviorSignalsInput = {
+    bookClicks: params.behaviorSignals?.bookClicks || {},
+    categoryClicks: params.behaviorSignals?.categoryClicks || {},
+    wishlistBookIds: Array.isArray(params.behaviorSignals?.wishlistBookIds)
+      ? params.behaviorSignals!.wishlistBookIds.slice(0, 50)
+      : [],
+    purchasedOrderCount: verifiedOrders.length,
+    purchasedCategories: Array.from(purchasedCategories),
+    cartSize: deduped.size,
+  };
+
   const resolution = resolveSupportedCurrency(params.requestedCurrency, params.countryCode);
   const fx = await getKesExchangeRates();
   const rounding = getRoundingPolicy();
   const rate = fx.rates[resolution.currency] || FALLBACK_RATES_FROM_KES[resolution.currency];
+  const pdfExportFeeKes = getPdfExportFeeKes();
 
   const snapshotItems: OrderSnapshotItem[] = [];
   let baseAmountKes = 0;
@@ -292,8 +338,36 @@ export async function createLockedCurrencyQuote(params: {
 
   for (const entry of deduped.values()) {
     const book = getServerBookById(entry.bookId)!;
-    const rawKesPrice = getEffectiveServerKesPrice(book.id, entry.format);
-    const effectiveKesPrice = applyCountryPricing(rawKesPrice, params.countryCode);
+    let effectiveKesPrice: number;
+    let discountPercent = 0;
+    let discountReasons: string[] = [];
+    let appliedExportFee = 0;
+
+    if (entry.accessMode === 'pdf_export_upgrade') {
+      const ownsBook = findAnyActiveBookEntitlement(params.userId, book.id);
+      if (!ownsBook) {
+        throw new Error(`Purchase Web Library access for "${book.title}" before adding PDF Export.`);
+      }
+      appliedExportFee = pdfExportFeeKes;
+      effectiveKesPrice = applyCountryPricing(pdfExportFeeKes, params.countryCode);
+    } else {
+      const flash = getServerFlashDeal(book.id, entry.format);
+      const pricing = computeAlgorithmicBookPrice({
+        bookId: book.id,
+        category: book.category,
+        rawBaseKesPrice: book.editions[entry.format].kesPrice,
+        promoDiscountPercent: flash?.discountPercent || 0,
+        signals: authoritativeSignals,
+      });
+      discountPercent = pricing.discountPercent;
+      discountReasons = pricing.reasons;
+      appliedExportFee = entry.accessMode === 'web_read_plus_pdf' ? pdfExportFeeKes : 0;
+      effectiveKesPrice = applyCountryPricing(
+        pricing.finalKesPrice + appliedExportFee,
+        params.countryCode
+      );
+    }
+
     const unitConverted = convertKesAmount(
       effectiveKesPrice,
       resolution.currency,
@@ -308,13 +382,20 @@ export async function createLockedCurrencyQuote(params: {
 
     snapshotItems.push({
       bookId: book.id,
-      title: book.title,
+      title:
+        entry.accessMode === 'pdf_export_upgrade'
+          ? `${book.title} (External PDF Export License)`
+          : book.title,
       author: book.author,
-      format: entry.format,
+      format: entry.accessMode === 'pdf_export_upgrade' ? 'pdf' : entry.format,
       quantity: 1,
       baseKesPrice: effectiveKesPrice,
       unitAmount: unitConverted,
       coverImage: book.coverImage,
+      accessMode: entry.accessMode,
+      discountPercent,
+      discountReasons,
+      pdfExportFeeKes: appliedExportFee,
     });
   }
 
@@ -322,7 +403,7 @@ export async function createLockedCurrencyQuote(params: {
     .createHash('sha256')
     .update(
       snapshotItems
-        .map((i) => `${i.bookId}:${i.format}:${i.baseKesPrice}`)
+        .map((i) => `${i.bookId}:${i.format}:${i.accessMode || 'web_read'}:${i.baseKesPrice}`)
         .sort()
         .join('|')
     )

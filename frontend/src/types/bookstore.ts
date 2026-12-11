@@ -145,6 +145,8 @@ export interface UserProfile {
   recentlyViewed: string[];
 }
 
+export type BookAccessMode = 'web_read' | 'web_read_plus_pdf' | 'pdf_export_upgrade';
+
 export interface CurrencyQuoteItemDto {
   bookId: string;
   title: string;
@@ -154,6 +156,10 @@ export interface CurrencyQuoteItemDto {
   baseKesPrice: number;
   unitAmount: number;
   coverImage: string;
+  accessMode?: BookAccessMode;
+  discountPercent?: number;
+  discountReasons?: string[];
+  pdfExportFeeKes?: number;
 }
 
 export interface CurrencyQuoteDto {
@@ -246,6 +252,7 @@ export interface PurchaseEntitlementDto {
   bookId: string;
   format: BookFormat;
   status: 'ACTIVE' | 'REVOKED';
+  pdfExportUnlocked?: boolean;
   grantedAt: string;
 }
 

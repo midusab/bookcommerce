@@ -25,6 +25,12 @@ import {
 import { BasedOnReading } from './components/BasedOnReading';
 import { BookCard } from './components/BookCard';
 import { CartDrawer } from './components/CartDrawer';
+import { LegalPolicyModal } from './components/LegalPolicyModal';
+import {
+  hasCompletedOnboardingTour,
+  markOnboardingTourCompleted,
+  OnboardingTour,
+} from './components/OnboardingTour';
 import { SignInModal } from './components/SignInModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FlashSaleSection } from './components/FlashSaleSection';
@@ -107,6 +113,7 @@ function resolveRouteFromLocation(booksPool: Book[] = BOOKS): { view: ActiveView
 function BookstoreShell() {
   const {
     user,
+    authReady,
     books: catalogBooks,
     categories: catalogCategories,
     recommendedBooks,
@@ -120,6 +127,10 @@ function BookstoreShell() {
     setSelectedCurrency,
     merchantCurrencies,
     currencyFallbackNotice,
+    policyAccepted,
+    policyAcceptedAt,
+    acceptLegalPolicy,
+    setPdfExportUpgradeBookId,
   } = useStore();
 
   const [initialRoute] = useState(() => resolveRouteFromLocation());
@@ -127,6 +138,40 @@ function BookstoreShell() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(initialRoute.book);
   const [cartOpen, setCartOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [legalPolicyOpen, setLegalPolicyOpen] = useState(false);
+  const [acceptingFooterPolicy, setAcceptingFooterPolicy] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // Automatically launch interactive tour the first time a newly signed-in user authenticates
+  useEffect(() => {
+    if (!authReady || !user) {
+      setTourOpen(false);
+      return;
+    }
+    if (hasCompletedOnboardingTour(user.uid)) return;
+    if (activeView === 'checkout' || activeView === 'admin') return;
+
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [authReady, user, activeView]);
+
+  const handleCompleteTour = () => {
+    setTourOpen(false);
+    if (user) {
+      markOnboardingTourCompleted(user.uid);
+    }
+  };
+
+  const handleReplayTour = () => {
+    if (activeView !== 'home') {
+      navigateTo('home');
+    }
+    window.setTimeout(() => {
+      setTourOpen(true);
+    }, 180);
+  };
 
   // Footer newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -210,6 +255,11 @@ function BookstoreShell() {
     syncRouteUrl('book', book.slug, true);
     void recordBookView(book.id);
     window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleUpgradePdfExport = (bookId: string) => {
+    setPdfExportUpgradeBookId(bookId);
+    navigateTo('checkout');
   };
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -746,6 +796,7 @@ function BookstoreShell() {
                 onBrowseCatalog={() => navigateTo('home')}
                 onSelectBook={handleSelectBook}
                 onOpenCart={() => setCartOpen(true)}
+                onUpgradePdfExport={handleUpgradePdfExport}
               />
             )}
 
@@ -754,6 +805,7 @@ function BookstoreShell() {
                 onBack={() => navigateTo('home')}
                 onOpenCart={() => setCartOpen(true)}
                 onOrderComplete={() => navigateTo('orders')}
+                onUpgradePdfExport={handleUpgradePdfExport}
               />
             )}
 
@@ -762,6 +814,7 @@ function BookstoreShell() {
                 onSelectBook={handleSelectBook}
                 onNavigateOrders={() => navigateTo('orders')}
                 onNavigateAdmin={() => navigateTo('admin')}
+                onStartTour={handleReplayTour}
               />
             )}
 
@@ -838,6 +891,13 @@ function BookstoreShell() {
                 >
                   Account
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setLegalPolicyOpen(true)}
+                  className="hover:text-[#1D1D1F] hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Legal &amp; Reading Policy
+                </button>
               </nav>
             </div>
 
@@ -950,6 +1010,30 @@ function BookstoreShell() {
       <SignInModal
         open={signInOpen}
         onClose={() => setSignInOpen(false)}
+      />
+
+      <LegalPolicyModal
+        open={legalPolicyOpen}
+        alreadyAccepted={policyAccepted}
+        acceptedAt={policyAcceptedAt}
+        accepting={acceptingFooterPolicy}
+        onAccept={async () => {
+          setAcceptingFooterPolicy(true);
+          try {
+            await acceptLegalPolicy();
+            setLegalPolicyOpen(false);
+          } finally {
+            setAcceptingFooterPolicy(false);
+          }
+        }}
+        onClose={() => setLegalPolicyOpen(false)}
+      />
+
+      <OnboardingTour
+        open={tourOpen}
+        userName={user?.displayName}
+        onComplete={handleCompleteTour}
+        onGoToLibrary={() => navigateTo('orders')}
       />
 
       {/* Non-intrusive Action Toast */}

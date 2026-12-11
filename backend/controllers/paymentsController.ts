@@ -12,12 +12,15 @@ import {
   verifyFlutterwaveWebhookSignature,
 } from '../services/flutterwave.ts';
 import {
+  CURRENT_POLICY_VERSION,
   createPendingOrderAndPayment,
   getCancelledNotice,
   getCurrencyQuoteByIdForUser,
   getOrderById,
   getPaymentByTransactionRef,
+  getPolicyAcceptance,
   recordPaymentEventOnce,
+  recordPolicyAcceptance,
 } from '../services/ledger.ts';
 import {
   getMissingDarajaEnvVars,
@@ -64,7 +67,26 @@ export async function initiateMpesaPayment(req: Request, res: Response): Promise
     customerEmail?: string;
     countryCode?: string;
     phoneNumber?: string;
+    policyAccepted?: boolean;
+    policyVersion?: string;
   };
+
+  const existingPolicy = getPolicyAcceptance(authUser.uid, CURRENT_POLICY_VERSION);
+  if (!existingPolicy) {
+    if (!body?.policyAccepted) {
+      res.status(400).json({
+        code: 'POLICY_ACCEPTANCE_REQUIRED',
+        error: 'Please review and accept the MeLibrary Legal & Digital Reading Policy before paying.',
+      });
+      return;
+    }
+    recordPolicyAcceptance({
+      userId: authUser.uid,
+      policyVersion: body.policyVersion || CURRENT_POLICY_VERSION,
+      ipAddress: extractClientIp(req),
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+  }
 
   const quoteId = String(body?.quoteId || '').trim();
   const customerName = String(body?.customerName || authUser.name || 'Reader')
@@ -175,7 +197,26 @@ export async function initiateFlutterwavePayment(req: Request, res: Response): P
     customerName?: string;
     customerEmail?: string;
     countryCode?: string;
+    policyAccepted?: boolean;
+    policyVersion?: string;
   };
+
+  const existingPolicy = getPolicyAcceptance(authUser.uid, CURRENT_POLICY_VERSION);
+  if (!existingPolicy) {
+    if (!body?.policyAccepted) {
+      res.status(400).json({
+        code: 'POLICY_ACCEPTANCE_REQUIRED',
+        error: 'Please review and accept the MeLibrary Legal & Digital Reading Policy before paying.',
+      });
+      return;
+    }
+    recordPolicyAcceptance({
+      userId: authUser.uid,
+      policyVersion: body.policyVersion || CURRENT_POLICY_VERSION,
+      ipAddress: extractClientIp(req),
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+  }
 
   const quoteId = String(body?.quoteId || '').trim();
   const customerName = String(body?.customerName || authUser.name || 'Reader')
