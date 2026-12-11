@@ -1,7 +1,10 @@
 import type { Request, Response } from 'express';
 import { getAuthenticatedUser } from '../middleware/auth.ts';
-import { getServerBookById, normalizeServerFormat } from '../services/catalog.ts';
-import { extractPdfParagraphs } from '../services/converter.ts';
+import {
+  getServerBookById,
+  normalizeServerFormat,
+  syncRuntimeServerCatalog,
+} from '../services/catalog.ts';
 import {
   buildVerifiedDownloadArtifact,
   issueSignedDownloadToken,
@@ -16,6 +19,8 @@ import { getPdfExportFeeKes } from '../services/pricingEngine.ts';
 import {
   downloadFileFromSupabaseBucket,
   getBookEditionStorageInfo,
+  listAdminBooks,
+  listAdminOffers,
 } from '../services/supabase.ts';
 
 export function authorizeDownloadToken(req: Request, res: Response): void {
@@ -79,7 +84,16 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
     return;
   }
 
-  const book = getServerBookById(bookId);
+  let book = getServerBookById(bookId);
+  if (!book) {
+    try {
+      const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+      syncRuntimeServerCatalog(books, offers);
+      book = getServerBookById(bookId);
+    } catch {
+      // Ignore sync error and handle missing book below
+    }
+  }
   if (!book) {
     res.status(404).json({ error: 'Book not found in catalog.' });
     return;
@@ -87,54 +101,30 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
 
   const order = getOrderById(entitlement.orderId);
   const pdfExportUnlocked = hasPdfExportEntitlement(authUser.uid, bookId);
+  const storedPdf = await getBookEditionStorageInfo(bookId, 'pdf');
 
-  let extractedParagraphs: string[] = [];
-  try {
-    const storedPdf = await getBookEditionStorageInfo(bookId, 'pdf');
-    if (storedPdf?.storagePath) {
-      const pdfBuf = await downloadFileFromSupabaseBucket({
-        bucket: 'book-files',
-        objectPath: storedPdf.storagePath,
-      });
-      extractedParagraphs = extractPdfParagraphs(pdfBuf);
-    }
-  } catch {
-    // Fall back to structured edition content cleanly
-  }
-
-  const chapters: { id: string; title: string; paragraphs: string[] }[] = [];
-  if (extractedParagraphs.length >= 6) {
-    const chunkSize = 18;
-    for (let i = 0; i < extractedParagraphs.length; i += chunkSize) {
-      const chapterIndex = Math.floor(i / chunkSize) + 1;
-      chapters.push({
-        id: `ch-${chapterIndex}`,
-        title: `Section ${chapterIndex}`,
-        paragraphs: extractedParagraphs.slice(i, i + chunkSize),
-      });
-    }
-  } else {
-    chapters.push({
+  const chapters: { id: string; title: string; paragraphs: string[] }[] = [
+    {
       id: 'ch-overview',
-      title: 'Edition Overview & Opening Notes',
+      title: book.title,
       paragraphs: [
         book.description || `${book.title} by ${book.author}.`,
-        ...(book.excerpt ? [book.excerpt] : []),
+        ...(book.excerpt && book.excerpt !== book.description ? [book.excerpt] : []),
         `Published by ${book.publisher} (${book.publishedYear}) · ${book.pages} pages · ${book.category}.`,
       ].filter(Boolean),
-    });
-    if (book.tableOfContents.length > 0) {
-      book.tableOfContents.forEach((entry, idx) => {
-        chapters.push({
-          id: `ch-toc-${idx + 1}`,
-          title: entry,
-          paragraphs: [
-            `${entry} — ${book.title} by ${book.author}.`,
-            book.description || 'Verified digital reading edition hosted in your MeLibrary Web Reader.',
-          ],
-        });
+    },
+  ];
+  if (book.tableOfContents.length > 0) {
+    book.tableOfContents.forEach((entry, idx) => {
+      chapters.push({
+        id: `ch-toc-${idx + 1}`,
+        title: entry,
+        paragraphs: [
+          `${entry} — ${book.title} by ${book.author}.`,
+          book.description || 'Verified digital reading edition hosted in your MeLibrary Web Reader.',
+        ],
       });
-    }
+    });
   }
 
   res.setHeader('Cache-Control', 'no-store, private');
@@ -151,6 +141,9 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
       pages: book.pages,
       coverImage: book.coverImage,
     },
+    hasPdfStream: true,
+    hasUploadedPdf: Boolean(storedPdf?.storagePath),
+    pdfStreamUrl: `/api/downloads/reader/${encodeURIComponent(book.id)}/stream`,
     chapters,
     readerLicense: {
       licensedTo: order?.customerEmail || authUser.email,
@@ -160,6 +153,73 @@ export async function getWebReaderBookContent(req: Request, res: Response): Prom
       pdfExportFeeKes: getPdfExportFeeKes(),
     },
   });
+}
+
+export async function streamWebReaderPdf(req: Request, res: Response): Promise<void> {
+  const authUser = getAuthenticatedUser(res);
+  const bookId = String(req.params.bookId || '').trim();
+  if (!bookId) {
+    res.status(400).json({ error: 'bookId is required.' });
+    return;
+  }
+
+  const entitlement = findAnyActiveBookEntitlement(authUser.uid, bookId);
+  if (!entitlement) {
+    res.status(403).json({
+      code: 'NO_ENTITLEMENT',
+      error: 'Purchase this title to read inside the MeLibrary Web Reader.',
+    });
+    return;
+  }
+
+  let book = getServerBookById(bookId);
+  if (!book) {
+    try {
+      const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+      syncRuntimeServerCatalog(books, offers);
+      book = getServerBookById(bookId);
+    } catch {
+      // Handled below
+    }
+  }
+
+  try {
+    const storedPdf = await getBookEditionStorageInfo(bookId, 'pdf');
+    if (storedPdf?.storagePath) {
+      const pdfBuffer = await downloadFileFromSupabaseBucket({
+        bucket: 'book-files',
+        objectPath: storedPdf.storagePath,
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(pdfBuffer);
+      return;
+    }
+
+    if (!book) {
+      res.status(404).json({ error: 'Book file not found.' });
+      return;
+    }
+
+    const artifact = buildVerifiedDownloadArtifact({
+      uid: authUser.uid,
+      orderId: entitlement.orderId,
+      bookId: book.id,
+      format: 'pdf',
+      exp: Date.now() + 60_000,
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(artifact.buffer);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Unable to stream book into Web Reader.',
+    });
+  }
 }
 
 export async function serveVerifiedDownloadFile(req: Request, res: Response): Promise<void> {

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
+    "watch": "tsx watch server.ts",
     "start": "node server.ts",
     "lint": "tsc --noEmit"
   },
