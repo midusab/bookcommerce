@@ -49,7 +49,6 @@ import {
   type PurchaseRecommendationResult,
 } from '../utils/recommendations';
 import {
-  buildVisitorLocation,
   detectVisitorLocation,
   inferLocationFromBrowser,
   type VisitorLocation,
@@ -143,7 +142,6 @@ interface StoreContextValue {
   clearToast: () => void;
   showToast: (msg: string) => void;
   setSelectedCurrency: (currency: CurrencyCode) => void;
-  setVisitorCountry: (countryCode: string) => void;
   convertKesToSelected: (kesAmount: number) => number;
   formatBookAmount: (kesAmount: number) => string;
   formatAmountInCurrency: (amount: number, currency: CurrencyCode) => string;
@@ -551,22 +549,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCurrencyFallbackNotice(
         `${requested} is not enabled on the merchant account. Switched to ${fallback} (${merchantCurrencies.join(', ')} supported).`
       );
-    },
-    [merchantCurrencies]
-  );
-
-  const setVisitorCountry = useCallback(
-    (countryCode: string) => {
-      const next = buildVisitorLocation({
-        countryCode,
-        merchantCurrencies,
-        source: 'manual',
-      });
-      manualCurrencyOverrideRef.current = false;
-      setVisitorLocation(next);
-      setSelectedCurrencyState(next.defaultCurrency);
-      setCurrencyFallbackNotice(next.currencyFallbackNotice);
-      setToastMessage(`Region set to ${next.countryName} (${next.pricingTier})`);
     },
     [merchantCurrencies]
   );
@@ -1650,7 +1632,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         clearToast,
         showToast,
         setSelectedCurrency,
-        setVisitorCountry,
         convertKesToSelected,
         formatBookAmount,
         formatAmountInCurrency,

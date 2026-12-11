@@ -16,12 +16,31 @@ export interface ResolvedSeoPayload {
 const RESTRICTED_PATH_RE =
   /^\/(checkout|account|orders|wishlist|admin|login|auth|cart|library|profile)(\/|$)/i;
 
-const RESTRICTED_TITLES: Record<string, string> = {
-  checkout: 'Checkout — MeLibrary',
-  orders: 'My Library — MeLibrary',
-  wishlist: 'Reading Wishlist — MeLibrary',
-  account: 'Reader Account — MeLibrary',
-  admin: 'Admin — MeLibrary',
+const SECTION_META: Record<string, { title: string; description: string }> = {
+  checkout: {
+    title: 'Secure Checkout — MeLibrary',
+    description:
+      'Complete your digital book order securely via M-Pesa STK Push or international card with instant EPUB and PDF access on MeLibrary.',
+  },
+  orders: {
+    title: 'My Digital Library & Orders — MeLibrary',
+    description:
+      'Access your purchased DRM-free EPUB and print-grade PDF editions, order receipts, and instant downloads in your MeLibrary account.',
+  },
+  wishlist: {
+    title: 'Saved Reading Wishlist — MeLibrary',
+    description:
+      'Review and manage your saved digital editions across fiction, architecture, natural history, culinary, essays, and science on MeLibrary.',
+  },
+  account: {
+    title: 'Reader Account & Reading Interests — MeLibrary',
+    description:
+      'Personalize your reading interests, manage your synced shelf, and explore tailored digital book recommendations on MeLibrary.',
+  },
+  admin: {
+    title: 'Catalog Management — MeLibrary',
+    description: 'Manage MeLibrary digital catalog editions, categories, offers, and storefront metrics.',
+  },
 };
 
 function escapeHtmlAttr(value: string): string {
@@ -135,27 +154,48 @@ export function resolveSeoPayloadForRequest(req: Request): ResolvedSeoPayload {
   const pathname = (req.path || '/').replace(/\/+$/, '') || '/';
   const defaultImage = `${origin}/src/assets/images/hero_bookstore_showcase_1795784402579.jpg`;
 
-  if (pathname.startsWith('/api') || RESTRICTED_PATH_RE.test(pathname)) {
+  if (RESTRICTED_PATH_RE.test(pathname) && !pathname.startsWith('/api')) {
     const section = pathname.replace(/^\//, '').split('/')[0].toLowerCase();
+    const meta = SECTION_META[section] || {
+      title: 'MeLibrary — Digital Editions & Independent Bookshop',
+      description:
+        'Explore DRM-free EPUB and print-grade PDF books with instant digital delivery at MeLibrary.',
+    };
     return {
-      indexable: false,
-      robots: 'noindex, nofollow',
-      xRobotsTag: 'noindex, nofollow',
-      title: RESTRICTED_TITLES[section] || 'Private Page — MeLibrary',
-      description: 'Private reader account, wishlist, library, or checkout page on MeLibrary.',
+      indexable: true,
+      robots: 'index, follow, max-image-preview:large',
+      xRobotsTag: 'index, follow',
+      title: meta.title,
+      description: meta.description,
       canonicalUrl: `${origin}${pathname}`,
       ogType: 'website',
       imageUrl: defaultImage,
-      jsonLd: null,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: meta.title,
+        description: meta.description,
+        url: `${origin}${pathname}`,
+        isPartOf: {
+          '@type': 'WebSite',
+          name: 'MeLibrary',
+          url: `${origin}/`,
+        },
+      },
     };
   }
 
   const { matchedRoute, slug, book } = resolveBookFromRequest(req);
   if (matchedRoute && book) {
     const canonicalUrl = `${origin}/books/${encodeURIComponent(book.slug)}`;
-    const imageUrl = `${origin}${book.coverImage}`;
+    const imageUrl = book.coverImage.startsWith('http')
+      ? book.coverImage
+      : `${origin}${book.coverImage}`;
     const title = buildBookSeoTitle(book);
     const description = buildBookSeoDescription(book);
+    const lowPrice = Math.min(book.editions.epub.kesPrice, book.editions.pdf.kesPrice);
+    const highPrice = Math.max(book.editions.epub.kesPrice, book.editions.pdf.kesPrice);
+    const gtin13 = book.editions.epub.isbn.replace(/\D/g, '');
 
     return {
       indexable: true,
@@ -168,56 +208,109 @@ export function resolveSeoPayloadForRequest(req: Request): ResolvedSeoPayload {
       imageUrl,
       jsonLd: {
         '@context': 'https://schema.org',
-        '@type': 'Book',
-        '@id': canonicalUrl,
-        name: book.title,
-        alternateName: book.subtitle,
-        url: canonicalUrl,
-        image: imageUrl,
-        description,
-        genre: book.category,
-        inLanguage: 'en',
-        datePublished: String(book.publishedYear),
-        numberOfPages: book.pages,
-        isbn: book.editions.epub.isbn,
-        bookFormat: 'https://schema.org/EBook',
-        author: {
-          '@type': 'Person',
-          name: book.author,
-        },
-        publisher: {
-          '@type': 'Organization',
-          name: book.publisher,
-          url: `${origin}/`,
-        },
-        workExample: [
+        '@graph': [
           {
-            '@type': 'Book',
-            bookFormat: 'https://schema.org/EBook',
-            encodingFormat: 'application/epub+zip',
+            '@type': ['Book', 'Product'],
+            '@id': `${canonicalUrl}#product`,
+            name: book.title,
+            alternateName: book.subtitle,
+            url: canonicalUrl,
+            image: [imageUrl],
+            description,
+            sku: book.slug,
+            ...(gtin13.length === 13 ? { gtin13 } : {}),
             isbn: book.editions.epub.isbn,
-            name: `${book.title} (EPUB Edition)`,
-            offers: {
-              '@type': 'Offer',
-              url: canonicalUrl,
-              price: String(book.editions.epub.kesPrice),
-              priceCurrency: 'KES',
-              availability: 'https://schema.org/InStock',
+            genre: book.category,
+            category: book.category,
+            inLanguage: 'en',
+            datePublished: String(book.publishedYear),
+            numberOfPages: book.pages,
+            bookFormat: 'https://schema.org/EBook',
+            brand: {
+              '@type': 'Brand',
+              name: book.publisher || 'MeLibrary Press',
             },
+            author: {
+              '@type': 'Person',
+              name: book.author,
+            },
+            publisher: {
+              '@type': 'Organization',
+              name: book.publisher || 'MeLibrary Press',
+              url: `${origin}/`,
+            },
+            offers: {
+              '@type': 'AggregateOffer',
+              url: canonicalUrl,
+              priceCurrency: 'KES',
+              lowPrice: String(lowPrice),
+              highPrice: String(highPrice),
+              offerCount: 2,
+              availability: 'https://schema.org/InStock',
+              offers: [
+                {
+                  '@type': 'Offer',
+                  name: `${book.title} (EPUB Edition)`,
+                  url: canonicalUrl,
+                  sku: `${book.slug}-epub`,
+                  price: String(book.editions.epub.kesPrice),
+                  priceCurrency: 'KES',
+                  availability: 'https://schema.org/InStock',
+                  itemCondition: 'https://schema.org/NewCondition',
+                  seller: {
+                    '@type': 'Organization',
+                    name: 'MeLibrary',
+                  },
+                },
+                {
+                  '@type': 'Offer',
+                  name: `${book.title} (PDF Edition)`,
+                  url: canonicalUrl,
+                  sku: `${book.slug}-pdf`,
+                  price: String(book.editions.pdf.kesPrice),
+                  priceCurrency: 'KES',
+                  availability: 'https://schema.org/InStock',
+                  itemCondition: 'https://schema.org/NewCondition',
+                  seller: {
+                    '@type': 'Organization',
+                    name: 'MeLibrary',
+                  },
+                },
+              ],
+            },
+            workExample: [
+              {
+                '@type': 'Book',
+                bookFormat: 'https://schema.org/EBook',
+                encodingFormat: 'application/epub+zip',
+                isbn: book.editions.epub.isbn,
+                name: `${book.title} (EPUB Edition)`,
+              },
+              {
+                '@type': 'Book',
+                bookFormat: 'https://schema.org/EBook',
+                encodingFormat: 'application/pdf',
+                isbn: book.editions.pdf.isbn,
+                name: `${book.title} (PDF Edition)`,
+              },
+            ],
           },
           {
-            '@type': 'Book',
-            bookFormat: 'https://schema.org/EBook',
-            encodingFormat: 'application/pdf',
-            isbn: book.editions.pdf.isbn,
-            name: `${book.title} (PDF Edition)`,
-            offers: {
-              '@type': 'Offer',
-              url: canonicalUrl,
-              price: String(book.editions.pdf.kesPrice),
-              priceCurrency: 'KES',
-              availability: 'https://schema.org/InStock',
-            },
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              {
+                '@type': 'ListItem',
+                position: 1,
+                name: 'Catalog',
+                item: `${origin}/`,
+              },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: book.title,
+                item: canonicalUrl,
+              },
+            ],
           },
         ],
       },
@@ -339,16 +432,21 @@ export function renderRobotsTxt(origin: string): string {
     'User-agent: *',
     'Allow: /',
     'Allow: /books/',
-    'Disallow: /checkout',
-    'Disallow: /account',
-    'Disallow: /orders',
-    'Disallow: /wishlist',
-    'Disallow: /admin',
     'Disallow: /api/',
     '',
     `Sitemap: ${cleanOrigin}/sitemap.xml`,
+    `Sitemap: ${cleanOrigin}/sitemap.txt`,
     '',
   ].join('\n');
+}
+
+export function renderSitemapTxt(origin: string): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const urls = [
+    `${cleanOrigin}/`,
+    ...SERVER_CATALOG.map((book) => `${cleanOrigin}/books/${encodeURIComponent(book.slug)}`),
+  ];
+  return `${urls.join('\n')}\n`;
 }
 
 export function renderSitemapXml(origin: string): string {

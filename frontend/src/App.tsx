@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -20,28 +20,43 @@ import {
   Tablet,
   TrendingUp,
   Utensils,
+  X,
 } from 'lucide-react';
-import { AccountView } from './components/AccountView';
-import { AdminDashboard } from './components/AdminDashboard';
 import { BasedOnReading } from './components/BasedOnReading';
 import { BookCard } from './components/BookCard';
-import { BookDetailView } from './components/BookDetailView';
 import { CartDrawer } from './components/CartDrawer';
 import { SignInModal } from './components/SignInModal';
-import { CheckoutPage } from './components/checkout/CheckoutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FlashSaleSection } from './components/FlashSaleSection';
 import { HeroShowcase } from './components/HeroShowcase';
 import { Navbar, type ActiveView } from './components/Navbar';
-import { OrdersView } from './components/OrdersView';
-import { WishlistView } from './components/WishlistView';
 import { StoreProvider, useStore } from './context/StoreContext';
 import {
-  BOOK_CATEGORIES,
   BOOKS,
 } from './data/books';
 import type { Book, BookCategory, BookFormat, CurrencyCode } from './types/bookstore';
+import { searchBooks } from './utils/search';
 import { applyPageSeo } from './utils/seo';
+import { validateEmail } from './utils/validation';
+
+const LazyAdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const LazyAccountView = lazy(() =>
+  import('./components/AccountView').then((m) => ({ default: m.AccountView }))
+);
+const LazyBookDetailView = lazy(() =>
+  import('./components/BookDetailView').then((m) => ({ default: m.BookDetailView }))
+);
+const LazyCheckoutPage = lazy(() =>
+  import('./components/checkout/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const LazyOrdersView = lazy(() =>
+  import('./components/OrdersView').then((m) => ({ default: m.OrdersView }))
+);
+const LazyWishlistView = lazy(() =>
+  import('./components/WishlistView').then((m) => ({ default: m.WishlistView }))
+);
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 type CollectionFilter = BookCategory | 'All' | 'Trending' | 'New Additions' | 'Recommended';
@@ -57,7 +72,7 @@ const CATEGORY_ICONS: Record<BookCategory, typeof BookOpen> = {
   Science: Compass,
 };
 
-function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
+function resolveRouteFromLocation(booksPool: Book[] = BOOKS): { view: ActiveView; book: Book | null } {
   if (typeof window === 'undefined') {
     return { view: 'home', book: null };
   }
@@ -65,7 +80,7 @@ function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
   const bookPathMatch = pathname.match(/^\/books\/([^/]+)$/i);
   if (bookPathMatch && bookPathMatch[1]) {
     const slug = decodeURIComponent(bookPathMatch[1]).toLowerCase();
-    const found = BOOKS.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
+    const found = booksPool.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
     if (found) {
       return { view: 'book', book: found };
     }
@@ -74,7 +89,7 @@ function resolveRouteFromLocation(): { view: ActiveView; book: Book | null } {
   const queryBook = new URLSearchParams(window.location.search).get('book');
   if (queryBook) {
     const slug = queryBook.trim().toLowerCase();
-    const found = BOOKS.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
+    const found = booksPool.find((b) => b.slug.toLowerCase() === slug || b.id.toLowerCase() === slug) ?? null;
     if (found) {
       return { view: 'book', book: found };
     }
@@ -147,14 +162,24 @@ function BookstoreShell() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const next = resolveRouteFromLocation();
+      const next = resolveRouteFromLocation(catalogBooks);
       setSelectedBook(next.book);
       setActiveView(next.view);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [catalogBooks]);
+
+  // Resolve direct /books/:slug deep links once runtime catalog loads
+  useEffect(() => {
+    if (selectedBook || catalogBooks.length === 0) return;
+    const resolved = resolveRouteFromLocation(catalogBooks);
+    if (resolved.view === 'book' && resolved.book) {
+      setSelectedBook(resolved.book);
+      setActiveView('book');
+    }
+  }, [catalogBooks, selectedBook]);
 
   const selectedBookReviews = useMemo(
     () => (selectedBook ? getReviewsForBook(selectedBook.id) : []),
@@ -166,8 +191,9 @@ function BookstoreShell() {
       activeView,
       selectedBook,
       reviewsForSelectedBook: selectedBookReviews,
+      catalogBooks,
     });
-  }, [activeView, selectedBook, selectedBookReviews]);
+  }, [activeView, selectedBook, selectedBookReviews, catalogBooks]);
 
   const navigateTo = (view: ActiveView) => {
     setActiveView(view);
@@ -186,11 +212,12 @@ function BookstoreShell() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
   const filteredBooks = useMemo(() => {
     const base = selectedCategory === 'Recommended' ? recommendedBooks : catalogBooks;
-    const query = searchQuery.trim().toLowerCase();
 
-    const filtered = base.filter((book) => {
+    const categoryAndFormatFiltered = base.filter((book) => {
       if (selectedCategory === 'Trending' && !book.trending) {
         return false;
       }
@@ -209,21 +236,12 @@ function BookstoreShell() {
       if (selectedFormat !== 'all' && !book.editions[selectedFormat]) {
         return false;
       }
-      if (query) {
-        const hay = [
-          book.title,
-          book.subtitle,
-          book.author,
-          book.category,
-          book.editions.epub.isbn,
-          book.editions.pdf.isbn,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
       return true;
     });
+
+    const filtered = deferredSearchQuery.trim()
+      ? searchBooks(categoryAndFormatFiltered, deferredSearchQuery)
+      : categoryAndFormatFiltered;
 
     const getStartingKes = (b: Book) =>
       Math.min(b.editions.epub.kesPrice, b.editions.pdf.kesPrice);
@@ -234,7 +252,7 @@ function BookstoreShell() {
       return [...filtered].sort((a, b) => getStartingKes(b) - getStartingKes(a));
     }
     return filtered;
-  }, [selectedCategory, selectedFormat, searchQuery, sortBy, recommendedBooks]);
+  }, [selectedCategory, selectedFormat, deferredSearchQuery, sortBy, recommendedBooks, catalogBooks]);
 
   const totalPages = Math.max(1, Math.ceil(filteredBooks.length / BOOKS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -251,15 +269,15 @@ function BookstoreShell() {
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNewsletterError(null);
-    const trimmed = newsletterEmail.trim();
-    if (!trimmed) {
-      setNewsletterError('Please enter your email address.');
+    const check = validateEmail(newsletterEmail);
+    if (!check.valid) {
+      setNewsletterError(check.error || 'Please enter a valid email address.');
       return;
     }
 
     setNewsletterSubmitting(true);
     try {
-      const outcome = await subscribeToNewsletter(trimmed);
+      const outcome = await subscribeToNewsletter(check.value);
       setNewsletterStatus(outcome);
       setNewsletterEmail('');
     } catch (err) {
@@ -284,6 +302,7 @@ function BookstoreShell() {
       <Navbar
         activeView={activeView}
         onNavigate={navigateTo}
+        onSelectBook={handleSelectBook}
         onSelectCategory={(cat) => {
           setSelectedCategory(cat);
           setCurrentPage(1);
@@ -337,17 +356,17 @@ function BookstoreShell() {
                   className="flex flex-col md:flex-row md:items-end justify-between gap-4"
                 >
                   <div>
-                    <h2 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
+                    <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
                       All Editions
-                    </h2>
+                    </h1>
                   </div>
 
                   {/* Search, Currency Selector & Sort Controls */}
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                     <div className="relative">
-                      <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Search className="w-4 h-4 text-[#6E6E73] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="search"
+                        type="text"
                         value={searchQuery}
                         onChange={(e) => {
                           setSearchQuery(e.target.value);
@@ -355,8 +374,21 @@ function BookstoreShell() {
                         }}
                         placeholder="Filter by title, author, ISBN..."
                         aria-label="Search catalog"
-                        className="w-full sm:w-64 pl-10 pr-4 py-2.5 liquid-glass-input rounded-xl text-sm"
+                        className="w-full sm:w-64 pl-10 pr-9 py-2.5 liquid-glass-input rounded-xl text-sm"
                       />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setCurrentPage(1);
+                          }}
+                          aria-label="Clear catalog search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center rounded-md text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
                     <select
@@ -683,50 +715,60 @@ function BookstoreShell() {
           </>
         )}
 
-        {activeView === 'book' && selectedBook && (
-          <BookDetailView
-            key={selectedBook.id}
-            book={selectedBook}
-            onBack={() => navigateTo('home')}
-            onOpenCart={() => setCartOpen(true)}
-            onSelectBook={handleSelectBook}
-          />
-        )}
+        {activeView !== 'home' && (
+          <Suspense
+            fallback={
+              <div className="w-full px-4 sm:px-6 lg:px-10 py-12">
+                <div className="max-w-6xl mx-auto h-72 rounded-2xl bg-[#F5F5F7] animate-pulse" />
+              </div>
+            }
+          >
+            {activeView === 'book' && selectedBook && (
+              <LazyBookDetailView
+                key={selectedBook.id}
+                book={selectedBook}
+                onBack={() => navigateTo('home')}
+                onOpenCart={() => setCartOpen(true)}
+                onSelectBook={handleSelectBook}
+              />
+            )}
 
-        {activeView === 'wishlist' && (
-          <WishlistView
-            onSelectBook={handleSelectBook}
-            onBrowseCatalog={() => navigateTo('home')}
-            onOpenCart={() => setCartOpen(true)}
-          />
-        )}
+            {activeView === 'wishlist' && (
+              <LazyWishlistView
+                onSelectBook={handleSelectBook}
+                onBrowseCatalog={() => navigateTo('home')}
+                onOpenCart={() => setCartOpen(true)}
+              />
+            )}
 
-        {activeView === 'orders' && (
-          <OrdersView
-            onBrowseCatalog={() => navigateTo('home')}
-            onSelectBook={handleSelectBook}
-            onOpenCart={() => setCartOpen(true)}
-          />
-        )}
+            {activeView === 'orders' && (
+              <LazyOrdersView
+                onBrowseCatalog={() => navigateTo('home')}
+                onSelectBook={handleSelectBook}
+                onOpenCart={() => setCartOpen(true)}
+              />
+            )}
 
-        {activeView === 'checkout' && (
-          <CheckoutPage
-            onBack={() => navigateTo('home')}
-            onOpenCart={() => setCartOpen(true)}
-            onOrderComplete={() => navigateTo('orders')}
-          />
-        )}
+            {activeView === 'checkout' && (
+              <LazyCheckoutPage
+                onBack={() => navigateTo('home')}
+                onOpenCart={() => setCartOpen(true)}
+                onOrderComplete={() => navigateTo('orders')}
+              />
+            )}
 
-        {activeView === 'account' && (
-          <AccountView
-            onSelectBook={handleSelectBook}
-            onNavigateOrders={() => navigateTo('orders')}
-            onNavigateAdmin={() => navigateTo('admin')}
-          />
-        )}
+            {activeView === 'account' && (
+              <LazyAccountView
+                onSelectBook={handleSelectBook}
+                onNavigateOrders={() => navigateTo('orders')}
+                onNavigateAdmin={() => navigateTo('admin')}
+              />
+            )}
 
-        {activeView === 'admin' && (
-          <AdminDashboard onBrowseCatalog={() => navigateTo('home')} />
+            {activeView === 'admin' && (
+              <LazyAdminDashboard onBrowseCatalog={() => navigateTo('home')} />
+            )}
+          </Suspense>
         )}
           </motion.div>
         </AnimatePresence>
@@ -765,7 +807,6 @@ function BookstoreShell() {
                 </a>
                 <a
                   href="/wishlist"
-                  rel="nofollow"
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
@@ -777,7 +818,6 @@ function BookstoreShell() {
                 </a>
                 <a
                   href="/orders"
-                  rel="nofollow"
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
@@ -789,7 +829,6 @@ function BookstoreShell() {
                 </a>
                 <a
                   href="/account"
-                  rel="nofollow"
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
@@ -844,13 +883,17 @@ function BookstoreShell() {
                     required
                     maxLength={254}
                     value={newsletterEmail}
+                    aria-invalid={Boolean(newsletterError)}
+                    aria-describedby={newsletterError ? 'footer-newsletter-error' : undefined}
                     onChange={(e) => {
                       setNewsletterEmail(e.target.value);
                       if (newsletterError) setNewsletterError(null);
                       if (newsletterStatus !== 'idle') setNewsletterStatus('idle');
                     }}
                     placeholder="reader@domain.com"
-                    className="w-full h-12 pl-10 pr-4 liquid-glass-input rounded-xl text-sm"
+                    className={`w-full h-12 pl-10 pr-4 liquid-glass-input rounded-xl text-sm ${
+                      newsletterError ? '!border-[#DC2626]' : ''
+                    }`}
                   />
                 </div>
 
@@ -865,7 +908,7 @@ function BookstoreShell() {
               </form>
 
               {newsletterError && (
-                <p role="alert" className="text-xs text-[#DC2626] font-medium">
+                <p id="footer-newsletter-error" role="alert" className="text-xs text-[#DC2626] font-medium">
                   {newsletterError}
                 </p>
               )}

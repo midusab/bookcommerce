@@ -103,6 +103,21 @@ function setCachedGeoForIp(ip: string, payload: Record<string, unknown>): void {
   geoIpCache.set(ip, { payload, expiresAtMs: Date.now() + GEO_CACHE_TTL_MS });
 }
 
+const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function resolveCountryName(code: string): string {
+  if (COUNTRY_NAMES[code]) return COUNTRY_NAMES[code];
+  if (/^[A-Z]{2}$/.test(code)) {
+    try {
+      const resolved = regionDisplayNames.of(code);
+      if (resolved && resolved !== code) return resolved;
+    } catch {
+      // Fallback to code
+    }
+  }
+  return code;
+}
+
 function formatGeoPayload(params: {
   detected: boolean;
   countryCode: string;
@@ -117,7 +132,7 @@ function formatGeoPayload(params: {
   return {
     detected: params.detected,
     countryCode: code,
-    countryName: params.countryName || COUNTRY_NAMES[code] || code,
+    countryName: params.countryName || resolveCountryName(code),
     city: params.city,
     region: params.region,
     mpesaSupported: MPESA_COUNTRY_CODES.has(code),
@@ -183,6 +198,28 @@ export async function getVisitorGeo(req: Request, res: Response): Promise<void> 
         );
         const code = typeof data.country_code === 'string' ? data.country_code : '';
         if (data.success !== false && code && /^[A-Z]{2}$/i.test(code)) {
+          const payload = formatGeoPayload({
+            detected: true,
+            countryCode: code,
+            countryName: typeof data.country === 'string' ? data.country : undefined,
+            city: typeof data.city === 'string' ? data.city : undefined,
+            region: typeof data.region === 'string' ? data.region : undefined,
+            source: 'backend-ip',
+          });
+          setCachedGeoForIp(clientIp, payload);
+          res.json(payload);
+          return;
+        }
+      } catch {
+        // Try tertiary global IP provider
+      }
+
+      try {
+        const data = await fetchJsonWithTimeout(
+          `https://get.geojs.io/v1/ip/geo/${encodeURIComponent(clientIp)}.json`
+        );
+        const code = typeof data.country_code === 'string' ? data.country_code : '';
+        if (code && /^[A-Z]{2}$/i.test(code)) {
           const payload = formatGeoPayload({
             detected: true,
             countryCode: code,

@@ -68,12 +68,12 @@ export function FlashSaleSection({
         <div className="bg-[#E61601] text-white px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Zap className="w-5 h-5 fill-white text-white shrink-0" aria-hidden="true" />
-            <h1
+            <h2
               id="flash-sales-heading"
               className="font-serif text-lg sm:text-xl font-semibold tracking-tight whitespace-nowrap"
             >
               Flash Sales
-            </h1>
+            </h2>
           </div>
 
           <div
@@ -109,7 +109,7 @@ export function FlashSaleSection({
         {/* Deal Cards Strip (Horizontal scroll on mobile, 5-up grid on desktop) */}
         <div className="p-4 sm:p-5 bg-white">
           <div className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible">
-            {flashEntries.map(({ deal, book, edition, claimedPercent }) => {
+            {flashEntries.map(({ deal, book, edition, claimedPercent }, idx) => {
               const dealKey = `${book.id}:${deal.format}`;
               const isAdding = addingKey === dealKey;
 
@@ -138,6 +138,7 @@ export function FlashSaleSection({
                         alt={`${book.title} by ${book.author}`}
                         title={book.title}
                         author={book.author}
+                        priority={idx < 2}
                         className="w-full h-full object-cover transition-transform duration-500 ease-out hover:scale-[1.04]"
                       />
                     </a>

@@ -23,6 +23,7 @@ import { useStore } from '../context/StoreContext';
 import { getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import type { Book, BookFormat, ReviewItem } from '../types/bookstore';
 import { formatLabel, getProductPairings } from '../utils/recommendations';
+import { validateReviewInput } from '../utils/validation';
 import { BookImage } from './BookImage';
 
 interface BookDetailViewProps {
@@ -106,6 +107,10 @@ export function BookDetailView({
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewFieldErrors, setReviewFieldErrors] = useState<{
+    title?: string;
+    comment?: string;
+  }>({});
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
 
   const shareUrl =
@@ -187,32 +192,43 @@ export function BookDetailView({
     e.preventDefault();
     setReviewError(null);
 
-    if (reviewTitle.trim().length < 2) {
-      setReviewError('Please add a brief headline (at least 2 characters).');
+    const validated = validateReviewInput({
+      rating,
+      title: reviewTitle,
+      comment: reviewComment,
+    });
+    if (!validated.valid) {
+      setReviewFieldErrors({
+        title: validated.fieldErrors.title,
+        comment: validated.fieldErrors.comment,
+      });
+      setReviewError(
+        validated.fieldErrors.title ||
+          validated.fieldErrors.comment ||
+          validated.fieldErrors.rating ||
+          'Please check your review fields.'
+      );
       return;
     }
-    if (reviewComment.trim().length < 10) {
-      setReviewError('Please share at least 10 characters in your review.');
-      return;
-    }
+    setReviewFieldErrors({});
 
     setSubmittingReview(true);
     try {
       if (editingReviewId) {
         await updateReview(editingReviewId, {
-          rating,
+          rating: validated.rating,
           format: reviewFormat,
-          title: reviewTitle,
-          comment: reviewComment,
+          title: validated.title,
+          comment: validated.comment,
         });
         setEditingReviewId(null);
       } else {
         await submitReview({
           bookId: book.id,
-          rating,
+          rating: validated.rating,
           format: reviewFormat,
-          title: reviewTitle,
-          comment: reviewComment,
+          title: validated.title,
+          comment: validated.comment,
         });
       }
       setReviewTitle('');
@@ -674,7 +690,7 @@ export function BookDetailView({
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleReviewSubmit} className="space-y-4">
+                <form noValidate onSubmit={handleReviewSubmit} className="space-y-4">
                   <div>
                     <span className="block text-xs font-medium text-[#515154] mb-1.5">
                       Rating
@@ -729,31 +745,66 @@ export function BookDetailView({
                       id="review-title"
                       type="text"
                       required
+                      minLength={2}
                       maxLength={120}
                       value={reviewTitle}
-                      onChange={(e) => setReviewTitle(e.target.value)}
+                      onChange={(e) => {
+                        setReviewTitle(e.target.value);
+                        if (reviewFieldErrors.title && e.target.value.trim().length >= 2) {
+                          setReviewFieldErrors((prev) => ({ ...prev, title: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(reviewFieldErrors.title)}
+                      aria-describedby={reviewFieldErrors.title ? 'review-title-error' : undefined}
                       placeholder="Summarize your impression"
-                      className="w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm"
+                      className={`w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm ${
+                        reviewFieldErrors.title ? '!border-[#DC2626]' : ''
+                      }`}
                     />
+                    {reviewFieldErrors.title && (
+                      <p id="review-title-error" role="alert" className="text-xs text-[#DC2626] mt-1">
+                        {reviewFieldErrors.title}
+                      </p>
+                    )}
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="review-comment"
-                      className="block text-xs font-medium text-[#515154] mb-1.5"
-                    >
-                      Review
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="review-comment"
+                        className="block text-xs font-medium text-[#515154]"
+                      >
+                        Review
+                      </label>
+                      <span className="text-[11px] text-[#6E6E73] tabular-nums">
+                        {reviewComment.trim().length}/2000
+                      </span>
+                    </div>
                     <textarea
                       id="review-comment"
                       required
+                      minLength={10}
                       rows={4}
                       maxLength={2000}
                       value={reviewComment}
-                      onChange={(e) => setReviewComment(e.target.value)}
+                      onChange={(e) => {
+                        setReviewComment(e.target.value);
+                        if (reviewFieldErrors.comment && e.target.value.trim().length >= 10) {
+                          setReviewFieldErrors((prev) => ({ ...prev, comment: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(reviewFieldErrors.comment)}
+                      aria-describedby={reviewFieldErrors.comment ? 'review-comment-error' : undefined}
                       placeholder="Write about the prose, formatting, or reading experience..."
-                      className="w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm"
+                      className={`w-full px-3 py-2.5 liquid-glass-input rounded-xl text-sm ${
+                        reviewFieldErrors.comment ? '!border-[#DC2626]' : ''
+                      }`}
                     />
+                    {reviewFieldErrors.comment && (
+                      <p id="review-comment-error" role="alert" className="text-xs text-[#DC2626] mt-1">
+                        {reviewFieldErrors.comment}
+                      </p>
+                    )}
                   </div>
 
                   {reviewError && (
@@ -889,9 +940,9 @@ export function BookDetailView({
                         ))}
                       </div>
 
-                      <h4 className="font-serif text-base font-semibold text-[#1D1D1F]">
+                      <h3 className="font-serif text-base font-semibold text-[#1D1D1F]">
                         {rev.title}
-                      </h4>
+                      </h3>
                       <p className="text-sm text-[#515154] leading-relaxed">{rev.comment}</p>
                     </article>
                   );

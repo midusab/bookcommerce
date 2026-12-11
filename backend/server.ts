@@ -19,6 +19,7 @@ import {
   getOriginFromRequest,
   injectSeoIntoHtml,
   renderRobotsTxt,
+  renderSitemapTxt,
   renderSitemapXml,
   resolveSeoPayloadForRequest,
 } from './services/seo.ts';
@@ -83,6 +84,12 @@ async function startServer() {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(renderSitemapXml(getOriginFromRequest(req)));
+  });
+
+  app.get('/sitemap.txt', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(renderSitemapTxt(getOriginFromRequest(req)));
   });
 
   app.use('/api/auth', createAuthRouter());

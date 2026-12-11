@@ -208,7 +208,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
               style={{ x }}
               className="flex items-stretch gap-4 w-max will-change-transform"
             >
-              {showcaseBooks.map((book) => {
+              {showcaseBooks.map((book, idx) => {
                 const saved = isInWishlist(book.id);
 
                 return (
@@ -236,6 +236,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                           alt={`${book.title} by ${book.author}`}
                           title={book.title}
                           author={book.author}
+                          priority={idx < 2}
                           className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                         />
                       </a>

@@ -10,10 +10,14 @@ import type {
 } from '../../types/bookstore';
 import { launchFlutterwaveInline } from '../../utils/flutterwave';
 import { getDefaultPaymentMethod } from '../../utils/geolocation';
+import {
+  validateCustomerName,
+  validateEmail,
+  validateKenyanPhone,
+} from '../../utils/validation';
 import { CheckoutError, type CheckoutErrorState } from './CheckoutError';
 import { CheckoutSuccess } from './CheckoutSuccess';
 import { CurrencySelector } from './CurrencySelector';
-import { normalizeKenyanPhone } from './MpesaCheckout';
 import { OrderSummary } from './OrderSummary';
 import { PaymentMethodSelector, type ActiveCheckoutMethod } from './PaymentMethodSelector';
 import { PaymentStatus } from './PaymentStatus';
@@ -70,6 +74,11 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
   // Customer info (minimal digital fields: full name & receipt email)
   const [customerName, setCustomerName] = useState(user?.displayName || '');
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    phone?: string;
+  }>({});
   const prefilledUidRef = useRef<string | null>(user?.uid || null);
 
   useEffect(() => {
@@ -429,25 +438,26 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
   };
 
   const validateCustomerFields = (): { name: string; email: string } | null => {
-    const cleanName = (customerName || user?.displayName || '').trim();
-    const cleanEmail = (customerEmail || user?.email || '').trim();
-    if (cleanName.length < 2) {
+    const nameCheck = validateCustomerName(customerName || user?.displayName || '');
+    const emailCheck = validateEmail(customerEmail || user?.email || '');
+    if (!nameCheck.valid || !emailCheck.valid) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        name: nameCheck.error || undefined,
+        email: emailCheck.error || undefined,
+      }));
       setCheckoutError({
         kind: 'failed',
-        title: 'Full name required',
-        message: 'Please enter your full name for your digital receipt.',
+        title: !nameCheck.valid ? 'Full name required' : 'Valid receipt email required',
+        message:
+          nameCheck.error ||
+          emailCheck.error ||
+          'Please check your customer information before continuing.',
       });
       return null;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setCheckoutError({
-        kind: 'failed',
-        title: 'Valid receipt email required',
-        message: 'Please enter a valid email address so we can attach your receipt.',
-      });
-      return null;
-    }
-    return { name: cleanName, email: cleanEmail };
+    setFieldErrors((prev) => ({ ...prev, name: undefined, email: undefined }));
+    return { name: nameCheck.value, email: emailCheck.value };
   };
 
   const handleExpiredQuoteFlow = async (
@@ -508,16 +518,23 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     }
 
     if (paymentMethod === 'mpesa') {
-      const normalized = normalizeKenyanPhone(mpesaPhone);
-      if (!normalized) {
+      const phoneCheck = validateKenyanPhone(mpesaPhone);
+      if (!phoneCheck.valid || !phoneCheck.value) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          phone: phoneCheck.error || 'Please enter a valid Safaricom M-Pesa phone number.',
+        }));
         setCheckoutError({
           kind: 'failed',
           title: 'Invalid Kenyan phone number',
           message:
+            phoneCheck.error ||
             'Please enter a valid Safaricom M-Pesa phone number (e.g. +254 712 345 678 or 0712 345 678).',
         });
         return;
       }
+      setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+      const normalized = phoneCheck.value;
 
       submissionLockRef.current = true;
       setProcessingMode('processing');
@@ -653,22 +670,8 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     }
   };
 
-  // State D: Dedicated In-Place Success Screen (renders even after cart is cleared)
-  if (completedReceipt) {
-    return (
-      <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12">
-        <CheckoutSuccess
-          order={completedReceipt.order}
-          payment={completedReceipt.payment}
-          onViewLibrary={onOrderComplete}
-          onContinueBrowsing={onBack}
-        />
-      </div>
-    );
-  }
-
-  // Empty cart fallback
-  if (cart.length === 0) {
+  // Empty cart fallback (only when there is no completed receipt to display)
+  if (!completedReceipt && cart.length === 0) {
     return (
       <div className="w-full px-4 sm:px-6 lg:px-10 py-16">
         <div className="max-w-md mx-auto text-center space-y-4">
@@ -702,34 +705,52 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
         : formatCurrency(lockedQuote.convertedAmount, displayCurrency)
       : displayCurrency;
 
+  const hasValidDetails =
+    Boolean(user) &&
+    customerName.trim().length >= 2 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim());
+  const currentCheckoutStep = completedReceipt ? 3 : hasValidDetails ? 2 : 1;
+
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 pb-28 lg:pb-14">
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Minimal Brand & Breadcrumb Header */}
         <header className="pb-5 border-b border-black/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1.5">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6E6E73]">
+            <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-[#6E6E73]">
               <button
                 type="button"
+                disabled={paymentInFlight}
                 onClick={onBack}
-                className="hover:text-[#1D1D1F] transition-colors cursor-pointer"
+                className="hover:text-[#1D1D1F] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Catalog
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
               <button
                 type="button"
+                disabled={paymentInFlight || Boolean(completedReceipt)}
                 onClick={onOpenCart}
-                className="hover:text-[#1D1D1F] transition-colors cursor-pointer"
+                className="hover:text-[#1D1D1F] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Bag
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
-              <span className="text-[#1D1D1F] font-medium">Checkout</span>
+              <span className={completedReceipt ? 'text-[#6E6E73]' : 'text-[#1D1D1F] font-medium'}>
+                Checkout
+              </span>
+              {completedReceipt && (
+                <>
+                  <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+                  <span aria-current="page" className="text-[#15803D] font-medium">
+                    Access Ready
+                  </span>
+                </>
+              )}
             </nav>
 
             <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
-              MeLibrary Checkout
+              {completedReceipt ? 'Order Confirmed' : 'MeLibrary Checkout'}
             </h1>
           </div>
 
@@ -741,25 +762,44 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
 
         {/* 3-Step Checkout Progress Bar */}
         {(() => {
-          const currentStep = completedReceipt
-            ? 3
-            : processingMode !== 'idle' || Boolean(mpesaPhone.trim()) || paymentMethod === 'flutterwave_card'
-              ? 2
-              : 1;
           const steps = [
             { num: 1, label: 'Details' },
-            { num: 2, label: 'Payment' },
+            {
+              num: 2,
+              label:
+                processingMode === 'awaiting_mpesa'
+                  ? 'Confirm PIN'
+                  : processingMode === 'processing'
+                    ? 'Processing'
+                    : 'Payment',
+            },
             { num: 3, label: 'Access Ready' },
           ];
           return (
             <nav aria-label="Checkout steps" className="flex items-center gap-2 sm:gap-4">
               {steps.map((s, idx) => {
-                const done = currentStep > s.num || completedReceipt !== null;
-                const active = currentStep === s.num && !done;
+                const done = currentCheckoutStep > s.num || completedReceipt !== null;
+                const active = currentCheckoutStep === s.num && !done;
+                const isClickableDetails = s.num === 1 && !paymentInFlight && !completedReceipt && Boolean(user);
                 return (
-                  <div key={s.num} className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-                    <div
+                  <div
+                    key={s.num}
+                    className={`flex items-center gap-2 sm:gap-3 min-w-0 ${
+                      idx < steps.length - 1 ? 'flex-1' : 'shrink-0'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      disabled={!isClickableDetails}
+                      onClick={() => {
+                        if (isClickableDetails) {
+                          document.getElementById('checkout-full-name')?.focus();
+                        }
+                      }}
+                      aria-current={active ? 'step' : undefined}
                       className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                        isClickableDetails ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                      } ${
                         done
                           ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/25'
                           : active
@@ -779,12 +819,12 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                         {done ? '✓' : s.num}
                       </span>
                       <span>{s.label}</span>
-                    </div>
+                    </button>
                     {idx < steps.length - 1 && (
                       <div
                         aria-hidden="true"
-                        className={`h-[2px] flex-1 rounded-full ${
-                          done ? 'bg-[#16A34A]/40' : 'bg-black/[0.08]'
+                        className={`h-[2px] flex-1 rounded-full transition-colors ${
+                          done ? 'bg-[#16A34A]/45' : 'bg-black/[0.08]'
                         }`}
                       />
                     )}
@@ -795,7 +835,14 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
           );
         })()}
 
-        {!user ? (
+        {completedReceipt ? (
+          <CheckoutSuccess
+            order={completedReceipt.order}
+            payment={completedReceipt.payment}
+            onViewLibrary={onOrderComplete}
+            onContinueBrowsing={onBack}
+          />
+        ) : !user ? (
           <section className="max-w-lg py-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="w-5 h-5 text-[#C40007]" aria-hidden="true" />
@@ -876,6 +923,7 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                 />
               ) : (
                 <form
+                  noValidate
                   onSubmit={(e) => {
                     e.preventDefault();
                     void handleInitiatePayment();
@@ -904,10 +952,30 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                           type="text"
                           autoComplete="name"
                           required
+                          maxLength={120}
                           value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          className="w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
+                          onChange={(e) => {
+                            setCustomerName(e.target.value);
+                            if (fieldErrors.name) {
+                              const check = validateCustomerName(e.target.value);
+                              setFieldErrors((prev) => ({ ...prev, name: check.error || undefined }));
+                            }
+                          }}
+                          onBlur={() => {
+                            const check = validateCustomerName(customerName);
+                            setFieldErrors((prev) => ({ ...prev, name: check.error || undefined }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.name)}
+                          aria-describedby={fieldErrors.name ? 'checkout-name-error' : undefined}
+                          className={`w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm ${
+                            fieldErrors.name ? '!border-[#DC2626]' : ''
+                          }`}
                         />
+                        {fieldErrors.name && (
+                          <p id="checkout-name-error" role="alert" className="text-xs text-[#DC2626] mt-1">
+                            {fieldErrors.name}
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -920,12 +988,33 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                         <input
                           id="checkout-receipt-email"
                           type="email"
+                          inputMode="email"
                           autoComplete="email"
                           required
+                          maxLength={254}
                           value={customerEmail}
-                          onChange={(e) => setCustomerEmail(e.target.value)}
-                          className="w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm"
+                          onChange={(e) => {
+                            setCustomerEmail(e.target.value);
+                            if (fieldErrors.email) {
+                              const check = validateEmail(e.target.value);
+                              setFieldErrors((prev) => ({ ...prev, email: check.error || undefined }));
+                            }
+                          }}
+                          onBlur={() => {
+                            const check = validateEmail(customerEmail);
+                            setFieldErrors((prev) => ({ ...prev, email: check.error || undefined }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.email)}
+                          aria-describedby={fieldErrors.email ? 'checkout-email-error' : undefined}
+                          className={`w-full min-h-[44px] px-3.5 py-2.5 liquid-glass-input rounded-xl text-sm ${
+                            fieldErrors.email ? '!border-[#DC2626]' : ''
+                          }`}
                         />
+                        {fieldErrors.email && (
+                          <p id="checkout-email-error" role="alert" className="text-xs text-[#DC2626] mt-1">
+                            {fieldErrors.email}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </section>
@@ -976,7 +1065,20 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
                           quoteLoading={quoteLoading}
                           isQuoteExpired={isQuoteExpired}
                           disabled={paymentInFlight}
-                          onPhoneChange={setMpesaPhone}
+                          phoneError={fieldErrors.phone}
+                          onPhoneChange={(val) => {
+                            setMpesaPhone(val);
+                            if (fieldErrors.phone) {
+                              const check = validateKenyanPhone(val);
+                              setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
+                            }
+                          }}
+                          onPhoneBlur={() => {
+                            if (mpesaPhone.trim()) {
+                              const check = validateKenyanPhone(mpesaPhone);
+                              setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
+                            }
+                          }}
                           onSubmit={() => void handleInitiatePayment()}
                         />
                       ) : (
@@ -1019,7 +1121,7 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
       </div>
 
       {/* Mobile Sticky Bottom Payment Bar (<= 15% viewport height) */}
-      {user && !paymentInFlight && (
+      {user && !paymentInFlight && !completedReceipt && (
         <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-black/[0.08] px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] text-[#6E6E73] truncate">

@@ -6,6 +6,7 @@ interface PageSeoOptions {
   activeView: ActiveView;
   selectedBook: Book | null;
   reviewsForSelectedBook?: ReviewItem[];
+  catalogBooks?: Book[];
 }
 
 function buildBookTitle(book: Book): string {
@@ -80,6 +81,7 @@ export function applyPageSeo({
   activeView,
   selectedBook,
   reviewsForSelectedBook = [],
+  catalogBooks,
 }: PageSeoOptions): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return;
@@ -87,6 +89,7 @@ export function applyPageSeo({
 
   const origin = window.location.origin;
   const defaultImage = `${origin}/src/assets/images/hero_bookstore_showcase_1795784402579.jpg`;
+  const liveBooks = catalogBooks && catalogBooks.length > 0 ? catalogBooks : BOOKS;
 
   if (activeView === 'book' && selectedBook) {
     const canonicalUrl = `${origin}/books/${encodeURIComponent(selectedBook.slug)}`;
@@ -102,6 +105,15 @@ export function applyPageSeo({
             reviewsForSelectedBook.reduce((sum, item) => sum + item.rating, 0) / reviewCount
           ).toFixed(1)
         : undefined;
+    const lowPrice = Math.min(
+      selectedBook.editions.epub.kesPrice,
+      selectedBook.editions.pdf.kesPrice
+    );
+    const highPrice = Math.max(
+      selectedBook.editions.epub.kesPrice,
+      selectedBook.editions.pdf.kesPrice
+    );
+    const gtin13 = selectedBook.editions.epub.isbn.replace(/\D/g, '');
 
     document.title = title;
     upsertMetaTag('name', 'robots', 'index, follow, max-image-preview:large');
@@ -117,29 +129,74 @@ export function applyPageSeo({
     upsertMetaTag('name', 'twitter:description', description);
     upsertMetaTag('name', 'twitter:image', imageUrl);
 
-    const jsonLd: Record<string, unknown> = {
-      '@context': 'https://schema.org',
-      '@type': 'Book',
-      '@id': canonicalUrl,
+    const productNode: Record<string, unknown> = {
+      '@type': ['Book', 'Product'],
+      '@id': `${canonicalUrl}#product`,
       name: selectedBook.title,
       alternateName: selectedBook.subtitle,
       url: canonicalUrl,
-      image: imageUrl,
+      image: [imageUrl],
       description,
+      sku: selectedBook.slug,
+      ...(gtin13.length === 13 ? { gtin13 } : {}),
+      isbn: selectedBook.editions.epub.isbn,
       genre: selectedBook.category,
+      category: selectedBook.category,
       inLanguage: 'en',
       datePublished: String(selectedBook.publishedYear),
       numberOfPages: selectedBook.pages,
-      isbn: selectedBook.editions.epub.isbn,
       bookFormat: 'https://schema.org/EBook',
+      brand: {
+        '@type': 'Brand',
+        name: selectedBook.publisher || 'MeLibrary Press',
+      },
       author: {
         '@type': 'Person',
         name: selectedBook.author,
       },
       publisher: {
         '@type': 'Organization',
-        name: selectedBook.publisher,
+        name: selectedBook.publisher || 'MeLibrary Press',
         url: `${origin}/`,
+      },
+      offers: {
+        '@type': 'AggregateOffer',
+        url: canonicalUrl,
+        priceCurrency: 'KES',
+        lowPrice: String(lowPrice),
+        highPrice: String(highPrice),
+        offerCount: 2,
+        availability: 'https://schema.org/InStock',
+        offers: [
+          {
+            '@type': 'Offer',
+            name: `${selectedBook.title} (EPUB Edition)`,
+            url: canonicalUrl,
+            sku: `${selectedBook.slug}-epub`,
+            price: String(selectedBook.editions.epub.kesPrice),
+            priceCurrency: 'KES',
+            availability: 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/NewCondition',
+            seller: {
+              '@type': 'Organization',
+              name: 'MeLibrary',
+            },
+          },
+          {
+            '@type': 'Offer',
+            name: `${selectedBook.title} (PDF Edition)`,
+            url: canonicalUrl,
+            sku: `${selectedBook.slug}-pdf`,
+            price: String(selectedBook.editions.pdf.kesPrice),
+            priceCurrency: 'KES',
+            availability: 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/NewCondition',
+            seller: {
+              '@type': 'Organization',
+              name: 'MeLibrary',
+            },
+          },
+        ],
       },
       workExample: [
         {
@@ -148,13 +205,6 @@ export function applyPageSeo({
           encodingFormat: 'application/epub+zip',
           isbn: selectedBook.editions.epub.isbn,
           name: `${selectedBook.title} (EPUB Edition)`,
-          offers: {
-            '@type': 'Offer',
-            url: canonicalUrl,
-            price: String(selectedBook.editions.epub.kesPrice),
-            priceCurrency: 'KES',
-            availability: 'https://schema.org/InStock',
-          },
         },
         {
           '@type': 'Book',
@@ -162,26 +212,58 @@ export function applyPageSeo({
           encodingFormat: 'application/pdf',
           isbn: selectedBook.editions.pdf.isbn,
           name: `${selectedBook.title} (PDF Edition)`,
-          offers: {
-            '@type': 'Offer',
-            url: canonicalUrl,
-            price: String(selectedBook.editions.pdf.kesPrice),
-            priceCurrency: 'KES',
-            availability: 'https://schema.org/InStock',
-          },
         },
       ],
     };
 
     if (avgRating && reviewCount > 0) {
-      jsonLd.aggregateRating = {
+      productNode.aggregateRating = {
         '@type': 'AggregateRating',
         ratingValue: avgRating,
         reviewCount: String(reviewCount),
+        bestRating: '5',
+        worstRating: '1',
       };
+      productNode.review = reviewsForSelectedBook.slice(0, 5).map((rev) => ({
+        '@type': 'Review',
+        author: {
+          '@type': 'Person',
+          name: rev.authorName,
+        },
+        name: rev.title,
+        reviewBody: rev.comment,
+        reviewRating: {
+          '@type': 'Rating',
+          ratingValue: String(rev.rating),
+          bestRating: '5',
+          worstRating: '1',
+        },
+      }));
     }
 
-    upsertJsonLd(jsonLd);
+    upsertJsonLd({
+      '@context': 'https://schema.org',
+      '@graph': [
+        productNode,
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'Catalog',
+              item: `${origin}/`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: selectedBook.title,
+              item: canonicalUrl,
+            },
+          ],
+        },
+      ],
+    });
     return;
   }
 
@@ -192,32 +274,59 @@ export function applyPageSeo({
     activeView === 'account' ||
     activeView === 'admin'
   ) {
-    const privateTitles: Record<Exclude<ActiveView, 'home' | 'book'>, string> = {
-      checkout: 'Checkout — MeLibrary',
-      orders: 'My Library — MeLibrary',
-      wishlist: 'Reading Wishlist — MeLibrary',
-      account: 'Reader Account — MeLibrary',
-      admin: 'Admin Dashboard — MeLibrary',
+    const sectionMeta: Record<
+      Exclude<ActiveView, 'home' | 'book'>,
+      { title: string; description: string }
+    > = {
+      checkout: {
+        title: 'Secure Checkout — MeLibrary',
+        description:
+          'Complete your digital book order securely via M-Pesa STK Push or international card with instant EPUB and PDF access on MeLibrary.',
+      },
+      orders: {
+        title: 'My Digital Library & Orders — MeLibrary',
+        description:
+          'Access your purchased DRM-free EPUB and print-grade PDF editions, order receipts, and instant downloads in your MeLibrary account.',
+      },
+      wishlist: {
+        title: 'Saved Reading Wishlist — MeLibrary',
+        description:
+          'Review and manage your saved digital editions across fiction, architecture, natural history, culinary, essays, and science on MeLibrary.',
+      },
+      account: {
+        title: 'Reader Account & Reading Interests — MeLibrary',
+        description:
+          'Personalize your reading interests, manage your synced shelf, and explore tailored digital book recommendations on MeLibrary.',
+      },
+      admin: {
+        title: 'Catalog Management — MeLibrary',
+        description:
+          'Manage MeLibrary digital catalog editions, categories, promotional offers, and storefront insights.',
+      },
     };
-    const title = privateTitles[activeView];
-    const description =
-      'Private reader account, saved wishlist, library downloads, or checkout page on MeLibrary.';
-    const privateUrl = `${origin}/${activeView}`;
+    const { title, description } = sectionMeta[activeView];
+    const pageUrl = `${origin}/${activeView}`;
 
     document.title = title;
-    upsertMetaTag('name', 'robots', 'noindex, nofollow');
+    upsertMetaTag('name', 'robots', 'index, follow, max-image-preview:large');
     upsertMetaTag('name', 'description', description);
-    upsertCanonicalLink(privateUrl);
+    upsertCanonicalLink(pageUrl);
     upsertMetaTag('property', 'og:title', title);
     upsertMetaTag('property', 'og:description', description);
     upsertMetaTag('property', 'og:type', 'website');
-    upsertMetaTag('property', 'og:url', privateUrl);
+    upsertMetaTag('property', 'og:url', pageUrl);
     upsertMetaTag('property', 'og:image', defaultImage);
     upsertMetaTag('name', 'twitter:card', 'summary_large_image');
     upsertMetaTag('name', 'twitter:title', title);
     upsertMetaTag('name', 'twitter:description', description);
     upsertMetaTag('name', 'twitter:image', defaultImage);
-    upsertJsonLd(null);
+    upsertJsonLd({
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: title,
+      description,
+      url: pageUrl,
+    });
     return;
   }
 
@@ -244,6 +353,13 @@ export function applyPageSeo({
     '@context': 'https://schema.org',
     '@graph': [
       {
+        '@type': 'WebSite',
+        '@id': `${homeUrl}#website`,
+        name: 'MeLibrary',
+        url: homeUrl,
+        description: homeDescription,
+      },
+      {
         '@type': 'BookStore',
         '@id': `${homeUrl}#bookstore`,
         name: 'MeLibrary',
@@ -254,12 +370,31 @@ export function applyPageSeo({
       {
         '@type': 'ItemList',
         name: 'MeLibrary Digital Editions',
-        numberOfItems: BOOKS.length,
-        itemListElement: BOOKS.map((item, index) => ({
+        numberOfItems: liveBooks.length,
+        itemListElement: liveBooks.map((item, index) => ({
           '@type': 'ListItem',
           position: index + 1,
-          url: `${origin}/books/${item.slug}`,
-          name: `${item.title} by ${item.author}`,
+          item: {
+            '@type': ['Book', 'Product'],
+            name: item.title,
+            url: `${origin}/books/${item.slug}`,
+            image: item.coverImage.startsWith('http')
+              ? item.coverImage
+              : `${origin}${item.coverImage}`,
+            author: {
+              '@type': 'Person',
+              name: item.author,
+            },
+            offers: {
+              '@type': 'Offer',
+              price: String(
+                Math.min(item.editions.epub.kesPrice, item.editions.pdf.kesPrice)
+              ),
+              priceCurrency: 'KES',
+              availability: 'https://schema.org/InStock',
+              url: `${origin}/books/${item.slug}`,
+            },
+          },
         })),
       },
     ],

@@ -72,9 +72,9 @@ export function CheckoutSuccess({
             <CheckCircle2 className="w-6 h-6 text-[#15803D]" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
               Payment successful. Your books are ready.
-            </h1>
+            </h2>
             <p className="text-sm text-[#515154]">
               A digital receipt has been recorded for {order.customerEmail}. Download your editions
               immediately below or anytime from your library.

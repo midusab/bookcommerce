@@ -7,9 +7,17 @@ interface BookImageProps {
   title?: string;
   author?: string;
   className?: string;
+  priority?: boolean;
 }
 
-export function BookImage({ src, alt, title, author, className = '' }: BookImageProps) {
+export function BookImage({
+  src,
+  alt,
+  title,
+  author,
+  className = '',
+  priority = false,
+}: BookImageProps) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -38,6 +46,9 @@ export function BookImage({ src, alt, title, author, className = '' }: BookImage
     <img
       src={src}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : 'auto'}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

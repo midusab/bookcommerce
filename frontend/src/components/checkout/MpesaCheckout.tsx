@@ -1,6 +1,13 @@
 import { Lock, Smartphone } from 'lucide-react';
 import { formatKES } from '../../data/books';
 import type { PaymentGatewayConfig } from '../../types/bookstore';
+import {
+  formatKenyanPhoneInput,
+  normalizeKenyanPhone,
+  validateKenyanPhone,
+} from '../../utils/validation';
+
+export { formatKenyanPhoneInput, normalizeKenyanPhone };
 
 interface MpesaCheckoutProps {
   phoneNumber: string;
@@ -9,62 +16,26 @@ interface MpesaCheckoutProps {
   quoteLoading: boolean;
   isQuoteExpired: boolean;
   disabled: boolean;
+  phoneError?: string | null;
   onPhoneChange: (val: string) => void;
+  onPhoneBlur?: () => void;
   onSubmit: () => void;
-}
-
-export function formatKenyanPhoneInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('254')) {
-    const rest = digits.slice(3, 12);
-    const p1 = rest.slice(0, 3);
-    const p2 = rest.slice(3, 6);
-    const p3 = rest.slice(6, 9);
-    return ['+254', p1, p2, p3].filter(Boolean).join(' ');
-  }
-  if (digits.startsWith('0')) {
-    const rest = digits.slice(0, 10);
-    const p1 = rest.slice(0, 4);
-    const p2 = rest.slice(4, 7);
-    const p3 = rest.slice(7, 10);
-    return [p1, p2, p3].filter(Boolean).join(' ');
-  }
-  if (digits.startsWith('7') || digits.startsWith('1')) {
-    const rest = digits.slice(0, 9);
-    const p1 = rest.slice(0, 3);
-    const p2 = rest.slice(3, 6);
-    const p3 = rest.slice(6, 9);
-    return ['+254', p1, p2, p3].filter(Boolean).join(' ');
-  }
-  return raw;
-}
-
-export function normalizeKenyanPhone(raw: string): string | null {
-  const digits = raw.replace(/\D/g, '');
-  if (/^0[17]\d{8}$/.test(digits)) {
-    return `254${digits.slice(1)}`;
-  }
-  if (/^254[17]\d{8}$/.test(digits)) {
-    return digits;
-  }
-  if (/^[17]\d{8}$/.test(digits)) {
-    return `254${digits}`;
-  }
-  return null;
 }
 
 export function MpesaCheckout({
   phoneNumber,
   amountKes,
-  gatewayConfig,
   quoteLoading,
   isQuoteExpired,
   disabled,
+  phoneError,
   onPhoneChange,
+  onPhoneBlur,
   onSubmit,
 }: MpesaCheckoutProps) {
   const normalizedPreview = normalizeKenyanPhone(phoneNumber);
+  const phoneCheck = phoneNumber.trim() ? validateKenyanPhone(phoneNumber) : null;
+  const visibleError = phoneError || (phoneCheck && !phoneCheck.valid && phoneNumber.replace(/\D/g, '').length >= 10 ? phoneCheck.error : null);
   const canPay = !disabled && !quoteLoading && amountKes !== null;
 
   return (
@@ -92,6 +63,7 @@ export function MpesaCheckout({
           disabled={disabled}
           value={phoneNumber}
           onChange={(e) => onPhoneChange(formatKenyanPhoneInput(e.target.value))}
+          onBlur={onPhoneBlur}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && canPay) {
               e.preventDefault();
@@ -99,14 +71,25 @@ export function MpesaCheckout({
             }
           }}
           placeholder="+254 7XX XXX XXX"
-          aria-describedby="mpesa-phone-help"
-          className="w-full min-h-[48px] px-4 py-2.5 bg-white border border-[#D2D2D7] rounded-xl text-sm font-mono tabular-nums text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#F40009] focus:ring-3 focus:ring-[#F40009]/15"
+          aria-invalid={Boolean(visibleError)}
+          aria-describedby={visibleError ? 'mpesa-phone-error' : 'mpesa-phone-help'}
+          className={`w-full min-h-[48px] px-4 py-2.5 bg-white border rounded-xl text-sm font-mono tabular-nums text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:ring-3 ${
+            visibleError
+              ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
+              : 'border-[#D2D2D7] focus:border-[#F40009] focus:ring-[#F40009]/15'
+          }`}
         />
-        <p id="mpesa-phone-help" className="text-xs text-[#6E6E73] mt-1.5 tabular-nums">
-          {normalizedPreview
-            ? `STK Push will prompt +${normalizedPreview.slice(0, 3)} ${normalizedPreview.slice(3, 6)} ${normalizedPreview.slice(6, 9)} ${normalizedPreview.slice(9)}.`
-            : 'Enter a valid Safaricom number (+254 7XX XXX XXX or 07XX XXX XXX).'}
-        </p>
+        {visibleError ? (
+          <p id="mpesa-phone-error" role="alert" className="text-xs font-medium text-[#DC2626] mt-1.5">
+            {visibleError}
+          </p>
+        ) : (
+          <p id="mpesa-phone-help" className="text-xs text-[#6E6E73] mt-1.5 tabular-nums">
+            {normalizedPreview
+              ? `STK Push will prompt +${normalizedPreview.slice(0, 3)} ${normalizedPreview.slice(3, 6)} ${normalizedPreview.slice(6, 9)} ${normalizedPreview.slice(9)}.`
+              : 'Enter a valid Safaricom number (+254 7XX XXX XXX or 07XX XXX XXX).'}
+          </p>
+        )}
       </div>
 
       <button

@@ -5,7 +5,7 @@ export interface VisitorLocation {
   countryName: string;
   city?: string;
   region?: string;
-  source: 'backend' | 'ip' | 'timezone' | 'manual';
+  source: 'backend' | 'ip' | 'timezone';
   mpesaSupported: boolean;
   dialPrefix: string;
   defaultCurrency: CurrencyCode;
@@ -194,9 +194,24 @@ function parseCurrencyCode(raw: unknown): CurrencyCode | null {
   return null;
 }
 
-export const SUPPORTED_COUNTRIES: { code: string; name: string }[] = Object.entries(
-  COUNTRY_NAMES
-).map(([code, name]) => ({ code, name }));
+const regionDisplayNames =
+  typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+    ? new Intl.DisplayNames(['en'], { type: 'region' })
+    : null;
+
+export function resolveCountryName(countryCode: string): string {
+  const code = (countryCode || 'US').trim().toUpperCase();
+  if (COUNTRY_NAMES[code]) return COUNTRY_NAMES[code];
+  if (regionDisplayNames && /^[A-Z]{2}$/.test(code)) {
+    try {
+      const resolved = regionDisplayNames.of(code);
+      if (resolved && resolved !== code) return resolved;
+    } catch {
+      // Fall back to ISO code
+    }
+  }
+  return code;
+}
 
 export function buildVisitorLocation(params: {
   countryCode: string;
@@ -222,7 +237,7 @@ export function buildVisitorLocation(params: {
 
   return {
     countryCode: code,
-    countryName: params.countryName || COUNTRY_NAMES[code] || code,
+    countryName: params.countryName || resolveCountryName(code),
     city: params.city,
     region: params.region,
     source: params.source,
@@ -254,6 +269,23 @@ export function getDefaultPaymentMethod(location: VisitorLocation): PaymentMetho
   return location.countryCode === 'KE' ? 'mpesa' : 'flutterwave_card';
 }
 
+function extractRegionFromBrowserLocales(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  const langs =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : navigator.language
+        ? [navigator.language]
+        : [];
+  for (const tag of langs) {
+    const match = String(tag).match(/[-_]([A-Za-z]{2})(?:$|[-_])/);
+    if (match && match[1]) {
+      return match[1].toUpperCase();
+    }
+  }
+  return null;
+}
+
 export function inferLocationFromBrowser(): VisitorLocation {
   const tz =
     typeof Intl !== 'undefined'
@@ -261,39 +293,111 @@ export function inferLocationFromBrowser(): VisitorLocation {
       : '';
   const lang = typeof navigator !== 'undefined' ? navigator.language || '' : '';
 
-  const tzMap: Record<string, { code: string; name: string; city?: string }> = {
-    'Africa/Nairobi': { code: 'KE', name: 'Kenya', city: 'Nairobi' },
-    'Africa/Dar_es_Salaam': { code: 'TZ', name: 'Tanzania', city: 'Dar es Salaam' },
-    'Africa/Kampala': { code: 'UG', name: 'Uganda', city: 'Kampala' },
-    'Africa/Kigali': { code: 'RW', name: 'Rwanda', city: 'Kigali' },
-    'Africa/Addis_Ababa': { code: 'ET', name: 'Ethiopia', city: 'Addis Ababa' },
-    'Africa/Maputo': { code: 'MZ', name: 'Mozambique', city: 'Maputo' },
-    'Africa/Johannesburg': { code: 'ZA', name: 'South Africa', city: 'Johannesburg' },
-    'Africa/Lagos': { code: 'NG', name: 'Nigeria', city: 'Lagos' },
-    'Africa/Cairo': { code: 'EG', name: 'Egypt', city: 'Cairo' },
-    'Africa/Accra': { code: 'GH', name: 'Ghana', city: 'Accra' },
-    'Europe/London': { code: 'GB', name: 'United Kingdom', city: 'London' },
-    'Europe/Berlin': { code: 'DE', name: 'Germany', city: 'Berlin' },
-    'Europe/Paris': { code: 'FR', name: 'France', city: 'Paris' },
-    'Europe/Madrid': { code: 'ES', name: 'Spain', city: 'Madrid' },
-    'Europe/Rome': { code: 'IT', name: 'Italy', city: 'Rome' },
-    'Europe/Amsterdam': { code: 'NL', name: 'Netherlands', city: 'Amsterdam' },
-    'Europe/Dublin': { code: 'IE', name: 'Ireland', city: 'Dublin' },
-    'Asia/Tokyo': { code: 'JP', name: 'Japan', city: 'Tokyo' },
-    'Asia/Kolkata': { code: 'IN', name: 'India', city: 'Mumbai' },
-    'Australia/Sydney': { code: 'AU', name: 'Australia', city: 'Sydney' },
-    'America/Toronto': { code: 'CA', name: 'Canada', city: 'Toronto' },
-    'America/New_York': { code: 'US', name: 'United States', city: 'New York' },
-    'America/Los_Angeles': { code: 'US', name: 'United States', city: 'Los Angeles' },
-    'America/Chicago': { code: 'US', name: 'United States', city: 'Chicago' },
+  const tzMap: Record<string, { code: string; city?: string }> = {
+    // Africa
+    'Africa/Nairobi': { code: 'KE', city: 'Nairobi' },
+    'Africa/Dar_es_Salaam': { code: 'TZ', city: 'Dar es Salaam' },
+    'Africa/Kampala': { code: 'UG', city: 'Kampala' },
+    'Africa/Kigali': { code: 'RW', city: 'Kigali' },
+    'Africa/Addis_Ababa': { code: 'ET', city: 'Addis Ababa' },
+    'Africa/Bujumbura': { code: 'BI', city: 'Bujumbura' },
+    'Africa/Juba': { code: 'SS', city: 'Juba' },
+    'Africa/Maputo': { code: 'MZ', city: 'Maputo' },
+    'Africa/Johannesburg': { code: 'ZA', city: 'Johannesburg' },
+    'Africa/Lagos': { code: 'NG', city: 'Lagos' },
+    'Africa/Cairo': { code: 'EG', city: 'Cairo' },
+    'Africa/Accra': { code: 'GH', city: 'Accra' },
+    'Africa/Casablanca': { code: 'MA', city: 'Casablanca' },
+    'Africa/Tunis': { code: 'TN', city: 'Tunis' },
+    'Africa/Algiers': { code: 'DZ', city: 'Algiers' },
+    'Africa/Kinshasa': { code: 'CD', city: 'Kinshasa' },
+    'Africa/Lusaka': { code: 'ZM', city: 'Lusaka' },
+    'Africa/Harare': { code: 'ZW', city: 'Harare' },
+    'Africa/Dakar': { code: 'SN', city: 'Dakar' },
+    'Africa/Abidjan': { code: 'CI', city: 'Abidjan' },
+    'Africa/Maseru': { code: 'LS', city: 'Maseru' },
+    // Europe
+    'Europe/London': { code: 'GB', city: 'London' },
+    'Europe/Dublin': { code: 'IE', city: 'Dublin' },
+    'Europe/Berlin': { code: 'DE', city: 'Berlin' },
+    'Europe/Paris': { code: 'FR', city: 'Paris' },
+    'Europe/Madrid': { code: 'ES', city: 'Madrid' },
+    'Europe/Rome': { code: 'IT', city: 'Rome' },
+    'Europe/Amsterdam': { code: 'NL', city: 'Amsterdam' },
+    'Europe/Brussels': { code: 'BE', city: 'Brussels' },
+    'Europe/Lisbon': { code: 'PT', city: 'Lisbon' },
+    'Europe/Vienna': { code: 'AT', city: 'Vienna' },
+    'Europe/Zurich': { code: 'CH', city: 'Zurich' },
+    'Europe/Stockholm': { code: 'SE', city: 'Stockholm' },
+    'Europe/Oslo': { code: 'NO', city: 'Oslo' },
+    'Europe/Copenhagen': { code: 'DK', city: 'Copenhagen' },
+    'Europe/Helsinki': { code: 'FI', city: 'Helsinki' },
+    'Europe/Warsaw': { code: 'PL', city: 'Warsaw' },
+    'Europe/Prague': { code: 'CZ', city: 'Prague' },
+    'Europe/Athens': { code: 'GR', city: 'Athens' },
+    'Europe/Istanbul': { code: 'TR', city: 'Istanbul' },
+    'Europe/Bucharest': { code: 'RO', city: 'Bucharest' },
+    'Europe/Budapest': { code: 'HU', city: 'Budapest' },
+    'Europe/Kyiv': { code: 'UA', city: 'Kyiv' },
+    // Americas
+    'America/New_York': { code: 'US', city: 'New York' },
+    'America/Los_Angeles': { code: 'US', city: 'Los Angeles' },
+    'America/Chicago': { code: 'US', city: 'Chicago' },
+    'America/Denver': { code: 'US', city: 'Denver' },
+    'America/Phoenix': { code: 'US', city: 'Phoenix' },
+    'America/Toronto': { code: 'CA', city: 'Toronto' },
+    'America/Vancouver': { code: 'CA', city: 'Vancouver' },
+    'America/Montreal': { code: 'CA', city: 'Montreal' },
+    'America/Mexico_City': { code: 'MX', city: 'Mexico City' },
+    'America/Sao_Paulo': { code: 'BR', city: 'Sao Paulo' },
+    'America/Argentina/Buenos_Aires': { code: 'AR', city: 'Buenos Aires' },
+    'America/Bogota': { code: 'CO', city: 'Bogota' },
+    'America/Lima': { code: 'PE', city: 'Lima' },
+    'America/Santiago': { code: 'CL', city: 'Santiago' },
+    'America/Jamaica': { code: 'JM', city: 'Kingston' },
+    // Asia & Middle East
+    'Asia/Dubai': { code: 'AE', city: 'Dubai' },
+    'Asia/Riyadh': { code: 'SA', city: 'Riyadh' },
+    'Asia/Qatar': { code: 'QA', city: 'Doha' },
+    'Asia/Jerusalem': { code: 'IL', city: 'Jerusalem' },
+    'Asia/Kolkata': { code: 'IN', city: 'Mumbai' },
+    'Asia/Calcutta': { code: 'IN', city: 'Mumbai' },
+    'Asia/Karachi': { code: 'PK', city: 'Karachi' },
+    'Asia/Dhaka': { code: 'BD', city: 'Dhaka' },
+    'Asia/Colombo': { code: 'LK', city: 'Colombo' },
+    'Asia/Kathmandu': { code: 'NP', city: 'Kathmandu' },
+    'Asia/Singapore': { code: 'SG', city: 'Singapore' },
+    'Asia/Kuala_Lumpur': { code: 'MY', city: 'Kuala Lumpur' },
+    'Asia/Bangkok': { code: 'TH', city: 'Bangkok' },
+    'Asia/Jakarta': { code: 'ID', city: 'Jakarta' },
+    'Asia/Manila': { code: 'PH', city: 'Manila' },
+    'Asia/Ho_Chi_Minh': { code: 'VN', city: 'Ho Chi Minh City' },
+    'Asia/Hong_Kong': { code: 'HK', city: 'Hong Kong' },
+    'Asia/Taipei': { code: 'TW', city: 'Taipei' },
+    'Asia/Shanghai': { code: 'CN', city: 'Shanghai' },
+    'Asia/Tokyo': { code: 'JP', city: 'Tokyo' },
+    'Asia/Seoul': { code: 'KR', city: 'Seoul' },
+    // Oceania
+    'Australia/Sydney': { code: 'AU', city: 'Sydney' },
+    'Australia/Melbourne': { code: 'AU', city: 'Melbourne' },
+    'Australia/Brisbane': { code: 'AU', city: 'Brisbane' },
+    'Australia/Perth': { code: 'AU', city: 'Perth' },
+    'Pacific/Auckland': { code: 'NZ', city: 'Auckland' },
   };
 
   if (tz && tzMap[tz]) {
     const match = tzMap[tz];
     return buildVisitorLocation({
       countryCode: match.code,
-      countryName: match.name,
       city: match.city,
+      source: 'timezone',
+    });
+  }
+
+  const localeRegion = extractRegionFromBrowserLocales();
+  if (localeRegion) {
+    return buildVisitorLocation({
+      countryCode: localeRegion,
       source: 'timezone',
     });
   }
@@ -301,14 +405,18 @@ export function inferLocationFromBrowser(): VisitorLocation {
   if (tz.startsWith('America/')) {
     return buildVisitorLocation({
       countryCode: 'US',
-      countryName: 'United States',
       source: 'timezone',
     });
   }
   if (tz.startsWith('Europe/')) {
     return buildVisitorLocation({
       countryCode: 'GB',
-      countryName: 'United Kingdom',
+      source: 'timezone',
+    });
+  }
+  if (tz.startsWith('Australia/')) {
+    return buildVisitorLocation({
+      countryCode: 'AU',
       source: 'timezone',
     });
   }
@@ -316,14 +424,12 @@ export function inferLocationFromBrowser(): VisitorLocation {
   if (lang.toLowerCase().includes('-ke') || lang.toLowerCase().startsWith('sw')) {
     return buildVisitorLocation({
       countryCode: 'KE',
-      countryName: 'Kenya',
       source: 'timezone',
     });
   }
 
   return buildVisitorLocation({
     countryCode: 'US',
-    countryName: 'United States',
     source: 'timezone',
   });
 }
@@ -441,6 +547,24 @@ export async function detectVisitorLocation(): Promise<VisitorLocation> {
   try {
     const data = await fetchJsonWithTimeout('https://ipwho.is/');
     if (data.success !== false && typeof data.country_code === 'string' && data.country_code) {
+      return writeCachedVisitorLocation(
+        buildVisitorLocation({
+          countryCode: data.country_code,
+          countryName: typeof data.country === 'string' ? data.country : undefined,
+          city: typeof data.city === 'string' ? data.city : undefined,
+          region: typeof data.region === 'string' ? data.region : undefined,
+          merchantCurrencies,
+          source: 'ip',
+        })
+      );
+    }
+  } catch {
+    // Try tertiary worldwide IP provider
+  }
+
+  try {
+    const data = await fetchJsonWithTimeout('https://get.geojs.io/v1/ip/geo.json');
+    if (typeof data.country_code === 'string' && /^[A-Z]{2}$/i.test(data.country_code)) {
       return writeCachedVisitorLocation(
         buildVisitorLocation({
           countryCode: data.country_code,

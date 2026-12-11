@@ -29,7 +29,10 @@ export function extractProxyCountry(req: Request): string {
   const candidates = [
     req.headers['cf-ipcountry'],
     req.headers['x-vercel-ip-country'],
+    req.headers['cloudfront-viewer-country'],
+    req.headers['fastly-client-country'],
     req.headers['x-appengine-country'],
+    req.headers['x-geo-country'],
     req.headers['x-country-code'],
   ];
   for (const val of candidates) {
