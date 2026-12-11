@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { PDF_EXPORT_FEE_KES } from '../utils/pricingEngine';
 
 export interface TourStep {
   id: string;
@@ -99,7 +100,7 @@ export function OnboardingTour({
       title: 'Read Inside Your Web Library',
       description:
         'Every purchase immediately unlocks distraction-free reading inside the MeLibrary Web Reader with Paper, Sepia, and Night themes plus automatic reading progress.',
-      tip: 'Want an offline PDF file later? You can unlock External PDF Export (+KES 50) anytime.',
+      tip: `Want an offline PDF file later? You can unlock External PDF Export (+KES ${PDF_EXPORT_FEE_KES}) anytime.`,
       targetSelector: '#nav-my-library',
       icon: Library,
     },

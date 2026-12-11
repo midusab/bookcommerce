@@ -1,7 +1,7 @@
 export const MIN_BOOK_PRICE_KES = 70;
 export const MAX_BOOK_PRICE_KES = 110;
 export const BOOK_PRICE_STEP_KES = 5;
-export const PDF_EXPORT_FEE_KES = 50;
+export const PDF_EXPORT_FEE_KES = 15;
 export const MAX_ALGORITHMIC_DISCOUNT_PERCENT = 30;
 export const MIN_DISCOUNTED_PRICE_KES = 50;
 export const CURRENT_POLICY_VERSION = '2026-12-v1';

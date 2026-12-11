@@ -294,108 +294,142 @@ export async function initiateMpesaStkPush(params: {
   };
 }
 
+const inFlightStkQueries = new Map<string, Promise<void>>();
+const lastStkQueryAtMs = new Map<string, number>();
+const STK_QUERY_MIN_INTERVAL_MS = 4_000;
+
 export async function queryMpesaStkPushStatus(transactionRef: string): Promise<void> {
   if (!isMpesaConfigured()) return;
-  const payment = getPaymentByTransactionRef(transactionRef);
-  if (
-    !payment ||
-    payment.provider !== 'MPESA_DARAJA' ||
-    !payment.providerTransactionId ||
-    payment.status === 'SUCCEEDED'
-  ) {
+
+  const existing = inFlightStkQueries.get(transactionRef);
+  if (existing) {
+    return existing;
+  }
+
+  const lastAt = lastStkQueryAtMs.get(transactionRef) || 0;
+  if (Date.now() - lastAt < STK_QUERY_MIN_INTERVAL_MS) {
     return;
   }
 
-  const ageMs = Date.now() - Date.parse(payment.createdAt);
-  if (Number.isFinite(ageMs) && ageMs < 3500) {
-    return;
-  }
+  const run = (async () => {
+    const payment = getPaymentByTransactionRef(transactionRef);
+    if (
+      !payment ||
+      payment.provider !== 'MPESA_DARAJA' ||
+      !payment.providerTransactionId ||
+      payment.status === 'SUCCEEDED'
+    ) {
+      return;
+    }
 
-  const config = loadDarajaConfig();
-  const accessToken = await getDarajaAccessToken(config);
-  const timestamp = formatDarajaTimestamp();
-  const password = Buffer.from(`${config.shortcode}${config.passkey}${timestamp}`).toString(
-    'base64'
-  );
+    const ageMs = Date.now() - Date.parse(payment.createdAt);
+    if (Number.isFinite(ageMs) && ageMs < 3500) {
+      return;
+    }
 
-  const res = await fetchDarajaWithTimeout(
-    `${getDarajaBaseUrl(config.env)}/mpesa/stkpushquery/v1/query`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        BusinessShortCode: config.shortcode,
-        Password: password,
-        Timestamp: timestamp,
-        CheckoutRequestID: payment.providerTransactionId,
-      }),
-    },
-    8_000
-  );
+    lastStkQueryAtMs.set(transactionRef, Date.now());
+    const config = loadDarajaConfig();
 
-  if (!res.ok) return;
-  const data = (await res.json().catch(() => ({}))) as {
-    ResultCode?: string | number;
-    ResultDesc?: string;
-    CheckoutRequestID?: string;
-    errorCode?: string;
-    errorMessage?: string;
-  };
+    const sendQuery = async (forceRefresh: boolean) => {
+      const accessToken = await getDarajaAccessToken(config, forceRefresh);
+      const timestamp = formatDarajaTimestamp();
+      const password = Buffer.from(`${config.shortcode}${config.passkey}${timestamp}`).toString(
+        'base64'
+      );
 
-  if (data.ResultCode === undefined || data.ResultCode === null || data.ResultCode === '') {
-    return;
-  }
+      return fetchDarajaWithTimeout(
+        `${getDarajaBaseUrl(config.env)}/mpesa/stkpushquery/v1/query`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            BusinessShortCode: config.shortcode,
+            Password: password,
+            Timestamp: timestamp,
+            CheckoutRequestID: payment.providerTransactionId,
+          }),
+        },
+        8_000
+      );
+    };
 
-  const resultCode = Number(data.ResultCode);
-  if (!Number.isFinite(resultCode)) return;
+    let res = await sendQuery(false);
+    if (res.status === 401) {
+      cachedDarajaToken = null;
+      res = await sendQuery(true);
+    }
 
-  const rawDesc = String(data.ResultDesc || data.errorMessage || '');
-  const isStillProcessing =
-    resultCode === 4999 ||
-    data.errorCode === '500.001.1001' ||
-    /still under processing|being processed|transaction is in progress/i.test(rawDesc);
+    if (!res.ok) return;
+    const data = (await res.json().catch(() => ({}))) as {
+      ResultCode?: string | number;
+      ResultDesc?: string;
+      CheckoutRequestID?: string;
+      errorCode?: string;
+      errorMessage?: string;
+    };
 
-  if (isStillProcessing) {
-    return;
-  }
+    if (data.ResultCode === undefined || data.ResultCode === null || data.ResultCode === '') {
+      return;
+    }
 
-  if (resultCode === 0) {
-    fulfillOrderAtomically({
-      transactionRef: payment.transactionRef,
-      providerTransactionId: payment.providerTransactionId,
-      eventReference: `mpesa_query:${payment.providerTransactionId}`,
-      provider: 'MPESA_DARAJA',
-      eventType: 'stkpush.query.confirmed',
-      metadata: {
-        resultCode: 0,
-        resultDesc: data.ResultDesc || 'Confirmed via stkpushquery',
-      },
-    });
-  } else {
-    const isCancelled = resultCode === 1032;
-    const reason = mapDarajaResultReason(resultCode, String(data.ResultDesc || ''));
-    if (!isCancelled) {
-      recordPaymentEventOnce({
-        provider: 'MPESA_DARAJA',
-        eventReference: `mpesa_query:${payment.providerTransactionId}:${resultCode}`,
+    const resultCode = Number(data.ResultCode);
+    if (!Number.isFinite(resultCode)) return;
+
+    const rawDesc = String(data.ResultDesc || data.errorMessage || '');
+    const isStillProcessing =
+      resultCode === 4999 ||
+      data.errorCode === '500.001.1001' ||
+      /still under processing|being processed|transaction is in progress/i.test(rawDesc);
+
+    if (isStillProcessing) {
+      return;
+    }
+
+    if (resultCode === 0) {
+      fulfillOrderAtomically({
         transactionRef: payment.transactionRef,
-        eventType: 'stkpush.query.failed',
-        processingStatus: 'VERIFIED',
+        providerTransactionId: payment.providerTransactionId,
+        eventReference: `mpesa_query:${payment.providerTransactionId}`,
+        provider: 'MPESA_DARAJA',
+        eventType: 'stkpush.query.confirmed',
         metadata: {
-          resultCode,
-          resultDesc: data.ResultDesc || reason,
+          resultCode: 0,
+          resultDesc: data.ResultDesc || 'Confirmed via stkpushquery',
         },
       });
+    } else {
+      const isCancelled = resultCode === 1032;
+      const reason = mapDarajaResultReason(resultCode, String(data.ResultDesc || ''));
+      if (!isCancelled) {
+        recordPaymentEventOnce({
+          provider: 'MPESA_DARAJA',
+          eventReference: `mpesa_query:${payment.providerTransactionId}:${resultCode}`,
+          transactionRef: payment.transactionRef,
+          eventType: 'stkpush.query.failed',
+          processingStatus: 'VERIFIED',
+          metadata: {
+            resultCode,
+            resultDesc: data.ResultDesc || reason,
+          },
+        });
+      }
+      markPaymentFailedOrCancelled({
+        transactionRef: payment.transactionRef,
+        paymentStatus: isCancelled ? 'CANCELLED' : 'FAILED',
+        orderStatus: isCancelled ? 'CANCELLED' : 'FAILED',
+        reason,
+      });
     }
-    markPaymentFailedOrCancelled({
-      transactionRef: payment.transactionRef,
-      paymentStatus: isCancelled ? 'CANCELLED' : 'FAILED',
-      orderStatus: isCancelled ? 'CANCELLED' : 'FAILED',
-      reason,
-    });
+  })();
+
+  inFlightStkQueries.set(transactionRef, run);
+  try {
+    await run;
+  } finally {
+    inFlightStkQueries.delete(transactionRef);
   }
 }
 
@@ -469,7 +503,8 @@ export function processMpesaCallbackPayload(body: unknown): {
   const eventReference = `mpesa_cb:${checkoutRequestId}:${resultCode}:${receipt}`;
 
   if (resultCode === 0) {
-    if (paidAmount < Number(order.baseSubtotalKes)) {
+    const expectedKes = Math.max(1, Math.round(Number(order.baseSubtotalKes)));
+    if (paidAmount < expectedKes) {
       recordPaymentEventOnce({
         provider: 'MPESA_DARAJA',
         eventReference: `${eventReference}:underpaid`,

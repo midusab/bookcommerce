@@ -7,9 +7,9 @@ export const MAX_ALGORITHMIC_DISCOUNT_PERCENT = 30;
 export const MIN_DISCOUNTED_PRICE_KES = 50;
 
 export function getPdfExportFeeKes(): number {
-  const raw = Number(process.env.PDF_EXPORT_FEE_KES || 50);
-  if (!Number.isFinite(raw) || raw < 10) return 50;
-  return Math.round(raw / 5) * 5;
+  const raw = Number(process.env.PDF_EXPORT_FEE_KES || 15);
+  if (!Number.isFinite(raw)) return 15;
+  return Math.min(15, Math.max(10, Math.round(raw)));
 }
 
 /**

@@ -76,6 +76,8 @@ export function CheckoutPage({
     initiateFlutterwaveCheckout,
     verifyFlutterwaveCheckout,
     pollPaymentStatus,
+    clearCartAfterOrder,
+    refreshServerOrders,
     formatBookAmount,
     policyAccepted,
     policyAcceptedAt,
@@ -286,12 +288,18 @@ export function CheckoutPage({
         setProcessingDetail(null);
         setActiveTxRef(null);
         setCheckoutError(null);
+        if (!isPdfUpgradeMode) {
+          void clearCartAfterOrder();
+        }
+        setPdfExportUpgradeBookId(null);
+        void refreshServerOrders();
         setCompletedReceipt({
           order: result.order as NonNullable<typeof completedReceipt>['order'],
           payment: (result.payment || null) as NonNullable<typeof completedReceipt>['payment'],
         });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         showToast(
-          `Payment successful! ${result.order.orderNumber || ''} confirmed — your access code & books are ready.`
+          `Payment successful! ${result.order.orderNumber || ''} confirmed — your Web Library access is ready.`
         );
         return;
       }
@@ -375,12 +383,22 @@ export function CheckoutPage({
 
     pollTimerRef.current = window.setInterval(() => {
       void poll();
-    }, 3000);
+    }, 4500);
 
     return () => {
       stopAll();
     };
-  }, [processingMode, activeTxRef, user, pollPaymentStatus, showToast]);
+  }, [
+    processingMode,
+    activeTxRef,
+    user,
+    pollPaymentStatus,
+    clearCartAfterOrder,
+    refreshServerOrders,
+    isPdfUpgradeMode,
+    setPdfExportUpgradeBookId,
+    showToast,
+  ]);
 
   const handleManualCheckStatus = async (txRefToCheck: string) => {
     setCheckingTxStatus(true);
@@ -392,7 +410,13 @@ export function CheckoutPage({
         setProcessingDetail(null);
         setActiveTxRef(null);
         setCheckoutError(null);
+        if (!isPdfUpgradeMode) {
+          void clearCartAfterOrder();
+        }
+        setPdfExportUpgradeBookId(null);
+        void refreshServerOrders();
         setCompletedReceipt({ order: res.order, payment: res.payment });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         showToast(`Payment confirmed for ${res.order.orderNumber}`);
         return;
       }
@@ -819,7 +843,56 @@ export function CheckoutPage({
               {steps.map((s, idx) => {
                 const done = currentCheckoutStep > s.num || completedReceipt !== null;
                 const active = currentCheckoutStep === s.num && !done;
-                const isClickableDetails = s.num === 1 && !paymentInFlight && !completedReceipt && Boolean(user);
+                const canClick =
+                  Boolean(user) &&
+                  (s.num === 1
+                    ? !paymentInFlight && !completedReceipt
+                    : s.num === 2
+                      ? !completedReceipt
+                      : Boolean(activeTxRef) || Boolean(completedReceipt) || !paymentInFlight);
+
+                const handleStepClick = () => {
+                  if (!user) return;
+                  if (s.num === 1) {
+                    if (paymentInFlight || completedReceipt) return;
+                    const el = document.getElementById('checkout-full-name');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                    return;
+                  }
+                  if (s.num === 2) {
+                    if (completedReceipt) return;
+                    if (!hasValidDetails) {
+                      validateCustomerFields();
+                      document.getElementById('checkout-full-name')?.focus();
+                      return;
+                    }
+                    const target =
+                      document.getElementById('mpesa-phone-input') ||
+                      document.getElementById('checkout-payment-section');
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if (target instanceof HTMLInputElement) {
+                      target.focus();
+                    }
+                    return;
+                  }
+                  if (s.num === 3) {
+                    if (completedReceipt) {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      return;
+                    }
+                    if (activeTxRef) {
+                      void handleManualCheckStatus(activeTxRef);
+                      return;
+                    }
+                    showToast('Complete payment in Step 2 to unlock Access Ready.');
+                    const target =
+                      document.getElementById('mpesa-phone-input') ||
+                      document.getElementById('checkout-payment-section');
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                };
+
                 return (
                   <div
                     key={s.num}
@@ -829,15 +902,11 @@ export function CheckoutPage({
                   >
                     <button
                       type="button"
-                      disabled={!isClickableDetails}
-                      onClick={() => {
-                        if (isClickableDetails) {
-                          document.getElementById('checkout-full-name')?.focus();
-                        }
-                      }}
+                      disabled={!canClick}
+                      onClick={handleStepClick}
                       aria-current={active ? 'step' : undefined}
                       className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
-                        isClickableDetails ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                        canClick ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                       } ${
                         done
                           ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/25'
@@ -1179,7 +1248,7 @@ export function CheckoutPage({
                   </section>
 
                   {/* 4. Lazy-Loaded Payment Interface */}
-                  <section aria-label="Payment details">
+                  <section id="checkout-payment-section" aria-label="Payment details">
                     <Suspense
                       fallback={
                         <div className="bg-[#F5F5F7] border border-black/[0.08] rounded-2xl p-5 space-y-3 animate-pulse">

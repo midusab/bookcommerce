@@ -498,7 +498,7 @@ export async function streamPaymentStatus(req: Request, res: Response): Promise<
       void queryMpesaStkPushStatus(txRef).catch(() => {
         // Keep stream open; webhook or next check will resolve
       });
-    }, 3000);
+    }, 4500);
   }
 
   pingTimer = setInterval(() => {
