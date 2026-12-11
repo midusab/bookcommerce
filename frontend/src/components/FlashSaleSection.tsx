@@ -47,11 +47,7 @@ export function FlashSaleSection({
     const book = getBookById(deal.bookId);
     if (!book) return null;
     const edition = book.editions[deal.format];
-    const claimedPercent = Math.min(
-      95,
-      Math.max(15, Math.round(((deal.totalAllocation - deal.itemsLeft) / deal.totalAllocation) * 100))
-    );
-    return { deal, book, edition, claimedPercent };
+    return { deal, book, edition };
   }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
   if (flashEntries.length === 0) {
@@ -109,7 +105,7 @@ export function FlashSaleSection({
         {/* Deal Cards Strip (Horizontal scroll on mobile, 5-up grid on desktop) */}
         <div className="p-4 sm:p-5 bg-white">
           <div className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible">
-            {flashEntries.map(({ deal, book, edition, claimedPercent }, idx) => {
+            {flashEntries.map(({ deal, book, edition }, idx) => {
               const dealKey = `${book.id}:${deal.format}`;
               const isAdding = addingKey === dealKey;
 
@@ -177,33 +173,7 @@ export function FlashSaleSection({
                       </div>
                     </div>
 
-                    <div className="space-y-2.5">
-                      {/* Jumia-style remaining stock bar */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-[#515154] tabular-nums">
-                          <span>{deal.itemsLeft} copies left</span>
-                          <span>{claimedPercent}% claimed</span>
-                        </div>
-                        <div
-                          role="progressbar"
-                          aria-label={`${deal.itemsLeft} copies remaining`}
-                          aria-valuenow={claimedPercent}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          className="h-1.5 w-full bg-[#F5F5F7] rounded-full overflow-hidden"
-                        >
-                          <div
-                            className={`h-full bg-[#1E90FF] rounded-full transition-all duration-300 ${
-                              claimedPercent >= 84
-                                ? 'w-5/6'
-                                : claimedPercent >= 74
-                                  ? 'w-3/4'
-                                  : 'w-2/3'
-                            }`}
-                          />
-                        </div>
-                      </div>
-
+                    <div className="pt-1">
                       <button
                         type="button"
                         disabled={isAdding}
@@ -219,7 +189,7 @@ export function FlashSaleSection({
                         className="w-full h-9 px-3 liquid-cta-blue rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
                       >
                         <ShoppingCart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                        <span>{isAdding ? 'Adding...' : `Buy ${edition.label}`}</span>
+                        <span>{isAdding ? 'Adding...' : 'Add to Cart'}</span>
                       </button>
                     </div>
                   </div>

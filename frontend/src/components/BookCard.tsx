@@ -1,16 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import {
-  BookOpen,
-  Check,
-  Eye,
-  FileText,
-  Heart,
-  ShoppingCart,
-  Sparkles,
-  Star,
-  Tablet,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Heart, Plus, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -23,19 +12,11 @@ interface BookCardProps {
   recommendationNote?: string;
 }
 
-const FORMATS: BookFormat[] = ['epub', 'pdf'];
-
-const FORMAT_ICONS: Record<BookFormat, typeof Tablet> = {
-  epub: Tablet,
-  pdf: FileText,
-};
-
 export function BookCard({
   book,
   onSelect,
   onOpenCart,
   defaultFormat = 'epub',
-  recommendationNote,
 }: BookCardProps) {
   const {
     isInWishlist,
@@ -43,17 +24,11 @@ export function BookCard({
     getReviewsForBook,
     addToCart,
     formatBookAmount,
-    selectedCurrency,
     getAlgorithmicPriceForBook,
   } = useStore();
-  const cardInstanceId = useId();
-  const [selectedFormat, setSelectedFormat] = useState<BookFormat>(defaultFormat);
+
   const [justAdded, setJustAdded] = useState(false);
   const addedTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setSelectedFormat(defaultFormat);
-  }, [defaultFormat]);
 
   useEffect(() => {
     return () => {
@@ -64,34 +39,28 @@ export function BookCard({
   }, []);
 
   const saved = isInWishlist(book.id);
-  const edition = book.editions[selectedFormat];
-  const algorithmicPrice = getAlgorithmicPriceForBook(book, selectedFormat);
+  const algorithmicPrice = getAlgorithmicPriceForBook(book, defaultFormat);
   const effectiveKesPrice = algorithmicPrice.finalKesPrice;
   const bookReviews = getReviewsForBook(book.id);
   const avgRating =
     bookReviews.length > 0
       ? (bookReviews.reduce((s, r) => s + r.rating, 0) / bookReviews.length).toFixed(1)
-      : '5.0';
+      : null;
 
   const handleQuickAdd = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    await addToCart(book.id, selectedFormat);
+    await addToCart(book.id, defaultFormat);
     setJustAdded(true);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
     }
-    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1600);
-    if (onOpenCart) {
-      onOpenCart();
-    }
+    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1500);
+    onOpenCart?.();
   };
 
   return (
-    <motion.article
-      whileHover={{ y: -6 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="group h-full flex flex-col bg-white border border-black/[0.08] rounded-2xl overflow-hidden shadow-[0_10px_24px_-12px_rgba(30,20,10,0.16)] hover:shadow-[0_20px_36px_-14px_rgba(30,20,10,0.24)] transition-shadow"
-    >
+    <article className="group h-full flex flex-col bg-white rounded-2xl border border-black/[0.07] hover:border-[#1E90FF]/40 hover:shadow-[0_14px_30px_-14px_rgba(30,144,255,0.2)] transition-all duration-200 overflow-hidden">
+      {/* Clean Cover Image */}
       <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
         <a
           href={`/books/${book.slug}`}
@@ -100,25 +69,21 @@ export function BookCard({
             e.preventDefault();
             onSelect(book);
           }}
-          className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1E90FF]"
-          aria-label={`View details for ${book.title} by ${book.author}`}
+          className="w-full h-full block cursor-pointer"
+          aria-label={`View ${book.title} by ${book.author}`}
         >
           <BookImage
             src={book.coverImage}
             alt={`${book.title} by ${book.author}`}
             title={book.title}
             author={book.author}
-            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
         </a>
 
         {algorithmicPrice.discountPercent > 0 && (
-          <span
-            title={algorithmicPrice.reasons.join(' · ')}
-            className="absolute top-2.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#1873CC] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
-          >
-            <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-            <span>-{algorithmicPrice.discountPercent}%</span>
+          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-[#1E90FF] text-white text-[11px] font-semibold tabular-nums shadow-xs">
+            -{algorithmicPrice.discountPercent}%
           </span>
         )}
 
@@ -126,29 +91,31 @@ export function BookCard({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            toggleWishlist(book.id, selectedFormat);
+            toggleWishlist(book.id, defaultFormat);
           }}
           aria-label={saved ? `Remove ${book.title} from wishlist` : `Save ${book.title} to wishlist`}
-          className="absolute top-2.5 right-2.5 z-10 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
+          className={`absolute top-2.5 right-2.5 w-8 h-8 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-sm border border-black/[0.08] transition-all cursor-pointer ${
+            saved ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+          }`}
         >
           <Heart
-            className={`w-4 h-4 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : 'text-[#515154]'}`}
-            strokeWidth={1.75}
+            className={`w-3.5 h-3.5 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : 'text-[#515154]'}`}
+            strokeWidth={2}
           />
         </button>
       </div>
 
+      {/* Minimal, Scannable Product Info */}
       <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#6E6E73]">
-            <span className="truncate">
-              {book.category} · {book.author}
-            </span>
-            <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
-              <Star className="w-3 h-3 fill-[#B45309] text-[#B45309]" />
-              <span className="font-medium text-[#1D1D1F]">{avgRating}</span>
-              <span>({bookReviews.length})</span>
-            </span>
+            <span className="truncate">{book.category}</span>
+            {avgRating && (
+              <span className="inline-flex items-center gap-0.5 shrink-0 tabular-nums font-medium text-[#1D1D1F]">
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                {avgRating}
+              </span>
+            )}
           </div>
 
           <a
@@ -158,122 +125,49 @@ export function BookCard({
               e.preventDefault();
               onSelect(book);
             }}
-            className="text-left block w-full cursor-pointer space-y-1"
+            className="block cursor-pointer"
           >
-            <h3 className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors leading-snug line-clamp-2 min-h-[2.5rem]">
+            <h3 className="font-serif text-[15px] font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors leading-snug line-clamp-2 min-h-[2.4rem]">
               {book.title}
             </h3>
-            <p className="text-xs text-[#515154] line-clamp-2 min-h-[2.25rem] leading-relaxed">
-              {book.tagline}
-            </p>
           </a>
-          {recommendationNote && (
-            <p className="text-[11px] text-[#1873CC] font-medium pt-0.5 line-clamp-1">
-              {recommendationNote}
-            </p>
-          )}
+
+          <p className="text-xs text-[#6E6E73] truncate">{book.author}</p>
         </div>
 
-        {/* Interactive EPUB / PDF Switcher + Balanced Centered CTAs */}
-        <div className="space-y-2.5 pt-2.5 border-t border-black/[0.06]">
-          <div
-            role="group"
-            aria-label={`Select format for ${book.title}`}
-            className="grid grid-cols-2 gap-1 p-1 bg-[#F5F5F7] border border-black/[0.05] rounded-xl"
-          >
-            {FORMATS.map((fmt) => {
-              const active = selectedFormat === fmt;
-              const FormatIcon = FORMAT_ICONS[fmt];
-              return (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => setSelectedFormat(fmt)}
-                  className={`relative py-1.5 px-2 text-xs font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap tabular-nums ${
-                    active
-                      ? 'text-[#1D1D1F]'
-                      : 'text-[#515154] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId={`card-format-${book.id}-${cardInstanceId}`}
-                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                      className="absolute inset-0 bg-white rounded-lg shadow-xs border border-black/[0.06]"
-                    />
-                  )}
-                  <FormatIcon className="relative z-10 w-3.5 h-3.5 shrink-0" />
-                  <span className="relative z-10">{book.editions[fmt].label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
-            <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" />
-              <span>Read in MeLibrary</span>
+        {/* Clean Price + Single Quick Add Action */}
+        <div className="pt-2.5 border-t border-black/[0.06] flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-1.5 min-w-0 tabular-nums">
+            <span className="text-[15px] font-bold text-[#1D1D1F]">
+              {formatBookAmount(effectiveKesPrice)}
             </span>
-            <motion.span
-              key={`${selectedFormat}-${selectedCurrency}-${effectiveKesPrice}`}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="inline-flex items-baseline gap-1.5 tabular-nums"
-            >
-              {algorithmicPrice.discountPercent > 0 && (
-                <span className="text-xs text-[#6E6E73] line-through">
-                  {formatBookAmount(algorithmicPrice.baseKesPrice)}
-                </span>
-              )}
-              <span className="text-base font-semibold text-[#1D1D1F]">
-                {formatBookAmount(effectiveKesPrice)}
+            {algorithmicPrice.discountPercent > 0 && (
+              <span className="text-[11px] text-[#86868B] line-through">
+                {formatBookAmount(algorithmicPrice.baseKesPrice)}
               </span>
-            </motion.span>
+            )}
           </div>
-          {algorithmicPrice.reasons.length > 0 && (
-            <p className="text-[11px] text-[#15803D] font-medium truncate">
-              {algorithmicPrice.reasons[0]}
-            </p>
-          )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={`/books/${book.slug}`}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                onSelect(book);
-              }}
-              className="min-h-[38px] px-2.5 py-1.5 border border-black/10 bg-[#F5F5F7] hover:bg-[#EBEBEF] text-[#1D1D1F] text-xs font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span>Details</span>
-            </a>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={handleQuickAdd}
-              aria-label={`Add ${book.title} (${edition.label}) to cart`}
-              title={`Add ${edition.label} — ${formatBookAmount(effectiveKesPrice)}`}
-              className="min-h-[38px] px-2.5 py-1.5 liquid-cta-blue rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {justAdded ? (
-                <>
-                  <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                  <span>Added</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>Add</span>
-                </>
-              )}
-            </motion.button>
-          </div>
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            aria-label={`Add ${book.title} to cart`}
+            className="h-8 px-3 liquid-cta-blue rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            {justAdded ? (
+              <>
+                <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                <span>Added</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                <span>Add</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 }

@@ -159,54 +159,31 @@ export function BasedOnReading({
           )}
 
           {recommendations.length > 0 && (
-            <div className="space-y-5">
-              {/* #1 Editorial Spotlight Pick */}
-              <motion.div
-                key={`spot-${recommendations[0].book.id}-${focusBookId || 'all'}`}
-                layout
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <RecommendationCard
-                  book={recommendations[0].book}
-                  reason={recommendations[0].reason}
-                  defaultFormat={recommendations[0].recommendedFormat}
-                  variant="spotlight"
-                  onSelect={onSelectBook}
-                  onOpenCart={onOpenCart}
-                />
-              </motion.div>
-
-              {/* 2-Column Horizontal Editorial Companion Picks */}
-              {recommendations.length > 1 && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {recommendations.slice(1).map((rec, idx) => (
-                    <motion.div
-                      key={`${rec.book.id}-${focusBookId || 'all'}`}
-                      layout
-                      initial={{ opacity: 0, y: 14 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.34,
-                        delay: (idx + 1) * 0.05,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
-                      className="h-full"
-                    >
-                      <RecommendationCard
-                        book={rec.book}
-                        reason={rec.reason}
-                        defaultFormat={rec.recommendedFormat}
-                        rank={idx + 2}
-                        variant="horizontal"
-                        onSelect={onSelectBook}
-                        onOpenCart={onOpenCart}
-                      />
-                    </motion.div>
-                  ))}
-                </div>
-              )}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {recommendations.slice(0, 4).map((rec, idx) => (
+                <motion.div
+                  key={`${rec.book.id}-${focusBookId || 'all'}`}
+                  layout
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.28,
+                    delay: idx * 0.04,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="h-full"
+                >
+                  <RecommendationCard
+                    book={rec.book}
+                    reason={rec.reason}
+                    defaultFormat={rec.recommendedFormat}
+                    rank={idx + 1}
+                    variant="horizontal"
+                    onSelect={onSelectBook}
+                    onOpenCart={onOpenCart}
+                  />
+                </motion.div>
+              ))}
             </div>
           )}
         </div>
