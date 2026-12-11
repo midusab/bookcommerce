@@ -475,121 +475,42 @@ function BookstoreShell() {
                   </div>
                 </div>
 
-                {/* Single Clean Category Bar */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 border-b border-black/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('All');
-                      setCurrentPage(1);
-                    }}
-                    className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      selectedCategory === 'All'
-                        ? 'text-white'
-                        : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    {selectedCategory === 'All' && (
-                      <motion.span
-                        layoutId="catalog-category-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 liquid-cta-blue rounded-xl"
-                      />
-                    )}
-                    <Layers className="relative z-10 w-3.5 h-3.5" />
-                    <span className="relative z-10">All</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('Trending');
-                      setCurrentPage(1);
-                    }}
-                    className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      selectedCategory === 'Trending'
-                        ? 'text-white'
-                        : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    {selectedCategory === 'Trending' && (
-                      <motion.span
-                        layoutId="catalog-category-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 liquid-cta-blue rounded-xl"
-                      />
-                    )}
-                    <TrendingUp className="relative z-10 w-3.5 h-3.5" />
-                    <span className="relative z-10">Trending</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('New Additions');
-                      setCurrentPage(1);
-                    }}
-                    className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      selectedCategory === 'New Additions'
-                        ? 'text-white'
-                        : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    {selectedCategory === 'New Additions' && (
-                      <motion.span
-                        layoutId="catalog-category-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 liquid-cta-blue rounded-xl"
-                      />
-                    )}
-                    <Flame className="relative z-10 w-3.5 h-3.5" />
-                    <span className="relative z-10">New</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('Recommended');
-                      setCurrentPage(1);
-                    }}
-                    className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      selectedCategory === 'Recommended'
-                        ? 'text-white'
-                        : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    {selectedCategory === 'Recommended' && (
-                      <motion.span
-                        layoutId="catalog-category-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 liquid-cta-blue rounded-xl"
-                      />
-                    )}
-                    <Sparkles className="relative z-10 w-3.5 h-3.5" />
-                    <span className="relative z-10">For You</span>
-                  </button>
-                  {catalogCategories.map((cat) => {
-                    const Icon = CATEGORY_ICONS[cat] ?? BookOpen;
+                {/* Google Material Design 3 Filter Chips */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {(
+                    [
+                      { id: 'All' as const, label: 'All', Icon: Layers },
+                      { id: 'Trending' as const, label: 'Trending', Icon: TrendingUp },
+                      { id: 'New Additions' as const, label: 'New', Icon: Flame },
+                      { id: 'Recommended' as const, label: 'For you', Icon: Sparkles },
+                      ...catalogCategories.map((cat) => ({
+                        id: cat,
+                        label: cat,
+                        Icon: CATEGORY_ICONS[cat] ?? BookOpen,
+                      })),
+                    ] as const
+                  ).map(({ id, label, Icon }) => {
+                    const active = selectedCategory === id;
                     return (
                       <button
-                        key={cat}
+                        key={id}
                         type="button"
                         onClick={() => {
-                          setSelectedCategory(cat);
+                          setSelectedCategory(id);
                           setCurrentPage(1);
                         }}
-                        className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          selectedCategory === cat
-                            ? 'text-white'
-                            : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
+                        className={`inline-flex items-center gap-1.5 h-9 px-4 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[#EAF4FF] border-[#1E90FF]/40 text-[#1873CC] font-semibold'
+                            : 'bg-white border-[#DADCE0] text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124]'
                         }`}
                       >
-                        {selectedCategory === cat && (
-                          <motion.span
-                            layoutId="catalog-category-pill"
-                            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                            className="absolute inset-0 liquid-cta-blue rounded-xl"
-                          />
+                        {active ? (
+                          <Check className="w-3.5 h-3.5 text-[#1873CC]" strokeWidth={2.5} />
+                        ) : (
+                          <Icon className="w-3.5 h-3.5" />
                         )}
-                        <Icon className="relative z-10 w-3.5 h-3.5" />
-                        <span className="relative z-10">{cat}</span>
+                        <span>{label}</span>
                       </button>
                     );
                   })}
@@ -671,29 +592,29 @@ function BookstoreShell() {
                     {totalPages > 1 && (
                       <nav
                         aria-label="Catalog pagination"
-                        className="pt-6 border-t border-black/[0.08] flex items-center justify-center gap-2"
+                        className="pt-8 flex items-center justify-center gap-1.5"
                       >
                         <button
                           type="button"
                           disabled={safeCurrentPage === 1}
                           onClick={() => handlePageChange(safeCurrentPage - 1)}
-                          className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-[#F5F5F7] border border-black/10 rounded-xl text-xs font-medium text-[#1D1D1F] hover:bg-black/[0.06] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-4 h-9 rounded-full border border-[#DADCE0] bg-white text-xs font-medium text-[#202124] hover:bg-[#F1F3F4] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                         >
                           <ChevronLeft className="w-4 h-4" />
                           <span>Previous</span>
                         </button>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1">
                           {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
                             <button
                               key={page}
                               type="button"
                               onClick={() => handlePageChange(page)}
                               aria-current={page === safeCurrentPage ? 'page' : undefined}
-                              className={`w-10 h-10 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                              className={`w-9 h-9 rounded-full text-xs font-medium tabular-nums transition-colors cursor-pointer ${
                                 page === safeCurrentPage
-                                  ? 'liquid-cta-blue'
-                                  : 'bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] hover:bg-black/[0.06]'
+                                  ? 'bg-[#1E90FF] text-white'
+                                  : 'text-[#5F6368] hover:bg-[#F1F3F4]'
                               }`}
                             >
                               {page}
@@ -705,7 +626,7 @@ function BookstoreShell() {
                           type="button"
                           disabled={safeCurrentPage === totalPages}
                           onClick={() => handlePageChange(safeCurrentPage + 1)}
-                          className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-[#F5F5F7] border border-black/10 rounded-xl text-xs font-medium text-[#1D1D1F] hover:bg-black/[0.06] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-4 h-9 rounded-full border border-[#DADCE0] bg-white text-xs font-medium text-[#202124] hover:bg-[#F1F3F4] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                         >
                           <span>Next</span>
                           <ChevronRight className="w-4 h-4" />

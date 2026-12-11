@@ -57,54 +57,42 @@ export function FlashSaleSection({
   return (
     <section
       aria-labelledby="flash-sales-heading"
-      className="w-full px-4 sm:px-6 lg:px-10 pt-5 md:pt-7 pb-3 bg-white"
+      className="w-full px-4 sm:px-6 lg:px-10 py-6 bg-white"
     >
-      <div className="rounded-2xl border border-black/[0.08] bg-white shadow-[0_14px_34px_-14px_rgba(15,23,42,0.1)] overflow-hidden">
-        {/* Dodger Blue Flash Sales Top Strip */}
-        <div className="bg-gradient-to-r from-[#1873CC] to-[#1E90FF] text-white px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Zap className="w-5 h-5 fill-white text-white shrink-0" aria-hidden="true" />
+      <div className="rounded-[28px] border border-[#E8EAED] bg-[#F8F9FA] p-5 sm:p-7 space-y-5">
+        {/* Google Store Clean Deals Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <h2
               id="flash-sales-heading"
-              className="font-serif text-lg sm:text-xl font-semibold tracking-tight whitespace-nowrap"
+              className="text-xl sm:text-2xl font-semibold text-[#202124] tracking-tight whitespace-nowrap"
             >
-              Flash Sales
+              Limited-time deals
             </h2>
-          </div>
-
-          <div
-            aria-label={`Time left ${timeParts.hours} hours ${timeParts.minutes} minutes ${timeParts.seconds} seconds`}
-            className="flex items-center gap-2 text-xs sm:text-sm font-medium tabular-nums"
-          >
-            <span className="text-white/90 whitespace-nowrap">Time Left:</span>
-            <div className="inline-flex items-center gap-1 font-mono font-semibold">
-              <span className="px-2 py-0.5 rounded-md bg-white/15 border border-white/20">
-                {timeParts.hours}h
+            <span
+              aria-label={`Time left ${timeParts.hours} hours ${timeParts.minutes} minutes ${timeParts.seconds} seconds`}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF4FF] text-[#1873CC] text-xs font-medium tabular-nums"
+            >
+              <Zap className="w-3.5 h-3.5 fill-[#1E90FF] text-[#1E90FF] shrink-0" aria-hidden="true" />
+              <span>
+                Ends in {timeParts.hours}h {timeParts.minutes}m {timeParts.seconds}s
               </span>
-              <span aria-hidden="true">:</span>
-              <span className="px-2 py-0.5 rounded-md bg-white/15 border border-white/20">
-                {timeParts.minutes}m
-              </span>
-              <span aria-hidden="true">:</span>
-              <span className="px-2 py-0.5 rounded-md bg-white/15 border border-white/20">
-                {timeParts.seconds}s
-              </span>
-            </div>
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-white hover:text-white/90 hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex items-center gap-1 text-sm font-medium text-[#1873CC] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>See All</span>
+            <span>See all</span>
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Deal Cards Strip (Horizontal scroll on mobile, 5-up grid on desktop) */}
-        <div className="p-4 sm:p-5 bg-white">
-          <div className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible">
+        {/* Clean 5-Column Deal Cards */}
+        <div>
+          <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:gap-5 lg:overflow-visible">
             {flashEntries.map(({ deal, book, edition }, idx) => {
               const dealKey = `${book.id}:${deal.format}`;
               const isAdding = addingKey === dealKey;
@@ -112,11 +100,11 @@ export function FlashSaleSection({
               return (
                 <motion.article
                   key={dealKey}
-                  whileHover={{ y: -3 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="snap-start w-[172px] sm:w-[196px] lg:w-auto h-full shrink-0 rounded-xl border border-black/[0.08] bg-white hover:shadow-[0_14px_28px_-12px_rgba(15,23,42,0.16)] transition-shadow overflow-hidden flex flex-col"
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+                  className="snap-start w-[172px] sm:w-[196px] lg:w-auto h-full shrink-0 rounded-2xl border border-[#E8EAED] bg-white p-3 hover:shadow-[0_4px_12px_rgba(60,64,67,0.12)] transition-shadow flex flex-col gap-3"
                 >
-                  <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
+                  <div className="relative aspect-[3/4] rounded-xl bg-[#F1F3F4] overflow-hidden shrink-0">
                     <a
                       href={`/books/${book.slug}`}
                       onClick={(e) => {
@@ -144,7 +132,7 @@ export function FlashSaleSection({
                     </span>
                   </div>
 
-                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                  <div className="flex-1 flex flex-col justify-between gap-2.5">
                     <div className="space-y-1">
                       <p className="text-[11px] text-[#6E6E73] truncate">
                         {book.author} · {edition.label}
@@ -186,7 +174,7 @@ export function FlashSaleSection({
                             setAddingKey(null);
                           }
                         }}
-                        className="w-full h-9 px-3 liquid-cta-blue rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                        className="w-full h-8 px-3 liquid-cta-blue rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
                       >
                         <ShoppingCart className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                         <span>{isAdding ? 'Adding...' : 'Add to Cart'}</span>

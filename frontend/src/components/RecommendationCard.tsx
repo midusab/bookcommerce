@@ -192,9 +192,9 @@ export function RecommendationCard({
     );
   }
 
-  // Horizontal Editorial Companion Card (distinct landscape geometry vs vertical 5-col Collection cards)
+  // Horizontal Material 3 Recommendation Card (distinct landscape geometry vs 5-col frameless covers)
   return (
-    <article className="group h-full rounded-2xl border border-black/[0.08] border-l-[3px] border-l-[#1873CC]/60 bg-white p-3.5 sm:p-4 flex items-stretch gap-4 hover:border-l-[#1873CC] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.14)] transition-all">
+    <article className="group h-full rounded-2xl border border-[#E8EAED] bg-white p-4 flex items-stretch gap-4 hover:border-[#DADCE0] hover:shadow-[0_2px_8px_rgba(60,64,67,0.12)] transition-all">
       {/* Left Cover with Spine & Pick Number */}
       <a
         href={`/books/${book.slug}`}
@@ -289,7 +289,7 @@ export function RecommendationCard({
             <button
               type="button"
               onClick={() => void handleQuickAdd()}
-              className="h-8 px-3 rounded-lg liquid-cta-blue text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="h-8 px-3.5 rounded-full liquid-cta-blue text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               {justAdded ? (
                 <>

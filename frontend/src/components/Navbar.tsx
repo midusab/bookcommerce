@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useScroll, useSpring } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   BookOpen,
@@ -175,13 +175,6 @@ export function Navbar({
     }
   };
 
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 260,
-    damping: 30,
-    restDelta: 0.001,
-  });
-
   const totalBagCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCatalogClick = () => {
@@ -220,10 +213,10 @@ export function Navbar({
             <span>MeLibrary</span>
           </a>
 
-          {/* Zone 2: Concise single-line nav links (Desktop) */}
+          {/* Zone 2: Google-style bottom-indicator nav tabs (Desktop) */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#515154] shrink-0"
+            className="hidden lg:flex items-center gap-6 h-full text-sm font-medium text-[#5F6368] shrink-0"
           >
             <a
               href="/"
@@ -232,52 +225,59 @@ export function Navbar({
                 e.preventDefault();
                 handleCatalogClick();
               }}
-              className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+              className={`relative h-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'home' || activeView === 'book'
-                  ? 'border-[#1D1D1F] text-[#1D1D1F]'
-                  : 'border-transparent hover:border-[#D2D2D7]'
+                  ? 'text-[#1873CC] font-semibold'
+                  : 'hover:text-[#202124]'
               }`}
             >
-              <BookOpen className="w-4 h-4" strokeWidth={1.75} />
-              <span>Catalog</span>
+              <span>Books</span>
+              {(activeView === 'home' || activeView === 'book') && (
+                <span className="absolute bottom-0 inset-x-0 h-[3px] rounded-t-full bg-[#1E90FF]" />
+              )}
             </a>
             <button
               id="nav-my-library"
               type="button"
               onClick={() => onNavigate('orders')}
-              className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+              className={`relative h-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'orders'
-                  ? 'border-[#1D1D1F] text-[#1D1D1F]'
-                  : 'border-transparent hover:border-[#D2D2D7]'
+                  ? 'text-[#1873CC] font-semibold'
+                  : 'hover:text-[#202124]'
               }`}
             >
-              <Library className="w-4 h-4" strokeWidth={1.75} />
               <span>My Library</span>
+              {activeView === 'orders' && (
+                <span className="absolute bottom-0 inset-x-0 h-[3px] rounded-t-full bg-[#1E90FF]" />
+              )}
             </button>
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => onNavigate('admin')}
-                className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
+                className={`relative h-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeView === 'admin'
-                    ? 'border-[#1E90FF] text-[#1873CC]'
-                    : 'border-transparent hover:border-[#D2D2D7]'
+                    ? 'text-[#1873CC] font-semibold'
+                    : 'hover:text-[#202124]'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" strokeWidth={1.75} />
                 <span>Admin</span>
+                {activeView === 'admin' && (
+                  <span className="absolute bottom-0 inset-x-0 h-[3px] rounded-t-full bg-[#1E90FF]" />
+                )}
               </button>
             )}
           </nav>
 
-          {/* Zone 2B: Fast Instant Search Bar (Desktop & Tablet) */}
-          <div ref={searchContainerRef} className="hidden md:block relative flex-1 max-w-md min-w-[180px]">
+          {/* Zone 2B: Iconic Google Pill Search Bar */}
+          <div ref={searchContainerRef} className="hidden md:block relative flex-1 max-w-lg min-w-[200px]">
             <label htmlFor="navbar-book-search" className="sr-only">
               Search books by title, author, category, or ISBN
             </label>
             <div className="relative">
               <Search
-                className="w-4 h-4 text-[#6E6E73] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                className="w-4 h-4 text-[#5F6368] pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
                 aria-hidden="true"
               />
               <input
@@ -295,8 +295,8 @@ export function Navbar({
                   setSearchFocused(true);
                 }}
                 onKeyDown={handleSearchKeyDown}
-                placeholder="Search title, author, category, ISBN..."
-                className="w-full h-10 pl-10 pr-16 liquid-glass-input rounded-xl text-sm"
+                placeholder="Search books, authors, or topics"
+                className="w-full h-11 pl-11 pr-12 liquid-glass-input rounded-full text-sm"
               />
               {searchQuery ? (
                 <button
@@ -306,14 +306,14 @@ export function Navbar({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center rounded-md text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-full text-[#5F6368] hover:text-[#202124] hover:bg-black/[0.06] cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               ) : (
                 <kbd
                   aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono font-medium text-[#6E6E73] bg-[#F5F5F7] border border-black/[0.08] rounded-md"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono font-medium text-[#5F6368] bg-white border border-black/[0.1] rounded"
                 >
                   /
                 </kbd>
@@ -402,51 +402,19 @@ export function Navbar({
             </AnimatePresence>
           </div>
 
-          {/* Zone 3: Account, Wishlist & Cart controls + Mobile Menu */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (user) {
-                  onNavigate('account');
-                } else {
-                  onOpenSignIn();
-                }
-              }}
-              aria-label={user ? `Account (${user.displayName || 'Reader'})` : 'Sign In'}
-              title={user ? user.displayName || 'Account' : 'Sign In'}
-              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
-                activeView === 'account'
-                  ? 'bg-[#EAF4FF] border-[#1E90FF]/35 text-[#1873CC]'
-                  : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
-              }`}
-            >
-              {user?.photoURL ? (
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName || 'Account'}
-                  referrerPolicy="no-referrer"
-                  className="w-6 h-6 rounded-full object-cover border border-black/15"
-                />
-              ) : (
-                <User
-                  className={`w-4 h-4 ${user ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`}
-                  strokeWidth={1.75}
-                />
-              )}
-            </button>
-
+          {/* Zone 3: Google-style circular icon actions + Sign In pill */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" strokeWidth={1.75} />
+                <Sun className="w-[18px] h-[18px] text-amber-400" strokeWidth={1.9} />
               ) : (
-                <Moon className="w-4 h-4" strokeWidth={1.75} />
+                <Moon className="w-[18px] h-[18px]" strokeWidth={1.9} />
               )}
             </button>
 
@@ -454,19 +422,19 @@ export function Navbar({
               type="button"
               onClick={() => onNavigate('wishlist')}
               aria-label={`Wishlist, ${wishlist.length} saved items`}
-              title="Wishlist"
-              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
+              title="Saved books"
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-full transition-colors cursor-pointer ${
                 activeView === 'wishlist'
-                  ? 'bg-[#EAF4FF] border-[#1E90FF]/35 text-[#1873CC]'
-                  : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
+                  ? 'bg-[#EAF4FF] text-[#1873CC]'
+                  : 'text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124]'
               }`}
             >
               <Heart
-                className={`w-4 h-4 ${activeView === 'wishlist' ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`}
-                strokeWidth={1.75}
+                className={`w-[18px] h-[18px] ${activeView === 'wishlist' ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`}
+                strokeWidth={1.9}
               />
               {wishlist.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#1E90FF] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#1E90FF] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {wishlist.length}
                 </span>
               )}
@@ -477,32 +445,58 @@ export function Navbar({
               type="button"
               onClick={onOpenCart}
               aria-label={`Cart, ${totalBagCount} items`}
-              title="Cart"
-              className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-blue rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
+              title="Shopping cart"
+              className="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124] transition-colors cursor-pointer"
             >
-              <ShoppingCart className="w-4 h-4" strokeWidth={1.75} />
+              <ShoppingCart className="w-[18px] h-[18px]" strokeWidth={1.9} />
               {totalBagCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1D1D1F] border border-white text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#1E90FF] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {totalBagCount}
                 </span>
               )}
             </button>
 
+            {user ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('account')}
+                aria-label={`Account (${user.displayName || 'Reader'})`}
+                title={user.displayName || 'Account'}
+                className="ml-1 inline-flex items-center justify-center w-10 h-10 rounded-full hover:bg-[#F1F3F4] transition-colors cursor-pointer"
+              >
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'Account'}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full object-cover ring-2 ring-[#1E90FF]/25"
+                  />
+                ) : (
+                  <span className="w-8 h-8 rounded-full bg-[#1E90FF] text-white text-xs font-semibold inline-flex items-center justify-center">
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenSignIn}
+                className="ml-1 hidden sm:inline-flex items-center justify-center h-9 px-5 liquid-cta-blue rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Sign in
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open mobile navigation menu"
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 bg-[#F5F5F7] border border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] rounded-xl transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full text-[#5F6368] hover:bg-[#F1F3F4] transition-colors cursor-pointer"
             >
-              <Menu className="w-4 h-4" strokeWidth={1.75} />
+              <Menu className="w-5 h-5" strokeWidth={1.9} />
             </button>
           </div>
         </div>
-        <motion.div
-          aria-hidden="true"
-          style={{ scaleX }}
-          className="h-[2px] bg-[#1E90FF] origin-left"
-        />
       </header>
 
       {/* Mobile Navigation Drawer */}
