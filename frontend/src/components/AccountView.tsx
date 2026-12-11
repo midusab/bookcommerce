@@ -19,7 +19,6 @@ interface AccountViewProps {
   onSelectBook: (book: Book) => void;
   onNavigateOrders: () => void;
   onNavigateAdmin?: () => void;
-  onStartTour?: () => void;
   onSubscribeAudioPass?: (planId: AudioPlanId) => void;
 }
 
@@ -27,7 +26,6 @@ export function AccountView({
   onSelectBook,
   onNavigateOrders,
   onNavigateAdmin,
-  onStartTour,
   onSubscribeAudioPass,
 }: AccountViewProps) {
   const {
@@ -119,16 +117,6 @@ export function AccountView({
               >
                 My Library
               </button>
-              {onStartTour && (
-                <button
-                  type="button"
-                  onClick={onStartTour}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#EAF4FF] border border-[#1E90FF]/25 hover:bg-[#DCEBFF] text-[#1873CC] text-sm font-medium rounded-xl transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Website Tour</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={signOutUser}

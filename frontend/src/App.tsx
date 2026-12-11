@@ -200,15 +200,6 @@ function BookstoreShell() {
     }
   };
 
-  const handleReplayTour = () => {
-    if (activeView !== 'home') {
-      navigateTo('home');
-    }
-    window.setTimeout(() => {
-      setTourOpen(true);
-    }, 180);
-  };
-
   // Footer newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
@@ -699,7 +690,6 @@ function BookstoreShell() {
                 onSelectBook={handleSelectBook}
                 onNavigateOrders={() => navigateTo('orders')}
                 onNavigateAdmin={() => navigateTo('admin')}
-                onStartTour={handleReplayTour}
                 onSubscribeAudioPass={handleSubscribeAudioPass}
               />
             )}

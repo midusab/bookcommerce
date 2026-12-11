@@ -109,7 +109,7 @@ export function OnboardingTour({
       title: 'Fast 3-Step Checkout',
       description:
         'Add titles to your bag and check out in seconds via Safaricom M-Pesa STK Push or international card with real-time payment verification and instant access.',
-      tip: 'You can replay this tour anytime from your Reader Account page.',
+      tip: 'Enjoy instant access to your books and personalized recommendations anytime.',
       targetSelector: '#nav-cart-button',
       icon: ShoppingCart,
     },
