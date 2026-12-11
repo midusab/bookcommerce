@@ -13,7 +13,6 @@ import {
   List,
   Loader2,
   Lock,
-  RefreshCw,
   Search,
   Sparkles,
   StickyNote,
@@ -70,10 +69,6 @@ function isOrderUnlocked(status: OrderStatus): boolean {
   );
 }
 
-function isOrderPending(status: OrderStatus): boolean {
-  return status === 'PENDING' || status === 'PROCESSING';
-}
-
 export function OrdersView({
   onBrowseCatalog,
   onSelectBook,
@@ -92,7 +87,6 @@ export function OrdersView({
     hasPdfExportForBook,
     audioSubscription,
     formatBookAmount,
-    pollPaymentStatus,
     showToast,
   } = useStore();
 
@@ -101,7 +95,6 @@ export function OrdersView({
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [viewMode, setViewMode] = useState<ShelfViewMode>('shelf');
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-  const [checkingTxRef, setCheckingTxRef] = useState<string | null>(null);
   const [audioModalOpen, setAudioModalOpen] = useState(false);
   const [readerRefreshTick, setReaderRefreshTick] = useState(0);
   const [activeReaderBook, setActiveReaderBook] = useState<{
@@ -161,12 +154,6 @@ export function OrdersView({
 
     return Array.from(byId.values()).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
   }, [orders, hasPdfExportForBook, readerRefreshTick]);
-
-  // Pending payments (kept separate from the clean bookshelf)
-  const pendingOrders = useMemo(
-    () => orders.filter((o) => isOrderPending(o.status)),
-    [orders]
-  );
 
   // Genres present in the user's library
   const ownedGenres = useMemo(() => {
@@ -236,24 +223,6 @@ export function OrdersView({
       showToast(err instanceof Error ? err.message : 'Unable to export PDF.');
     } finally {
       setDownloadingKey(null);
-    }
-  };
-
-  const handleCheckStatus = async (txRef: string) => {
-    setCheckingTxRef(txRef);
-    try {
-      const res = await pollPaymentStatus(txRef);
-      if (res.order?.status === 'PAID') {
-        showToast('Payment confirmed — added to your library!');
-      } else if (res.order?.status === 'FAILED' || res.order?.status === 'CANCELLED') {
-        showToast(res.payment?.statusReason || 'Payment was cancelled or declined.');
-      } else {
-        showToast('Still awaiting payment confirmation.');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to check payment status.');
-    } finally {
-      setCheckingTxRef(null);
     }
   };
 
@@ -348,35 +317,6 @@ export function OrdersView({
           </div>
         )}
       </div>
-
-      {/* Discreet Pending Payment Strip (only visible if an M-Pesa/Card payment is awaiting confirmation) */}
-      {user && pendingOrders.length > 0 && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 text-[#1D1D1F]">
-            <Clock className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>
-              <strong>{pendingOrders.length}</strong>{' '}
-              {pendingOrders.length === 1 ? 'book purchase is' : 'book purchases are'} waiting for
-              payment confirmation.
-            </span>
-          </div>
-          {pendingOrders[0]?.transactionRef && (
-            <button
-              type="button"
-              disabled={checkingTxRef === pendingOrders[0].transactionRef}
-              onClick={() => void handleCheckStatus(pendingOrders[0].transactionRef!)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#1873CC] hover:bg-[#F5F5F7] cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${
-                  checkingTxRef === pendingOrders[0].transactionRef ? 'animate-spin' : ''
-                }`}
-              />
-              <span>Check Status</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Main Library Content */}
       {!user ? (
