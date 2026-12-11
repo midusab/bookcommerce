@@ -32,6 +32,12 @@ import {
   OnboardingTour,
 } from './components/OnboardingTour';
 import { SignInModal } from './components/SignInModal';
+import {
+  isFirstTimeSiteVisitor,
+  markGuestWelcomeSeen,
+  shouldShowGuestWelcome,
+  WelcomeModal,
+} from './components/WelcomeModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FlashSaleSection } from './components/FlashSaleSection';
 import { HeroShowcase } from './components/HeroShowcase';
@@ -143,6 +149,41 @@ function BookstoreShell() {
   const [legalPolicyOpen, setLegalPolicyOpen] = useState(false);
   const [acceptingFooterPolicy, setAcceptingFooterPolicy] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [welcomeIsFirstVisit, setWelcomeIsFirstVisit] = useState(true);
+
+  // Warmly welcome visitors who have never visited before or haven't created an account yet
+  useEffect(() => {
+    if (!authReady) return;
+    if (user) {
+      setWelcomeOpen(false);
+      return;
+    }
+    if (signInOpen || activeView === 'checkout' || activeView === 'admin') return;
+    if (!shouldShowGuestWelcome()) return;
+
+    setWelcomeIsFirstVisit(isFirstTimeSiteVisitor());
+    const timer = window.setTimeout(() => {
+      setWelcomeOpen(true);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [authReady, user, signInOpen, activeView]);
+
+  const handleDismissWelcome = () => {
+    markGuestWelcomeSeen();
+    setWelcomeOpen(false);
+  };
+
+  const handleExploreFromWelcome = () => {
+    markGuestWelcomeSeen();
+    setWelcomeOpen(false);
+    if (activeView !== 'home') {
+      navigateTo('home');
+    }
+    window.setTimeout(() => {
+      document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+    }, 180);
+  };
 
   // Automatically launch interactive tour the first time a newly signed-in user authenticates
   useEffect(() => {
@@ -1022,6 +1063,13 @@ function BookstoreShell() {
       <SignInModal
         open={signInOpen}
         onClose={() => setSignInOpen(false)}
+      />
+
+      <WelcomeModal
+        open={welcomeOpen}
+        isFirstVisit={welcomeIsFirstVisit}
+        onDismiss={handleDismissWelcome}
+        onExplore={handleExploreFromWelcome}
       />
 
       <LegalPolicyModal
