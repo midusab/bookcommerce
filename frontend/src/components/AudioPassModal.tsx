@@ -76,8 +76,8 @@ export function AudioPassModal({
           <ul className="space-y-1.5 text-xs text-[#3A3A3C] bg-[#F5F5F7] rounded-2xl px-4 py-3">
             {[
               'Listen to any book in your library',
-              'Choose speed (0.75x – 2x) and voice',
-              'Sleep timer & auto-play next page',
+              '8 clear male & female voices (US, UK & Kenyan)',
+              'Speed control, sleep timer & auto-play',
             ].map((perk) => (
               <li key={perk} className="flex items-center gap-2">
                 <Check className="w-3.5 h-3.5 text-[#C40007] shrink-0" strokeWidth={2.5} />

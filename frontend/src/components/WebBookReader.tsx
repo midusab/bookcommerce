@@ -45,6 +45,14 @@ import type { AudioSubscriptionStatusDto } from '../types/bookstore';
 import { PDF_EXPORT_FEE_KES, type AudioPlanId } from '../utils/pricingEngine';
 import { AudioPassModal } from './AudioPassModal';
 import {
+  cleanPdfTextForAudio,
+  getStudioVoiceById,
+  pickFallbackBrowserVoice,
+  splitIntoSpeechChunks,
+  STUDIO_AUDIO_VOICES,
+  type AudioVoiceGender,
+} from '../utils/audioVoices';
+import {
   formatReadingDuration,
   loadReaderBookData,
   loadReaderPrefs,
@@ -191,6 +199,11 @@ export function WebBookReader({
   const [ttsLoading, setTtsLoading] = useState(false);
   const [audioBarOpen, setAudioBarOpen] = useState(false);
   const [audioMenu, setAudioMenu] = useState<'voice' | 'timer' | null>(null);
+  const [voiceGenderFilter, setVoiceGenderFilter] = useState<'all' | AudioVoiceGender>('all');
+  const [audioProgress, setAudioProgress] = useState<{ current: number; duration: number }>({
+    current: 0,
+    duration: 0,
+  });
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [audioModalOpen, setAudioModalOpen] = useState(false);
   const [previewUsed, setPreviewUsed] = useState(false);
@@ -198,16 +211,27 @@ export function WebBookReader({
   const [sleepMinutes, setSleepMinutes] = useState<number>(0);
   const sleepTimerRef = useRef<number | null>(null);
   const previewTimerRef = useRef<number | null>(null);
-  const ttsSupported =
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioBlobCacheRef = useRef<Map<string, string>>(new Map());
+  const audioFetchAbortRef = useRef<AbortController | null>(null);
+  const playbackEngineRef = useRef<'neural' | 'browser'>('neural');
+  const speechSessionRef = useRef<number>(0);
+  const browserSpeechSupported =
     typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined';
+  const ttsSupported = typeof window !== 'undefined';
+
+  const activeStudioVoice = useMemo(
+    () => getStudioVoiceById(prefs.ttsVoiceName),
+    [prefs.ttsVoiceName]
+  );
 
   const hasActiveAudioPass = Boolean(
     audioSubscription.active || payload?.readerLicense?.audioSubscription?.active
   );
 
-  // Load browser speech synthesis voices for the Voice Picker
+  // Load browser speech synthesis voices (for seamless offline fallback)
   useEffect(() => {
-    if (!ttsSupported) return;
+    if (!browserSpeechSupported) return;
     const syncVoices = () => {
       const voices = window.speechSynthesis.getVoices();
       if (voices.length > 0) {
@@ -219,7 +243,23 @@ export function WebBookReader({
     return () => {
       window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
     };
-  }, [ttsSupported]);
+  }, [browserSpeechSupported]);
+
+  // Clean up audio element and cached Blob URLs on unmount
+  useEffect(() => {
+    const cache = audioBlobCacheRef.current;
+    return () => {
+      audioFetchAbortRef.current?.abort();
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current.src = '';
+      }
+      for (const url of cache.values()) {
+        URL.revokeObjectURL(url);
+      }
+      cache.clear();
+    };
+  }, []);
 
   // Refs for DOM & PDF.js lifecycle
   const readerRootRef = useRef<HTMLDivElement | null>(null);
@@ -266,8 +306,11 @@ export function WebBookReader({
     [bookId]
   );
 
-  // Stop speech synthesis helper
+  // Stop audio playback helper (both neural MP3 and browser fallback)
   const stopTts = useCallback(() => {
+    speechSessionRef.current += 1;
+    audioFetchAbortRef.current?.abort();
+    audioFetchAbortRef.current = null;
     if (previewTimerRef.current !== null) {
       window.clearTimeout(previewTimerRef.current);
       previewTimerRef.current = null;
@@ -276,13 +319,35 @@ export function WebBookReader({
       window.clearTimeout(sleepTimerRef.current);
       sleepTimerRef.current = null;
     }
-    if (ttsSupported) {
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+    }
+    if (browserSpeechSupported) {
       window.speechSynthesis.cancel();
     }
     setTtsState('idle');
     setTtsLoading(false);
     setIsPreviewPlaying(false);
-  }, [ttsSupported]);
+    setAudioProgress({ current: 0, duration: 0 });
+  }, [browserSpeechSupported]);
+
+  // Apply playback speed changes live without restarting audio
+  useEffect(() => {
+    const audio = audioElRef.current;
+    if (audio) {
+      audio.playbackRate = prefs.ttsRate;
+      const pitchAudio = audio as HTMLAudioElement & {
+        preservesPitch?: boolean;
+        webkitPreservesPitch?: boolean;
+      };
+      if (typeof pitchAudio.preservesPitch !== 'undefined') {
+        pitchAudio.preservesPitch = true;
+      } else if (typeof pitchAudio.webkitPreservesPitch !== 'undefined') {
+        pitchAudio.webkitPreservesPitch = true;
+      }
+    }
+  }, [prefs.ttsRate]);
 
   // Arm / clear sleep timer when active
   useEffect(() => {
@@ -603,94 +668,278 @@ export function WebBookReader({
     [searchTerm, totalPages, getPagePlainText]
   );
 
-  // Audio playback — gated by Audio Plan (with optional 15s preview)
-  const speakPage = useCallback(
-    async (pageNum: number, isPreview = false) => {
-      if (!ttsSupported) {
-        showToast('Audio playback is not supported in this browser.');
-        return;
+  // Fetch & cache studio neural MP3 for a specific page + voice
+  const fetchNeuralPageAudio = useCallback(
+    async (
+      pageNum: number,
+      voiceId: string,
+      isPreview: boolean,
+      signal?: AbortSignal
+    ): Promise<string | null> => {
+      if (!user) return null;
+      const cacheKey = `${pageNum}:${voiceId}:${isPreview ? 'prev' : 'full'}`;
+      const cached = audioBlobCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+
+      const rawText = await getPagePlainText(pageNum);
+      const cleaned = cleanPdfTextForAudio(rawText);
+      if (!cleaned || cleaned.length < 4) return null;
+
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/audio/speak', {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          text: isPreview ? cleaned.slice(0, 260) : cleaned.slice(0, 4500),
+          voiceId,
+          preview: isPreview,
+        }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 403) {
+          throw new Error('AUDIO_SUBSCRIPTION_REQUIRED');
+        }
+        return null;
       }
-      window.speechSynthesis.cancel();
+
+      const blob = await res.blob();
+      if (blob.size < 128) return null;
+      const blobUrl = URL.createObjectURL(blob);
+      audioBlobCacheRef.current.set(cacheKey, blobUrl);
+
+      // Keep client blob cache bounded to 15 pages
+      while (audioBlobCacheRef.current.size > 15) {
+        const oldestKey = audioBlobCacheRef.current.keys().next().value;
+        if (oldestKey && oldestKey !== cacheKey) {
+          const oldestUrl = audioBlobCacheRef.current.get(oldestKey);
+          if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+          audioBlobCacheRef.current.delete(oldestKey);
+        } else {
+          break;
+        }
+      }
+      return blobUrl;
+    },
+    [user, getPagePlainText]
+  );
+
+  // Audio playback — Studio Neural MP3 (primary) with sentence-chunked browser fallback
+  const speakPage = useCallback(
+    async (pageNum: number, isPreview = false, overrideVoiceId?: string) => {
+      speechSessionRef.current += 1;
+      const sessionId = speechSessionRef.current;
+
+      audioFetchAbortRef.current?.abort();
+      const abortController = new AbortController();
+      audioFetchAbortRef.current = abortController;
+
       if (previewTimerRef.current !== null) {
         window.clearTimeout(previewTimerRef.current);
         previewTimerRef.current = null;
       }
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+      }
+      if (browserSpeechSupported) {
+        window.speechSynthesis.cancel();
+      }
+
+      const chosenVoice = getStudioVoiceById(overrideVoiceId ?? prefs.ttsVoiceName);
+
       setAudioBarOpen(true);
       setIsPreviewPlaying(isPreview);
       setTtsLoading(true);
-      const text = await getPagePlainText(pageNum);
-      setTtsLoading(false);
-      if (!text || text.length < 4) {
+      setAudioProgress({ current: 0, duration: 0 });
+
+      const rawText = await getPagePlainText(pageNum);
+      if (speechSessionRef.current !== sessionId) return;
+
+      const cleanedText = cleanPdfTextForAudio(rawText);
+      if (!cleanedText || cleanedText.length < 4) {
+        setTtsLoading(false);
         setTtsState('idle');
         setIsPreviewPlaying(false);
         showToast(`No text to play on page ${pageNum}.`);
         return;
       }
 
-      const utterance = new SpeechSynthesisUtterance(
-        isPreview ? text.slice(0, 320) : text
-      );
-      utterance.rate = prefs.ttsRate;
-      if (prefs.ttsVoiceName) {
-        const chosen = availableVoices.find((v) => v.name === prefs.ttsVoiceName);
-        if (chosen) utterance.voice = chosen;
-      }
-      utterance.onstart = () => setTtsState('speaking');
-      utterance.onpause = () => setTtsState('paused');
-      utterance.onresume = () => setTtsState('speaking');
-      utterance.onend = () => {
-        if (isPreview) {
-          setTtsState('idle');
-          setIsPreviewPlaying(false);
-          setAudioBarOpen(false);
-          setAudioModalOpen(true);
-          showToast('Preview ended. Subscribe to keep listening.');
+      const finishPreview = () => {
+        if (speechSessionRef.current !== sessionId) return;
+        stopTts();
+        setAudioBarOpen(false);
+        setAudioModalOpen(true);
+        showToast('Preview ended. Subscribe to keep listening.');
+      };
+
+      const startPreviewCountdown = () => {
+        if (!isPreview) return;
+        setPreviewUsed(true);
+        showToast(`Playing 15s preview (${chosenVoice.name})...`);
+        previewTimerRef.current = window.setTimeout(finishPreview, 15_000);
+      };
+
+      // 1. Primary path: Studio Neural MP3 from backend
+      try {
+        const blobUrl = await fetchNeuralPageAudio(
+          pageNum,
+          chosenVoice.id,
+          isPreview,
+          abortController.signal
+        );
+        if (speechSessionRef.current !== sessionId) return;
+
+        if (blobUrl) {
+          playbackEngineRef.current = 'neural';
+          if (!audioElRef.current) {
+            audioElRef.current = new Audio();
+          }
+          const audio = audioElRef.current;
+          audio.src = blobUrl;
+          audio.playbackRate = prefs.ttsRate;
+          const pitchAudio = audio as HTMLAudioElement & {
+            preservesPitch?: boolean;
+            webkitPreservesPitch?: boolean;
+          };
+          if (typeof pitchAudio.preservesPitch !== 'undefined') {
+            pitchAudio.preservesPitch = true;
+          } else if (typeof pitchAudio.webkitPreservesPitch !== 'undefined') {
+            pitchAudio.webkitPreservesPitch = true;
+          }
+
+          audio.ontimeupdate = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setAudioProgress({
+              current: audio.currentTime || 0,
+              duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+            });
+          };
+          audio.onloadedmetadata = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setAudioProgress({
+              current: audio.currentTime || 0,
+              duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+            });
+          };
+          audio.onended = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            if (isPreview) {
+              finishPreview();
+              return;
+            }
+            if (prefs.ttsAutoNext && pageNum < totalPages) {
+              setCurrentPage(pageNum + 1);
+              void speakPage(pageNum + 1, false, chosenVoice.id);
+            } else {
+              setTtsState('idle');
+            }
+          };
+          audio.onerror = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setTtsState('idle');
+            setTtsLoading(false);
+          };
+
+          await audio.play();
+          if (speechSessionRef.current !== sessionId) return;
+          setTtsLoading(false);
+          setTtsState('speaking');
+          startPreviewCountdown();
+
+          // Quietly prefetch next page in background for zero-gap page turns
+          if (!isPreview && prefs.ttsAutoNext && pageNum < totalPages) {
+            void fetchNeuralPageAudio(pageNum + 1, chosenVoice.id, false).catch(() => {
+              // Ignore prefetch errors
+            });
+          }
           return;
         }
-        if (prefs.ttsAutoNext && pageNum < totalPages) {
-          setCurrentPage(pageNum + 1);
-          void speakPage(pageNum + 1, false);
-        } else {
+      } catch (err) {
+        if (abortController.signal.aborted || speechSessionRef.current !== sessionId) return;
+        if (err instanceof Error && err.message === 'AUDIO_SUBSCRIPTION_REQUIRED') {
+          setTtsLoading(false);
           setTtsState('idle');
-        }
-      };
-      utterance.onerror = () => {
-        setTtsState('idle');
-        setIsPreviewPlaying(false);
-      };
-      window.speechSynthesis.speak(utterance);
-      setTtsState('speaking');
-
-      if (isPreview) {
-        setPreviewUsed(true);
-        showToast('Playing 15s preview...');
-        previewTimerRef.current = window.setTimeout(() => {
-          window.speechSynthesis.cancel();
-          setTtsState('idle');
-          setIsPreviewPlaying(false);
           setAudioBarOpen(false);
           setAudioModalOpen(true);
-          showToast('Preview ended. Subscribe to keep listening.');
-        }, 15_000);
+          return;
+        }
+        // Fall through to optimized browser voice
       }
+
+      // 2. Graceful fallback: Sentence-chunked browser Web Speech matching Male/Female gender
+      if (!browserSpeechSupported) {
+        setTtsLoading(false);
+        setTtsState('idle');
+        showToast('Audio could not start right now. Please try again.');
+        return;
+      }
+
+      playbackEngineRef.current = 'browser';
+      const chunks = splitIntoSpeechChunks(isPreview ? cleanedText.slice(0, 260) : cleanedText, 220);
+      const fallbackVoice = pickFallbackBrowserVoice(chosenVoice, availableVoices);
+      setTtsLoading(false);
+
+      const speakChunkAt = (idx: number) => {
+        if (speechSessionRef.current !== sessionId) return;
+        if (idx >= chunks.length) {
+          if (isPreview) {
+            finishPreview();
+            return;
+          }
+          if (prefs.ttsAutoNext && pageNum < totalPages) {
+            setCurrentPage(pageNum + 1);
+            void speakPage(pageNum + 1, false, chosenVoice.id);
+          } else {
+            setTtsState('idle');
+          }
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(chunks[idx]);
+        utterance.rate = prefs.ttsRate;
+        if (fallbackVoice) utterance.voice = fallbackVoice;
+        utterance.onstart = () => {
+          if (speechSessionRef.current === sessionId) setTtsState('speaking');
+        };
+        utterance.onpause = () => {
+          if (speechSessionRef.current === sessionId) setTtsState('paused');
+        };
+        utterance.onresume = () => {
+          if (speechSessionRef.current === sessionId) setTtsState('speaking');
+        };
+        utterance.onend = () => speakChunkAt(idx + 1);
+        utterance.onerror = () => {
+          if (speechSessionRef.current === sessionId) {
+            setTtsState('idle');
+            setIsPreviewPlaying(false);
+          }
+        };
+        window.speechSynthesis.speak(utterance);
+      };
+
+      setTtsState('speaking');
+      startPreviewCountdown();
+      speakChunkAt(0);
     },
     [
-      ttsSupported,
+      browserSpeechSupported,
+      fetchNeuralPageAudio,
       getPagePlainText,
       prefs.ttsRate,
       prefs.ttsVoiceName,
       prefs.ttsAutoNext,
       availableVoices,
       totalPages,
+      stopTts,
       showToast,
     ]
   );
 
   const toggleReadAloud = useCallback(() => {
-    if (!ttsSupported) {
-      showToast('Audio playback is not supported in this browser.');
-      return;
-    }
     if (!hasActiveAudioPass) {
       if (ttsState !== 'idle') {
         stopTts();
@@ -701,15 +950,30 @@ export function WebBookReader({
     }
     setAudioBarOpen(true);
     if (ttsState === 'speaking') {
-      window.speechSynthesis.pause();
+      if (playbackEngineRef.current === 'neural' && audioElRef.current) {
+        audioElRef.current.pause();
+      } else if (browserSpeechSupported) {
+        window.speechSynthesis.pause();
+      }
       setTtsState('paused');
     } else if (ttsState === 'paused') {
-      window.speechSynthesis.resume();
+      if (playbackEngineRef.current === 'neural' && audioElRef.current) {
+        void audioElRef.current.play();
+      } else if (browserSpeechSupported) {
+        window.speechSynthesis.resume();
+      }
       setTtsState('speaking');
     } else {
       void speakPage(currentPage, false);
     }
-  }, [ttsSupported, hasActiveAudioPass, ttsState, stopTts, speakPage, currentPage, showToast]);
+  }, [
+    hasActiveAudioPass,
+    ttsState,
+    stopTts,
+    browserSpeechSupported,
+    speakPage,
+    currentPage,
+  ]);
 
   // Bookmark toggle for current page
   const isCurrentPageBookmarked = useMemo(
@@ -1815,7 +2079,35 @@ export function WebBookReader({
 
       {/* Familiar Bottom Audio Mini-Player (Spotify / Audible style) */}
       {ttsSupported && audioBarOpen && payload && !error && (
-        <div className={`relative px-4 sm:px-6 py-2.5 border-t shrink-0 ${palette.bar}`}>
+        <div className={`relative border-t shrink-0 ${palette.bar}`}>
+          {/* Slim clickable Audio Progress Bar along top edge (Spotify style) */}
+          {audioProgress.duration > 0 && (
+            <div
+              role="slider"
+              aria-label="Audio progress"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(audioProgress.duration)}
+              aria-valuenow={Math.round(audioProgress.current)}
+              tabIndex={0}
+              onClick={(e) => {
+                const audio = audioElRef.current;
+                if (!audio || !audioProgress.duration) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                audio.currentTime = ratio * audioProgress.duration;
+              }}
+              className="w-full h-1.5 bg-current/10 cursor-pointer group"
+            >
+              <div
+                className="h-full bg-[#C40007] transition-[width] duration-150"
+                style={{
+                  width: `${Math.min(100, (audioProgress.current / audioProgress.duration) * 100)}%`,
+                }}
+              />
+            </div>
+          )}
+
+          <div className="px-4 sm:px-6 py-2.5">
           {/* Sleep Timer Popover */}
           {audioMenu === 'timer' && (
             <div
@@ -1854,13 +2146,13 @@ export function WebBookReader({
             </div>
           )}
 
-          {/* Voice & Auto-play Popover */}
+          {/* Voice (Male & Female Studio Voices) & Auto-play Popover */}
           {audioMenu === 'voice' && (
             <div
-              className={`absolute right-4 sm:right-6 bottom-full mb-2 w-64 rounded-2xl border shadow-2xl p-3.5 space-y-3 z-40 ${palette.panel}`}
+              className={`absolute right-4 sm:right-6 bottom-full mb-2 w-72 rounded-2xl border shadow-2xl p-3.5 space-y-3 z-40 ${palette.panel}`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">Audio settings</span>
+                <span className="text-xs font-semibold">Choose Voice</span>
                 <button
                   type="button"
                   onClick={() => setAudioMenu(null)}
@@ -1870,31 +2162,71 @@ export function WebBookReader({
                 </button>
               </div>
 
-              {availableVoices.length > 0 && (
-                <div className="space-y-1">
-                  <label htmlFor="mini-player-voice" className={`text-[11px] ${palette.muted}`}>
-                    Voice
-                  </label>
-                  <select
-                    id="mini-player-voice"
-                    value={prefs.ttsVoiceName}
-                    onChange={(e) => {
-                      updatePrefs({ ttsVoiceName: e.target.value });
-                      showToast('Voice updated');
-                    }}
-                    className="w-full h-8 px-2 rounded-lg border border-current/15 bg-transparent text-xs"
+              {/* All / Male / Female filter pills */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-current/[0.06]">
+                {(['all', 'male', 'female'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setVoiceGenderFilter(tab)}
+                    className={`py-1 rounded-lg text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
+                      voiceGenderFilter === tab
+                        ? 'bg-[#C40007] text-white shadow-xs'
+                        : 'hover:bg-current/10'
+                    }`}
                   >
-                    <option value="">Default</option>
-                    {availableVoices.slice(0, 20).map((v) => (
-                      <option key={`${v.name}-${v.lang}`} value={v.name}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                    {tab === 'all' ? 'All' : tab === 'male' ? 'Male' : 'Female'}
+                  </button>
+                ))}
+              </div>
 
-              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
+              {/* Clean Voice List */}
+              <div className="max-h-52 overflow-y-auto space-y-1 pr-0.5">
+                {STUDIO_AUDIO_VOICES.filter(
+                  (v) => voiceGenderFilter === 'all' || v.gender === voiceGenderFilter
+                ).map((voice) => {
+                  const isSelected = activeStudioVoice.id === voice.id;
+                  return (
+                    <button
+                      key={voice.id}
+                      type="button"
+                      onClick={() => {
+                        updatePrefs({ ttsVoiceName: voice.id });
+                        showToast(`Voice: ${voice.name} (${voice.accent})`);
+                        if (hasActiveAudioPass && (ttsState === 'speaking' || ttsState === 'paused')) {
+                          void speakPage(currentPage, false, voice.id);
+                        }
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'border-[#C40007] bg-[#C40007]/10'
+                          : 'border-transparent hover:bg-current/[0.06]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">
+                          {voice.name}
+                          <span className={`ml-1.5 font-normal ${palette.muted}`}>
+                            · {voice.accent}
+                          </span>
+                        </p>
+                        <p className={`text-[10px] truncate ${palette.muted}`}>{voice.style}</p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                          voice.gender === 'male'
+                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {voice.gender === 'male' ? 'Male' : 'Female'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="pt-2 border-t border-current/10 flex items-center justify-between gap-2 text-xs cursor-pointer">
                 <span>Auto-play next page</span>
                 <input
                   type="checkbox"
@@ -1934,14 +2266,14 @@ export function WebBookReader({
                 <p className="text-xs font-semibold truncate">{payload.book.title}</p>
                 <p className={`text-[11px] truncate ${palette.muted}`}>
                   {isPreviewPlaying
-                    ? 'Free preview · 15s'
+                    ? `Free preview · ${activeStudioVoice.name}`
                     : ttsLoading
-                      ? 'Loading audio...'
+                      ? `Loading ${activeStudioVoice.name}...`
                       : ttsState === 'speaking'
-                        ? `Playing · Page ${currentPage} of ${totalPages}`
+                        ? `${activeStudioVoice.name} · Page ${currentPage}/${totalPages}`
                         : ttsState === 'paused'
-                          ? `Paused · Page ${currentPage} of ${totalPages}`
-                          : `Ready · Page ${currentPage} of ${totalPages}`}
+                          ? `Paused · ${activeStudioVoice.name}`
+                          : `${activeStudioVoice.name} · Page ${currentPage}/${totalPages}`}
                 </p>
               </div>
             </div>
@@ -1996,8 +2328,25 @@ export function WebBookReader({
               </button>
             </div>
 
-            {/* Right: Speed, Sleep Timer, Voice, Close */}
+            {/* Right: Voice pill, Speed, Sleep Timer, Close */}
             <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-1">
+              <button
+                type="button"
+                onClick={() => setAudioMenu((m) => (m === 'voice' ? null : 'voice'))}
+                aria-label="Choose voice"
+                title="Change voice (Male / Female)"
+                className={`h-8 px-2.5 rounded-full border inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
+                  audioMenu === 'voice'
+                    ? 'bg-[#C40007] text-white border-[#C40007]'
+                    : 'border-current/15 hover:bg-current/10'
+                }`}
+              >
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline max-w-[74px] truncate">
+                  {activeStudioVoice.name}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2029,20 +2378,6 @@ export function WebBookReader({
 
               <button
                 type="button"
-                onClick={() => setAudioMenu((m) => (m === 'voice' ? null : 'voice'))}
-                aria-label="Voice and audio settings"
-                title="Voice & settings"
-                className={`w-8 h-8 rounded-full border inline-flex items-center justify-center cursor-pointer ${
-                  audioMenu === 'voice'
-                    ? 'bg-[#C40007] text-white border-[#C40007]'
-                    : 'border-current/15 hover:bg-current/10'
-                }`}
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
                 onClick={() => {
                   stopTts();
                   setAudioMenu(null);
@@ -2055,6 +2390,7 @@ export function WebBookReader({
                 <X className="w-4 h-4" />
               </button>
             </div>
+          </div>
           </div>
         </div>
       )}

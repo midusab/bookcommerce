@@ -48,7 +48,7 @@ const DEFAULT_PREFS: ReaderPreferences = {
   focusRuler: false,
   ttsRate: 1.0,
   ttsAutoNext: true,
-  ttsVoiceName: '',
+  ttsVoiceName: 'andrew',
 };
 
 function readJson<T>(key: string, fallback: T): T {

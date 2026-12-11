@@ -12,6 +12,7 @@ import {
 import { syncRuntimeServerCatalog } from './services/catalog.ts';
 import { listAdminBooks, listAdminOffers } from './services/supabase.ts';
 import { createAdminRouter } from './routes/admin.ts';
+import { createAudioRouter } from './routes/audio.ts';
 import { createAuthRouter } from './routes/auth.ts';
 import { createAnalyticsRouter, createCatalogRouter } from './routes/catalog.ts';
 import { createCurrencyRouter } from './routes/currency.ts';
@@ -91,6 +92,10 @@ async function startServer() {
     '/api/analytics/event',
     createRateLimiter({ windowMs: 60_000, maxRequests: 40, keyPrefix: 'analytics' })
   );
+  app.use(
+    '/api/audio/speak',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 45, keyPrefix: 'audio-speak' })
+  );
   app.use('/api/admin/upload', express.json({ limit: '100mb' }));
   app.use('/api', (req, res, next) => {
     if (req.path === '/admin/upload') {
@@ -119,6 +124,7 @@ async function startServer() {
   });
 
   app.use('/api/auth', createAuthRouter());
+  app.use('/api/audio', createAudioRouter());
   app.use('/api/admin', createAdminRouter());
   app.use('/api/catalog', createCatalogRouter());
   app.use('/api/analytics', createAnalyticsRouter());
