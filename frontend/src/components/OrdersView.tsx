@@ -1,26 +1,33 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronRight,
   Clock,
   Download,
-  FileText,
   Headphones,
+  LayoutGrid,
   Library,
+  List,
   Loader2,
   Lock,
   RefreshCw,
   Search,
-  Tablet,
-  XCircle,
+  Sparkles,
+  StickyNote,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { formatCurrency, formatKES, getBookById } from '../data/books';
+import { getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookFormat, OrderStatus } from '../types/bookstore';
 import { PDF_EXPORT_FEE_KES, type AudioPlanId } from '../utils/pricingEngine';
+import {
+  formatReadingDuration,
+  loadReaderBookData,
+  type ReaderBookData,
+} from '../utils/readerStorage';
 import { formatLabel } from '../utils/recommendations';
 import { AudioPassModal } from './AudioPassModal';
 import { BookCard } from './BookCard';
@@ -33,6 +40,25 @@ interface OrdersViewProps {
   onOpenCart: () => void;
   onUpgradePdfExport?: (bookId: string) => void;
   onSubscribeAudioPass?: (planId: AudioPlanId) => void;
+}
+
+type ShelfFilter = 'all' | 'reading' | 'unread' | 'finished';
+type ShelfViewMode = 'shelf' | 'list';
+
+interface LibraryBookItem {
+  bookId: string;
+  title: string;
+  author: string;
+  coverImage: string;
+  category: string;
+  totalPages: number;
+  catalogBook?: Book;
+  addedAtMs: number;
+  pdfUnlocked: boolean;
+  readerData: ReaderBookData;
+  progressPct: number;
+  readingStatus: 'reading' | 'unread' | 'finished';
+  lastActivityMs: number;
 }
 
 function isOrderUnlocked(status: OrderStatus): boolean {
@@ -71,26 +97,130 @@ export function OrdersView({
   } = useStore();
 
   const [lookupQuery, setLookupQuery] = useState('');
+  const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all');
+  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [viewMode, setViewMode] = useState<ShelfViewMode>('shelf');
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [checkingTxRef, setCheckingTxRef] = useState<string | null>(null);
   const [audioModalOpen, setAudioModalOpen] = useState(false);
+  const [readerRefreshTick, setReaderRefreshTick] = useState(0);
   const [activeReaderBook, setActiveReaderBook] = useState<{
     bookId: string;
     title: string;
   } | null>(null);
 
-  const filteredOrders = lookupQuery.trim()
-    ? orders.filter((o) => {
-        const q = lookupQuery.trim().toLowerCase();
-        if (o.orderNumber.toLowerCase().includes(q)) return true;
-        return o.items.some(
-          (item) =>
-            item.title.toLowerCase().includes(q) ||
-            item.author.toLowerCase().includes(q) ||
-            item.format.toLowerCase().includes(q)
+  // Build deduplicated personal bookshelf from all unlocked orders
+  const libraryBooks = useMemo<LibraryBookItem[]>(() => {
+    void readerRefreshTick; // Re-read progress whenever WebBookReader closes
+    const byId = new Map<string, LibraryBookItem>();
+
+    for (const order of orders) {
+      if (!isOrderUnlocked(order.status)) continue;
+      for (const item of order.items) {
+        if (!item.bookId || item.bookId.startsWith('audio_')) continue;
+        const existing = byId.get(item.bookId);
+        const catalogBook = getBookById(item.bookId);
+        const totalPages = Math.max(1, catalogBook?.pages || 240);
+        const readerData = loadReaderBookData(item.bookId);
+        const hasStarted =
+          readerData.totalSecondsRead > 0 ||
+          readerData.lastPage > 1 ||
+          readerData.pagesRead.length > 1;
+        const rawPct = hasStarted
+          ? Math.min(100, Math.round((readerData.lastPage / totalPages) * 100))
+          : 0;
+        const readingStatus: LibraryBookItem['readingStatus'] =
+          rawPct >= 98 ? 'finished' : hasStarted ? 'reading' : 'unread';
+        const parsedUpdated = Date.parse(readerData.updatedAt || '');
+        const lastActivityMs = hasStarted && Number.isFinite(parsedUpdated)
+          ? Math.max(parsedUpdated, order.createdAtMs)
+          : order.createdAtMs;
+
+        if (!existing) {
+          byId.set(item.bookId, {
+            bookId: item.bookId,
+            title: catalogBook?.title || item.title,
+            author: catalogBook?.author || item.author,
+            coverImage: catalogBook?.coverImage || item.coverImage,
+            category: catalogBook?.category || 'Library',
+            totalPages,
+            catalogBook,
+            addedAtMs: order.createdAtMs,
+            pdfUnlocked: hasPdfExportForBook(item.bookId),
+            readerData,
+            progressPct: rawPct,
+            readingStatus,
+            lastActivityMs,
+          });
+        } else {
+          existing.pdfUnlocked = existing.pdfUnlocked || hasPdfExportForBook(item.bookId);
+          existing.addedAtMs = Math.max(existing.addedAtMs, order.createdAtMs);
+        }
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
+  }, [orders, hasPdfExportForBook, readerRefreshTick]);
+
+  // Pending payments (kept separate from the clean bookshelf)
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => isOrderPending(o.status)),
+    [orders]
+  );
+
+  // Genres present in the user's library
+  const ownedGenres = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of libraryBooks) {
+      if (b.category) set.add(b.category);
+    }
+    return ['All', ...Array.from(set).sort()];
+  }, [libraryBooks]);
+
+  // Spotlight "Continue Reading" book (most recently active in-progress book, or newest book)
+  const continueReadingBook = useMemo(() => {
+    if (libraryBooks.length === 0) return null;
+    const inProgress = libraryBooks.find((b) => b.readingStatus === 'reading');
+    return inProgress || libraryBooks[0];
+  }, [libraryBooks]);
+
+  // Aggregate personal reading stats
+  const libraryStats = useMemo(() => {
+    let readingCount = 0;
+    let finishedCount = 0;
+    let bookmarksCount = 0;
+    let notesCount = 0;
+    for (const b of libraryBooks) {
+      if (b.readingStatus === 'reading') readingCount += 1;
+      if (b.readingStatus === 'finished') finishedCount += 1;
+      bookmarksCount += b.readerData.bookmarks.length;
+      notesCount += b.readerData.notes.length;
+    }
+    return {
+      total: libraryBooks.length,
+      readingCount,
+      finishedCount,
+      bookmarksCount,
+      notesCount,
+    };
+  }, [libraryBooks]);
+
+  // Apply search, shelf status tab, and genre filters
+  const filteredBooks = useMemo(() => {
+    const q = lookupQuery.trim().toLowerCase();
+    return libraryBooks.filter((b) => {
+      if (shelfFilter !== 'all' && b.readingStatus !== shelfFilter) return false;
+      if (selectedGenre !== 'All' && b.category !== selectedGenre) return false;
+      if (q) {
+        return (
+          b.title.toLowerCase().includes(q) ||
+          b.author.toLowerCase().includes(q) ||
+          b.category.toLowerCase().includes(q)
         );
-      })
-    : orders;
+      }
+      return true;
+    });
+  }, [libraryBooks, shelfFilter, selectedGenre, lookupQuery]);
 
   const handleDownload = async (
     key: string,
@@ -103,7 +233,7 @@ export function OrdersView({
     try {
       await downloadPurchasedBook(bookId, format, title, author);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to authorize download.');
+      showToast(err instanceof Error ? err.message : 'Unable to export PDF.');
     } finally {
       setDownloadingKey(null);
     }
@@ -114,11 +244,11 @@ export function OrdersView({
     try {
       const res = await pollPaymentStatus(txRef);
       if (res.order?.status === 'PAID') {
-        showToast(`Payment verified for ${res.order.orderNumber} — downloads unlocked`);
+        showToast('Payment confirmed — added to your library!');
       } else if (res.order?.status === 'FAILED' || res.order?.status === 'CANCELLED') {
         showToast(res.payment?.statusReason || 'Payment was cancelled or declined.');
       } else {
-        showToast('Still awaiting provider confirmation.');
+        showToast('Still awaiting payment confirmation.');
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to check payment status.');
@@ -127,10 +257,15 @@ export function OrdersView({
     }
   };
 
+  const openBookInReader = (book: LibraryBookItem) => {
+    setActiveReaderBook({ bookId: book.bookId, title: book.title });
+  };
+
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 space-y-10">
-      <div className="pb-6 border-b border-black/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-10 space-y-8">
+      {/* Library Top Header */}
+      <div className="pb-6 border-b border-black/[0.08] flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+        <div className="space-y-2">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6E6E73]">
             <button
               type="button"
@@ -142,71 +277,122 @@ export function OrdersView({
             <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" />
             <span className="text-[#1D1D1F] font-medium">My Library</span>
           </nav>
-          <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
-            My Library
-          </h1>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1D1D1F]">
+              My Library
+            </h1>
+            {user && libraryBooks.length > 0 && (
+              <span className="px-2.5 py-1 rounded-full bg-[#F5F5F7] border border-black/[0.08] text-xs font-medium text-[#515154] tabular-nums">
+                {libraryStats.total} {libraryStats.total === 1 ? 'book' : 'books'}
+              </span>
+            )}
+          </div>
+
+          {user && libraryBooks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E6E73] tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-[#C40007]" />
+                <span>{libraryStats.readingCount} currently reading</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" />
+                <span>{libraryStats.finishedCount} finished</span>
+              </span>
+              {(libraryStats.bookmarksCount > 0 || libraryStats.notesCount > 0) && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Bookmark className="w-3.5 h-3.5 text-amber-500" />
+                  <span>
+                    {libraryStats.bookmarksCount} bookmarks · {libraryStats.notesCount} notes
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {user && orders.length > 0 && (
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={lookupQuery}
-              onChange={(e) => setLookupQuery(e.target.value)}
-              placeholder="Search your library..."
-              aria-label="Search your library by book title"
-              className="w-full pl-10 pr-4 py-2.5 liquid-glass-input rounded-xl text-sm"
-            />
+        {user && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {libraryBooks.length > 0 && (
+              <div className="relative flex-1 sm:flex-none sm:w-64">
+                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  placeholder="Search your books..."
+                  aria-label="Search your books by title or author"
+                  className="w-full pl-10 pr-4 py-2.5 liquid-glass-input rounded-xl text-sm"
+                />
+              </div>
+            )}
+
+            {onSubscribeAudioPass && (
+              <button
+                type="button"
+                onClick={() => setAudioModalOpen(true)}
+                className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+                  audioSubscription.active
+                    ? 'bg-[#E8F8EE] border border-[#16A34A]/30 text-[#15803D]'
+                    : 'bg-[#FFF5F5] border border-[#C40007]/25 text-[#C40007] hover:bg-[#FFF0F0]'
+                }`}
+              >
+                <Headphones className="w-4 h-4 shrink-0" />
+                <span>
+                  {audioSubscription.active
+                    ? `Audio · ${audioSubscription.daysRemaining}d left`
+                    : 'Get Audio'}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {user && (
-        <section className="rounded-2xl border border-black/[0.08] bg-gradient-to-r from-[#FFF5F5] to-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#C40007] text-white flex items-center justify-center shrink-0">
-              <Headphones className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-[#1D1D1F]">
-                {audioSubscription.active
-                  ? `Audio Plan · ${audioSubscription.daysRemaining} days left`
-                  : 'Listen to your books'}
-              </p>
-              <p className="text-xs text-[#515154]">
-                {audioSubscription.active && audioSubscription.expiresAt
-                  ? `Active until ${new Date(audioSubscription.expiresAt).toLocaleDateString()}. Tap Listen inside any book.`
-                  : `Play any book hands-free with speed, voice, and sleep timer from ${formatBookAmount(45)}/week.`}
-              </p>
-            </div>
+      {/* Discreet Pending Payment Strip (only visible if an M-Pesa/Card payment is awaiting confirmation) */}
+      {user && pendingOrders.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-[#1D1D1F]">
+            <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>
+              <strong>{pendingOrders.length}</strong>{' '}
+              {pendingOrders.length === 1 ? 'book purchase is' : 'book purchases are'} waiting for
+              payment confirmation.
+            </span>
           </div>
-          {onSubscribeAudioPass && (
+          {pendingOrders[0]?.transactionRef && (
             <button
               type="button"
-              onClick={() => setAudioModalOpen(true)}
-              className="min-h-[40px] px-4 py-2 rounded-xl liquid-cta-blue text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              disabled={checkingTxRef === pendingOrders[0].transactionRef}
+              onClick={() => void handleCheckStatus(pendingOrders[0].transactionRef!)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#C40007] hover:bg-[#F5F5F7] cursor-pointer disabled:opacity-50"
             >
-              <Headphones className="w-3.5 h-3.5" />
-              <span>{audioSubscription.active ? 'Renew' : 'Get Audio'}</span>
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  checkingTxRef === pendingOrders[0].transactionRef ? 'animate-spin' : ''
+                }`}
+              />
+              <span>Check Status</span>
             </button>
           )}
-        </section>
+        </div>
       )}
 
+      {/* Main Library Content */}
       {!user ? (
         <div className="py-12 flex justify-center border-b border-black/[0.08]">
           <div className="w-full max-w-md rounded-2xl bg-white border border-black/[0.08] shadow-[0_14px_34px_-14px_rgba(15,23,42,0.1)] p-6 sm:p-8 text-center space-y-5">
-            <div className="w-11 h-11 rounded-xl bg-[#FFF0F0] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] mx-auto">
-              <Library className="w-5 h-5" strokeWidth={1.75} />
+            <div className="w-12 h-12 rounded-2xl bg-[#FFF0F0] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] mx-auto">
+              <Library className="w-6 h-6" strokeWidth={1.75} />
             </div>
 
             <div className="space-y-1.5">
               <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
-                Sign in to Open Your Library
+                Open Your Personal Library
               </h2>
               <p className="text-sm text-[#515154] leading-relaxed">
-                Sign in is required to continue
+                Sign in with Google to access your bookshelf, reading progress, bookmarks, and notes
+                across every device.
               </p>
             </div>
 
@@ -252,248 +438,553 @@ export function OrdersView({
             </button>
           </div>
         </div>
-      ) : filteredOrders.length === 0 ? (
-        <div className="py-12 text-center space-y-4 border-b border-black/[0.08]">
-          <Download className="w-8 h-8 text-[#6E6E73] mx-auto" strokeWidth={1.5} />
-          <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
-            {orders.length === 0 ? 'Your library is empty' : 'No matching editions found'}
+      ) : libraryBooks.length === 0 ? (
+        <div className="py-16 text-center space-y-4 rounded-3xl border border-black/[0.08] bg-[#F5F5F7] px-6">
+          <div className="w-14 h-14 rounded-2xl bg-white border border-black/[0.08] flex items-center justify-center text-[#C40007] mx-auto shadow-xs">
+            <BookOpen className="w-7 h-7" strokeWidth={1.6} />
+          </div>
+          <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
+            Your bookshelf is ready for its first book
           </h2>
           <p className="text-sm text-[#515154] max-w-md mx-auto">
-            {orders.length === 0
-              ? 'Once payment is verified via M-Pesa or Flutterwave, your instant downloads and receipts will appear here.'
-              : 'Try searching with a different title, format, or order number.'}
+            Every book you unlock appears right here on your personal shelf with reading progress,
+            bookmarks, notes, and hands-free audio.
           </p>
-          {orders.length === 0 && (
-            <button
-              type="button"
-              onClick={onBrowseCatalog}
-              className="px-5 py-2.5 liquid-cta-blue text-sm font-medium rounded-xl cursor-pointer"
-            >
-              Explore Catalog
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onBrowseCatalog}
+            className="px-6 py-3 liquid-cta-blue text-sm font-semibold rounded-xl cursor-pointer"
+          >
+            Browse Books
+          </button>
         </div>
       ) : (
-        <div className="divide-y divide-black/[0.08] border-b border-black/[0.08]">
-          <AnimatePresence initial={false}>
-            {filteredOrders.map((order) => {
-              const unlocked = isOrderUnlocked(order.status);
-              const pending = isOrderPending(order.status);
-
-              const paymentLabel =
-                order.paymentMethod === 'mpesa'
-                  ? `M-Pesa${order.paymentLast4 ? ` (••${order.paymentLast4})` : ''}`
-                  : order.paymentMethod === 'flutterwave_card'
-                    ? `Flutterwave Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
-                    : order.paymentMethod === 'card'
-                      ? `Card${order.paymentLast4 ? ` ••${order.paymentLast4}` : ''}`
-                      : order.paymentMethod === 'paypal'
-                        ? 'PayPal'
-                        : 'Express Pay';
-
-              return (
-                <motion.article
-                  key={order.id}
-                  layout
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22 }}
-                  className="py-6 first:pt-0 space-y-4"
+        <div className="space-y-8">
+          {/* Continue Reading Spotlight (Apple Books / Kindle style) */}
+          {continueReadingBook && !lookupQuery.trim() && shelfFilter === 'all' && selectedGenre === 'All' && (
+            <section
+              aria-label="Continue reading"
+              className="rounded-3xl border border-black/[0.08] bg-gradient-to-br from-[#FFF5F5] via-white to-[#F5F5F7] p-5 sm:p-7 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.16)]"
+            >
+              <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
+                {/* Realistic Book Cover with Spine */}
+                <button
+                  type="button"
+                  onClick={() => openBookInReader(continueReadingBook)}
+                  className="relative w-32 sm:w-36 aspect-[3/4] rounded-xl overflow-hidden shrink-0 shadow-[0_16px_32px_-8px_rgba(0,0,0,0.28)] group cursor-pointer"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      {unlocked ? (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#166534]">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                          <span>Ready to Read in MeLibrary</span>
-                        </p>
-                      ) : pending ? (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C40007]">
-                            <Clock className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              Awaiting Provider Confirmation
-                              {order.statusReason ? ` — ${order.statusReason}` : ''}
-                            </span>
-                          </p>
-                          {order.transactionRef && (
-                            <button
-                              type="button"
-                              disabled={checkingTxRef === order.transactionRef}
-                              onClick={() => void handleCheckStatus(order.transactionRef!)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#C40007] hover:underline cursor-pointer disabled:opacity-50"
-                            >
-                              <RefreshCw
-                                className={`w-3 h-3 ${
-                                  checkingTxRef === order.transactionRef ? 'animate-spin' : ''
-                                }`}
-                              />
-                              <span>Check Status</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
-                          <XCircle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
-                          <span>
-                            {order.status === 'FAILED'
-                              ? 'Payment Failed'
-                              : order.status === 'EXPIRED'
-                                ? 'Quote Expired'
-                                : 'Order Cancelled'}
-                            {order.statusReason ? ` — ${order.statusReason}` : ''}
-                          </span>
-                        </p>
-                      )}
-                    </div>
+                  <BookImage
+                    src={continueReadingBook.coverImage}
+                    alt={continueReadingBook.title}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/30 via-white/15 to-transparent"
+                  />
+                </button>
 
-                    <div className="text-left sm:text-right shrink-0 space-y-0.5">
-                      <p className="text-xs text-[#6E6E73]">
-                        {paymentLabel}
-                        {order.countryCode ? ` · ${order.countryCode}` : ''}
-                      </p>
-                      <p className="text-lg font-semibold text-[#1D1D1F] tabular-nums">
-                        {formatCurrency(order.total, order.currency)}
-                      </p>
-                      {order.baseSubtotalKes && order.currency !== 'KES' && (
-                        <p className="text-[11px] text-[#6E6E73] tabular-nums">
-                          Base: {formatKES(order.baseSubtotalKes)}
-                          {order.exchangeRate
-                            ? ` · Rate 1 KES = ${order.exchangeRate.toFixed(5)} ${order.currency}`
-                            : ''}
-                        </p>
+                <div className="flex-1 min-w-0 space-y-4 w-full">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C40007]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {continueReadingBook.readingStatus === 'reading'
+                          ? 'Continue Reading'
+                          : continueReadingBook.readingStatus === 'finished'
+                            ? 'Read Again'
+                            : 'Up Next on Your Shelf'}
+                      </span>
+                    </div>
+                    <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] leading-tight">
+                      {continueReadingBook.title}
+                    </h2>
+                    <p className="text-sm text-[#515154]">
+                      by {continueReadingBook.author} · {continueReadingBook.category}
+                    </p>
+                  </div>
+
+                  {/* Reading Progress Bar */}
+                  <div className="space-y-1.5 max-w-lg">
+                    <div className="flex items-center justify-between text-xs text-[#6E6E73] tabular-nums">
+                      <span>
+                        {continueReadingBook.progressPct > 0
+                          ? `Page ${continueReadingBook.readerData.lastPage} of ${continueReadingBook.totalPages}`
+                          : `${continueReadingBook.totalPages} pages · Ready to begin`}
+                      </span>
+                      <span className="font-semibold text-[#1D1D1F]">
+                        {continueReadingBook.progressPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-black/[0.08] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#C40007] transition-all duration-300"
+                        style={{ width: `${Math.max(continueReadingBook.progressPct, 2)}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6E6E73] pt-0.5 tabular-nums">
+                      {continueReadingBook.readerData.totalSecondsRead > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            {formatReadingDuration(continueReadingBook.readerData.totalSecondsRead)}{' '}
+                            read
+                          </span>
+                        </span>
+                      )}
+                      {continueReadingBook.readerData.bookmarks.length > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <Bookmark className="w-3 h-3 text-amber-500" />
+                          <span>{continueReadingBook.readerData.bookmarks.length} bookmarks</span>
+                        </span>
+                      )}
+                      {continueReadingBook.readerData.notes.length > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <StickyNote className="w-3 h-3 text-[#C40007]" />
+                          <span>{continueReadingBook.readerData.notes.length} notes</span>
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Digital Editions */}
-                  <div className="divide-y divide-black/[0.06]">
-                    {order.items.map((item, idx) => {
-                      const catalogBook = getBookById(item.bookId);
-                      const edition = catalogBook?.editions[item.format];
-                      const FormatIcon = item.format === 'pdf' ? FileText : Tablet;
-                      const itemKey = `${order.id}-${item.bookId}-${item.format}-${idx}`;
-                      const isDownloading = downloadingKey === itemKey;
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openBookInReader(continueReadingBook)}
+                      className="min-h-[44px] px-5 py-2.5 liquid-cta-blue text-sm font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>
+                        {continueReadingBook.readingStatus === 'reading'
+                          ? 'Continue Reading'
+                          : 'Read in MeLibrary'}
+                      </span>
+                    </button>
 
-                      return (
-                        <div
-                          key={itemKey}
-                          className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (audioSubscription.active) {
+                          openBookInReader(continueReadingBook);
+                        } else {
+                          setAudioModalOpen(true);
+                        }
+                      }}
+                      className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Headphones className="w-4 h-4 text-[#C40007]" />
+                      <span>Listen</span>
+                    </button>
+
+                    {continueReadingBook.pdfUnlocked ? (
+                      <button
+                        type="button"
+                        disabled={downloadingKey === `hero-${continueReadingBook.bookId}`}
+                        onClick={() =>
+                          void handleDownload(
+                            `hero-${continueReadingBook.bookId}`,
+                            continueReadingBook.bookId,
+                            'pdf',
+                            continueReadingBook.title,
+                            continueReadingBook.author
+                          )
+                        }
+                        className="min-h-[44px] px-4 py-2.5 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>
+                          {downloadingKey === `hero-${continueReadingBook.bookId}`
+                            ? 'Exporting...'
+                            : 'Export PDF'}
+                        </span>
+                      </button>
+                    ) : (
+                      onUpgradePdfExport && (
+                        <button
+                          type="button"
+                          onClick={() => onUpgradePdfExport(continueReadingBook.bookId)}
+                          className="min-h-[44px] px-4 py-2.5 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <button
-                              type="button"
-                              disabled={!catalogBook}
-                              onClick={() => catalogBook && onSelectBook(catalogBook)}
-                              className="w-12 aspect-[3/4] bg-[#F5F5F7] rounded-lg overflow-hidden shrink-0 cursor-pointer disabled:cursor-default"
+                          <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                          <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Shelf Controls: Reading Status Tabs + Genre Filter + Grid/List Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/[0.08]">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'all', label: 'All Books', count: libraryStats.total },
+                  { id: 'reading', label: 'Reading', count: libraryStats.readingCount },
+                  {
+                    id: 'unread',
+                    label: 'Not Started',
+                    count: libraryStats.total - libraryStats.readingCount - libraryStats.finishedCount,
+                  },
+                  { id: 'finished', label: 'Finished', count: libraryStats.finishedCount },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setShelfFilter(tab.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                    shelfFilter === tab.id
+                      ? 'liquid-cta-blue'
+                      : 'bg-[#F5F5F7] text-[#515154] hover:bg-[#EBEBEF] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="opacity-80 tabular-nums">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {ownedGenres.length > 2 && (
+                <select
+                  aria-label="Filter shelf by genre"
+                  value={selectedGenre}
+                  onChange={(e) => setSelectedGenre(e.target.value)}
+                  className="h-9 px-3 liquid-glass-input rounded-xl text-xs font-medium cursor-pointer"
+                >
+                  {ownedGenres.map((genre) => (
+                    <option key={genre} value={genre}>
+                      {genre === 'All' ? 'All Shelves' : genre}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div
+                className="inline-flex items-center p-0.5 rounded-xl bg-[#F5F5F7] border border-black/[0.08]"
+                role="group"
+                aria-label="Shelf layout"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode('shelf')}
+                  aria-label="Bookshelf grid view"
+                  title="Bookshelf view"
+                  className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${
+                    viewMode === 'shelf'
+                      ? 'bg-white text-[#C40007] shadow-xs'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  aria-label="Reading list view"
+                  title="List view"
+                  className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-white text-[#C40007] shadow-xs'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Filtered Bookshelf */}
+          {filteredBooks.length === 0 ? (
+            <div className="py-12 text-center space-y-2 rounded-2xl border border-black/[0.08] bg-[#F5F5F7]">
+              <p className="font-serif text-lg font-semibold text-[#1D1D1F]">
+                No books on this shelf
+              </p>
+              <p className="text-xs text-[#515154]">
+                Try clearing your search or switching back to All Books.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLookupQuery('');
+                  setShelfFilter('all');
+                  setSelectedGenre('All');
+                }}
+                className="mt-2 px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#C40007] cursor-pointer"
+              >
+                Show All Books
+              </button>
+            </div>
+          ) : viewMode === 'shelf' ? (
+            /* Visual Bookshelf Grid */
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-8">
+              <AnimatePresence initial={false}>
+                {filteredBooks.map((book) => {
+                  const dlKey = `shelf-${book.bookId}`;
+                  const isDownloading = downloadingKey === dlKey;
+
+                  return (
+                    <motion.article
+                      key={book.bookId}
+                      layout
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.22 }}
+                      className="flex flex-col group"
+                    >
+                      {/* Standing Book Cover on Shelf */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => openBookInReader(book)}
+                          aria-label={`Read ${book.title}`}
+                          className="relative block w-full aspect-[3/4] rounded-xl overflow-hidden bg-[#F5F5F7] shadow-[0_14px_26px_-10px_rgba(0,0,0,0.28)] transition-transform duration-300 group-hover:-translate-y-1.5 cursor-pointer"
+                        >
+                          <BookImage
+                            src={book.coverImage}
+                            alt={book.title}
+                            className="w-full h-full object-cover"
+                          />
+
+                          {/* Book Spine Crease Highlight */}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/35 via-white/15 to-transparent"
+                          />
+
+                          {/* Top Status Pill */}
+                          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold backdrop-blur-md shadow-xs ${
+                                book.readingStatus === 'finished'
+                                  ? 'bg-[#15803D]/90 text-white'
+                                  : book.readingStatus === 'reading'
+                                    ? 'bg-black/70 text-white tabular-nums'
+                                    : 'bg-white/90 text-[#1D1D1F]'
+                              }`}
                             >
-                              <BookImage
-                                src={item.coverImage}
-                                alt={item.title}
-                                className="w-full h-full object-cover"
-                              />
-                            </button>
-                            <div className="min-w-0 space-y-0.5">
-                              <button
-                                type="button"
-                                disabled={!catalogBook}
-                                onClick={() => catalogBook && onSelectBook(catalogBook)}
-                                className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors truncate block text-left cursor-pointer disabled:cursor-default"
-                              >
-                                {item.title}
-                              </button>
-                              <p className="text-xs text-[#515154] truncate">{item.author}</p>
-                              <p className="text-xs text-[#6E6E73] inline-flex items-center gap-1.5 tabular-nums">
-                                <FormatIcon className="w-3.5 h-3.5 text-[#C40007] shrink-0" />
-                                <span>
-                                  {formatLabel(item.format)}
-                                  {edition ? ` · ${edition.fileSize}` : ''} ·{' '}
-                                  {formatCurrency(item.unitPrice, order.currency)}
-                                </span>
-                              </p>
-                            </div>
+                              {book.readingStatus === 'finished'
+                                ? 'Finished'
+                                : book.readingStatus === 'reading'
+                                  ? `${book.progressPct}%`
+                                  : 'New'}
+                            </span>
+
+                            {book.pdfUnlocked && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#15803D]/90 text-white text-[9px] font-semibold backdrop-blur-md">
+                                PDF
+                              </span>
+                            )}
                           </div>
 
-                          {unlocked && (
-                            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
-                              {item.bookId.startsWith('audio_') ? (
-                                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E8F8EE] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold">
-                                  <Headphones className="w-3.5 h-3.5" />
-                                  <span>Audio Active</span>
-                                </span>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setActiveReaderBook({
-                                        bookId: item.bookId,
-                                        title: item.title,
-                                      })
-                                    }
-                                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
-                                  >
-                                    <BookOpen className="w-3.5 h-3.5" />
-                                    <span>Read in MeLibrary</span>
-                                  </button>
+                          {/* Bottom Progress Bar on Cover */}
+                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
+                            <div
+                              className="h-full bg-[#F40009] transition-all duration-300"
+                              style={{ width: `${book.progressPct}%` }}
+                            />
+                          </div>
+                        </button>
 
-                                  {hasPdfExportForBook(item.bookId) ? (
-                                    <button
-                                      type="button"
-                                      disabled={isDownloading}
-                                      onClick={() =>
-                                        void handleDownload(
-                                          itemKey,
-                                          item.bookId,
-                                          'pdf',
-                                          item.title,
-                                          item.author
-                                        )
-                                      }
-                                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                      <span>{isDownloading ? 'Exporting...' : 'Export PDF'}</span>
-                                    </button>
-                                  ) : (
-                                    onUpgradePdfExport && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onUpgradePdfExport(item.bookId)}
-                                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl cursor-pointer whitespace-nowrap"
-                                      >
-                                        <Lock className="w-3.5 h-3.5 text-[#C40007]" />
-                                        <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
-                                      </button>
-                                    )
-                                  )}
-                                </>
+                        {/* Realistic Shelf Ledge */}
+                        <div
+                          aria-hidden="true"
+                          className="h-2.5 -mx-1 mt-1.5 rounded-full bg-gradient-to-b from-black/[0.09] to-transparent"
+                        />
+                      </div>
+
+                      {/* Title, Author & Quick Shelf Actions */}
+                      <div className="pt-2 flex-1 flex flex-col justify-between gap-2.5">
+                        <div className="min-w-0 space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openBookInReader(book)}
+                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors line-clamp-2 text-left leading-snug cursor-pointer"
+                          >
+                            {book.title}
+                          </button>
+                          <p className="text-xs text-[#6E6E73] truncate">{book.author}</p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openBookInReader(book)}
+                            className="flex-1 min-h-[36px] px-3 py-1.5 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>{book.readingStatus === 'reading' ? 'Resume' : 'Read'}</span>
+                          </button>
+
+                          {book.pdfUnlocked ? (
+                            <button
+                              type="button"
+                              disabled={isDownloading}
+                              onClick={() =>
+                                void handleDownload(
+                                  dlKey,
+                                  book.bookId,
+                                  'pdf',
+                                  book.title,
+                                  book.author
+                                )
+                              }
+                              aria-label={`Export ${book.title} as PDF`}
+                              title="Export PDF"
+                              className="w-9 h-9 rounded-xl bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] inline-flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+                            >
+                              {isDownloading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
                               )}
-                            </div>
+                            </button>
+                          ) : (
+                            onUpgradePdfExport && (
+                              <button
+                                type="button"
+                                onClick={() => onUpgradePdfExport(book.bookId)}
+                                aria-label={`Unlock PDF Export for ${book.title}`}
+                                title={`Unlock PDF Export (+${formatBookAmount(PDF_EXPORT_FEE_KES)})`}
+                                className="w-9 h-9 rounded-xl bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#515154] inline-flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                              </button>
+                            )
                           )}
                         </div>
-                      );
-                    })}
+                      </div>
+                    </motion.article>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          ) : (
+            /* Clean Reading List View */
+            <div className="rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06] overflow-hidden">
+              {filteredBooks.map((book) => {
+                const dlKey = `list-${book.bookId}`;
+                const isDownloading = downloadingKey === dlKey;
+
+                return (
+                  <div
+                    key={book.bookId}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAFAFC] transition-colors"
+                  >
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => openBookInReader(book)}
+                        className="relative w-12 aspect-[3/4] rounded-lg overflow-hidden bg-[#F5F5F7] shadow-xs shrink-0 cursor-pointer"
+                      >
+                        <BookImage
+                          src={book.coverImage}
+                          alt={book.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-gradient-to-r from-black/30 to-transparent"
+                        />
+                      </button>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openBookInReader(book)}
+                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] truncate text-left cursor-pointer"
+                          >
+                            {book.title}
+                          </button>
+                          <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-[#F5F5F7] text-[10px] font-medium text-[#6E6E73] shrink-0">
+                            {book.category}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#515154] truncate">{book.author}</p>
+
+                        <div className="flex items-center gap-3 max-w-xs">
+                          <div className="flex-1 h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#C40007]"
+                              style={{ width: `${book.progressPct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] text-[#6E6E73] tabular-nums shrink-0">
+                            {book.progressPct > 0
+                              ? `Page ${book.readerData.lastPage}/${book.totalPages} (${book.progressPct}%)`
+                              : 'Not started'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openBookInReader(book)}
+                        className="px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Read in MeLibrary</span>
+                      </button>
+
+                      {book.pdfUnlocked ? (
+                        <button
+                          type="button"
+                          disabled={isDownloading}
+                          onClick={() =>
+                            void handleDownload(
+                              dlKey,
+                              book.bookId,
+                              'pdf',
+                              book.title,
+                              book.author
+                            )
+                          }
+                          className="px-3.5 py-2 bg-[#E8F8EE] hover:bg-[#DCFCE7] border border-[#16A34A]/30 text-[#15803D] text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{isDownloading ? 'Exporting...' : 'Export PDF'}</span>
+                        </button>
+                      ) : (
+                        onUpgradePdfExport && (
+                          <button
+                            type="button"
+                            onClick={() => onUpgradePdfExport(book.bookId)}
+                            className="px-3.5 py-2 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                            <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
-                </motion.article>
-              );
-            })}
-          </AnimatePresence>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Purchase-Based Recommendations below digital library */}
+      {/* Discover More Shelf below Personal Library */}
       {user && purchaseRecommendations.hasPurchaseHistory && (
         <section
           aria-labelledby="orders-purchase-recommendations"
-          className="space-y-6 pt-2"
+          className="space-y-5 pt-4 border-t border-black/[0.08]"
         >
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="text-xs font-medium text-[#515154] inline-flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#C40007]" strokeWidth={1.75} />
               <span>
-                Based on Your Library · Preferred Format:{' '}
+                Picked for Your Shelf · Preferred Format:{' '}
                 {formatLabel(purchaseRecommendations.preferredFormat)}
               </span>
             </p>
@@ -501,11 +992,8 @@ export function OrdersView({
               id="orders-purchase-recommendations"
               className="font-serif text-2xl font-semibold text-[#1D1D1F]"
             >
-              Recommended Next Editions
+              Add to Your Library
             </h2>
-            <p className="text-sm text-[#515154] max-w-2xl">
-              Selected from the titles in your library, excluding editions you already own.
-            </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 items-stretch">
@@ -522,11 +1010,15 @@ export function OrdersView({
           </div>
         </section>
       )}
+
       {activeReaderBook && (
         <WebBookReader
           bookId={activeReaderBook.bookId}
           bookTitleFallback={activeReaderBook.title}
-          onClose={() => setActiveReaderBook(null)}
+          onClose={() => {
+            setActiveReaderBook(null);
+            setReaderRefreshTick((t) => t + 1);
+          }}
           onUpgradePdfExport={(bookId) => {
             setActiveReaderBook(null);
             onUpgradePdfExport?.(bookId);
