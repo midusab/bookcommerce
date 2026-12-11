@@ -460,12 +460,14 @@ export async function createAdminOffer(input: {
   active?: boolean;
   expires_at?: string | null;
 }): Promise<AdminOfferRecord> {
-  const discount = Math.min(95, Math.max(1, Math.round(Number(input.discount_percent || 10))));
+  const discount = Math.min(30, Math.max(1, Math.round(Number(input.discount_percent || 10))));
+  const cleanBookId = input.book_id?.trim() || null;
+  const cleanCategory = cleanBookId ? '' : (input.category || '').trim();
   const record: AdminOfferRecord = {
     id: crypto.randomUUID(),
     title: input.title.trim(),
-    book_id: input.book_id?.trim() || null,
-    category: (input.category || '').trim(),
+    book_id: cleanBookId,
+    category: cleanCategory,
     discount_percent: discount,
     promo_code: (input.promo_code || '').trim().toUpperCase(),
     active: input.active !== undefined ? Boolean(input.active) : true,
@@ -502,13 +504,30 @@ export async function updateAdminOffer(
   const patch: Record<string, unknown> = { ...updates };
   delete patch.id;
   delete patch.created_at;
+  if (patch.discount_percent !== undefined) {
+    patch.discount_percent = Math.min(
+      30,
+      Math.max(1, Math.round(Number(patch.discount_percent || 10)))
+    );
+  }
+  const categoryName = typeof updates.category === 'string' ? updates.category.trim() : undefined;
   delete patch.category;
 
   if (!isSupabaseConfigured()) {
     const idx = fallbackOffers.findIndex((o) => o.id === id);
     if (idx === -1) return null;
-    fallbackOffers[idx] = { ...fallbackOffers[idx], ...updates };
+    fallbackOffers[idx] = {
+      ...fallbackOffers[idx],
+      ...updates,
+      ...(patch.discount_percent !== undefined
+        ? { discount_percent: Number(patch.discount_percent) }
+        : {}),
+    };
     return fallbackOffers[idx];
+  }
+
+  if (categoryName !== undefined) {
+    patch.category_id = categoryName ? await resolveOrCreateCategoryId(categoryName) : null;
   }
 
   const rows = await supabaseRequest<AdminOfferRecord[]>(

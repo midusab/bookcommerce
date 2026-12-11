@@ -11,6 +11,7 @@ import { cacheDelete, cacheGetJson, cacheSetJson } from '../services/redisCache.
 import {
   BOOK_PRICE_STEP_KES,
   isValidBookPriceBand,
+  MAX_ALGORITHMIC_DISCOUNT_PERCENT,
   MAX_BOOK_PRICE_KES,
   MIN_BOOK_PRICE_KES,
 } from '../services/pricingEngine.ts';
@@ -349,6 +350,36 @@ export async function removeCategory(req: Request, res: Response): Promise<void>
   }
 }
 
+function getOfferScopeKey(offer: {
+  book_id?: string | null;
+  category?: string | null;
+}): string {
+  const bookId = String(offer.book_id || '').trim();
+  if (bookId) return `book:${bookId}`;
+  const cat = String(offer.category || '').trim().toLowerCase();
+  if (cat && cat !== 'all') return `cat:${cat}`;
+  return 'storewide';
+}
+
+function isOfferExpired(offer: { expires_at?: string | null }): boolean {
+  if (!offer.expires_at) return false;
+  const ms = Date.parse(offer.expires_at);
+  return Number.isFinite(ms) && ms < Date.now();
+}
+
+function deduplicateActiveOffers(offers: AdminOfferRecord[]): AdminOfferRecord[] {
+  const byScope = new Map<string, AdminOfferRecord>();
+  for (const offer of offers) {
+    if (!offer.active || isOfferExpired(offer)) continue;
+    const key = getOfferScopeKey(offer);
+    const existing = byScope.get(key);
+    if (!existing || offer.discount_percent > existing.discount_percent) {
+      byScope.set(key, offer);
+    }
+  }
+  return Array.from(byScope.values());
+}
+
 export async function addOffer(req: Request, res: Response): Promise<void> {
   try {
     const body = req.body as {
@@ -365,17 +396,52 @@ export async function addOffer(req: Request, res: Response): Promise<void> {
       res.status(400).json({ error: 'Offer title is required.' });
       return;
     }
+    const rawDiscount = Math.round(Number(body?.discount_percent ?? 15));
+    if (!Number.isFinite(rawDiscount) || rawDiscount < 1 || rawDiscount > MAX_ALGORITHMIC_DISCOUNT_PERCENT) {
+      res.status(400).json({
+        error: `Offer discount must be between 1% and ${MAX_ALGORITHMIC_DISCOUNT_PERCENT}%.`,
+      });
+      return;
+    }
+
+    const cleanBookId = typeof body?.book_id === 'string' && body.book_id.trim() ? body.book_id.trim() : null;
+    const cleanCategory = cleanBookId ? '' : typeof body?.category === 'string' ? body.category.trim() : '';
+    const isActive = body?.active !== undefined ? Boolean(body.active) : true;
+    const expiresAt = typeof body?.expires_at === 'string' && body.expires_at.trim() ? body.expires_at.trim() : null;
+
+    if (expiresAt) {
+      const expiresMs = Date.parse(expiresAt);
+      if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+        res.status(400).json({ error: 'Offer expiry date must be in the future.' });
+        return;
+      }
+    }
+
+    if (isActive) {
+      const existingOffers = await listAdminOffers();
+      const targetScope = getOfferScopeKey({ book_id: cleanBookId, category: cleanCategory });
+      const duplicate = existingOffers.find(
+        (o) => o.active && !isOfferExpired(o) && getOfferScopeKey(o) === targetScope
+      );
+      if (duplicate) {
+        res.status(409).json({
+          error: `An active offer ("${duplicate.title}") already applies to this target. Pause or delete it first to avoid duplicate discounts.`,
+        });
+        return;
+      }
+    }
+
     const offer = await createAdminOffer({
       title,
-      book_id: body?.book_id || null,
-      category: typeof body?.category === 'string' ? body.category : '',
-      discount_percent: Number(body?.discount_percent ?? 15),
+      book_id: cleanBookId,
+      category: cleanCategory,
+      discount_percent: rawDiscount,
       promo_code: typeof body?.promo_code === 'string' ? body.promo_code : '',
-      active: body?.active !== undefined ? Boolean(body.active) : true,
-      expires_at: typeof body?.expires_at === 'string' ? body.expires_at : null,
+      active: isActive,
+      expires_at: expiresAt,
     });
     const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
-    syncRuntimeServerCatalog(books, offers);
+    syncRuntimeServerCatalog(books, deduplicateActiveOffers(offers));
     await cacheDelete('catalog:public:v1');
     res.status(201).json({ offer });
   } catch (err) {
@@ -392,13 +458,48 @@ export async function editOffer(req: Request, res: Response): Promise<void> {
       res.status(400).json({ error: 'Offer ID is required.' });
       return;
     }
-    const offer = await updateAdminOffer(id, req.body as Record<string, unknown>);
+    const patch = req.body as Partial<AdminOfferRecord>;
+    if (patch.discount_percent !== undefined) {
+      const rawDiscount = Math.round(Number(patch.discount_percent));
+      if (!Number.isFinite(rawDiscount) || rawDiscount < 1 || rawDiscount > MAX_ALGORITHMIC_DISCOUNT_PERCENT) {
+        res.status(400).json({
+          error: `Offer discount must be between 1% and ${MAX_ALGORITHMIC_DISCOUNT_PERCENT}%.`,
+        });
+        return;
+      }
+      patch.discount_percent = rawDiscount;
+    }
+
+    const allBefore = await listAdminOffers();
+    const target = allBefore.find((o) => o.id === id);
+    if (!target) {
+      res.status(404).json({ error: 'Offer not found.' });
+      return;
+    }
+    const nextActive = patch.active !== undefined ? Boolean(patch.active) : target.active;
+    if (nextActive) {
+      const nextScope = getOfferScopeKey({
+        book_id: patch.book_id !== undefined ? patch.book_id : target.book_id,
+        category: patch.category !== undefined ? patch.category : target.category,
+      });
+      const duplicate = allBefore.find(
+        (o) => o.id !== id && o.active && !isOfferExpired(o) && getOfferScopeKey(o) === nextScope
+      );
+      if (duplicate) {
+        res.status(409).json({
+          error: `Cannot activate: "${duplicate.title}" is already active for this same target.`,
+        });
+        return;
+      }
+    }
+
+    const offer = await updateAdminOffer(id, patch);
     if (!offer) {
       res.status(404).json({ error: 'Offer not found.' });
       return;
     }
     const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
-    syncRuntimeServerCatalog(books, offers);
+    syncRuntimeServerCatalog(books, deduplicateActiveOffers(offers));
     await cacheDelete('catalog:public:v1');
     res.json({ offer });
   } catch (err) {
@@ -417,7 +518,7 @@ export async function removeOffer(req: Request, res: Response): Promise<void> {
     }
     await deleteAdminOffer(id);
     const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
-    syncRuntimeServerCatalog(books, offers);
+    syncRuntimeServerCatalog(books, deduplicateActiveOffers(offers));
     await cacheDelete('catalog:public:v1');
     res.json({ deleted: true, id });
   } catch (err) {
@@ -449,11 +550,12 @@ export async function getPublicCatalog(_req: Request, res: Response): Promise<vo
       listAdminCategories(),
       listAdminOffers(),
     ]);
-    syncRuntimeServerCatalog(books, offers);
+    const activeUniqueOffers = deduplicateActiveOffers(offers);
+    syncRuntimeServerCatalog(books, activeUniqueOffers);
     const payload = {
       books,
       categories,
-      offers: offers.filter((o) => o.active),
+      offers: activeUniqueOffers,
     };
     await cacheSetJson('catalog:public:v1', payload, 300);
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');

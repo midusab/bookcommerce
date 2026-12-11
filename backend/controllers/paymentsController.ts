@@ -463,6 +463,7 @@ export async function streamPaymentStatus(req: Request, res: Response): Promise<
 
   let closed = false;
   let unsubscribe = () => {};
+  let initialQueryTimer: ReturnType<typeof setTimeout> | null = null;
   let queryTimer: ReturnType<typeof setInterval> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -470,6 +471,7 @@ export async function streamPaymentStatus(req: Request, res: Response): Promise<
     if (closed) return;
     closed = true;
     unsubscribe();
+    if (initialQueryTimer) clearTimeout(initialQueryTimer);
     if (queryTimer) clearInterval(queryTimer);
     if (pingTimer) clearInterval(pingTimer);
     res.end();
@@ -494,11 +496,14 @@ export async function streamPaymentStatus(req: Request, res: Response): Promise<
   });
 
   if (initialPayment.provider === 'MPESA_DARAJA') {
-    queryTimer = setInterval(() => {
+    const runQuery = () => {
+      if (closed) return;
       void queryMpesaStkPushStatus(txRef).catch(() => {
         // Keep stream open; webhook or next check will resolve
       });
-    }, 4500);
+    };
+    initialQueryTimer = setTimeout(runQuery, 1_500);
+    queryTimer = setInterval(runQuery, 1_800);
   }
 
   pingTimer = setInterval(() => {

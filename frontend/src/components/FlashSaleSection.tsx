@@ -43,13 +43,41 @@ export function FlashSaleSection({
     return () => window.clearInterval(interval);
   }, []);
 
-  const flashEntries = FLASH_SALE_DEALS.map((deal) => {
-    const book = getBookById(deal.bookId);
-    if (!book) return null;
-    const edition = book.editions[deal.format];
-    const pricing = getAlgorithmicPriceForBook(book, deal.format);
-    return { deal, book, edition, pricing };
-  }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  // Deduplicate by book.id so each book appears ONCE (no duplicate EPUB + PDF cards)
+  const flashEntries = (() => {
+    const byBookId = new Map<
+      string,
+      {
+        deal: (typeof FLASH_SALE_DEALS)[number];
+        book: Book;
+        edition: Book['editions']['epub'];
+        pricing: ReturnType<typeof getAlgorithmicPriceForBook>;
+      }
+    >();
+
+    for (const deal of FLASH_SALE_DEALS) {
+      const book = getBookById(deal.bookId);
+      if (!book) continue;
+      const edition = book.editions[deal.format];
+      const pricing = getAlgorithmicPriceForBook(book, deal.format);
+      if (pricing.discountPercent <= 0) continue;
+
+      const existing = byBookId.get(book.id);
+      if (
+        !existing ||
+        pricing.discountPercent > existing.pricing.discountPercent ||
+        (pricing.discountPercent === existing.pricing.discountPercent &&
+          deal.format === 'epub' &&
+          existing.deal.format !== 'epub')
+      ) {
+        byBookId.set(book.id, { deal, book, edition, pricing });
+      }
+    }
+
+    return Array.from(byBookId.values())
+      .sort((a, b) => b.pricing.discountPercent - a.pricing.discountPercent)
+      .slice(0, 10);
+  })();
 
   if (flashEntries.length === 0) {
     return null;

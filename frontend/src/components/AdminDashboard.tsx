@@ -1239,26 +1239,32 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                   className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
                 />
                 <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="number"
-                    min={1}
-                    max={95}
-                    value={offerDiscount}
-                    onChange={(e) => setOfferDiscount(Number(e.target.value))}
-                    placeholder="Discount %"
-                    className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
-                  />
+                  <div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={offerDiscount}
+                      onChange={(e) => setOfferDiscount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                      placeholder="Discount % (1–30)"
+                      className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
+                    />
+                    <p className="text-[11px] text-[#6E6E73] mt-1">1%–30% max (floor KES 50)</p>
+                  </div>
                   <input
                     type="text"
                     value={offerPromoCode}
                     onChange={(e) => setOfferPromoCode(e.target.value)}
                     placeholder="Promo Code (optional)"
-                    className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm uppercase"
+                    className="w-full h-[38px] px-3 py-2 liquid-glass-input rounded-xl text-sm uppercase"
                   />
                 </div>
                 <select
                   value={offerBookId}
-                  onChange={(e) => setOfferBookId(e.target.value)}
+                  onChange={(e) => {
+                    setOfferBookId(e.target.value);
+                    if (e.target.value) setOfferCategory('');
+                  }}
                   className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
                 >
                   <option value="">All Books / By Category</option>
@@ -1268,13 +1274,21 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                     </option>
                   ))}
                 </select>
-                <input
-                  type="text"
+                <select
                   value={offerCategory}
+                  disabled={Boolean(offerBookId)}
                   onChange={(e) => setOfferCategory(e.target.value)}
-                  placeholder="Category target (optional)"
-                  className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm"
-                />
+                  className="w-full px-3 py-2 liquid-glass-input rounded-xl text-sm disabled:opacity-50"
+                >
+                  <option value="">
+                    {offerBookId ? 'Specific book selected above' : 'Storewide (All Categories)'}
+                  </option>
+                  {data.categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      Category: {c.name}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="datetime-local"
                   value={offerExpiresAt}
@@ -1316,7 +1330,10 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                         </div>
                         <p className="text-xs text-[#6E6E73] mt-0.5">
                           {offer.promo_code ? `Code: ${offer.promo_code} · ` : ''}
-                          {offer.book_id || offer.category || 'Storewide'}
+                          {offer.book_id
+                            ? data.books.find((b) => b.id === offer.book_id)?.title || offer.book_id
+                            : offer.category || 'Storewide'}
+                          {offer.expires_at ? ` · Ends ${new Date(offer.expires_at).toLocaleDateString()}` : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

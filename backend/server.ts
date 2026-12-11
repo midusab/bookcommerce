@@ -10,6 +10,7 @@ import {
   globalSecurityHeaders,
 } from './middleware/security.ts';
 import { syncRuntimeServerCatalog } from './services/catalog.ts';
+import { warmDarajaAccessToken } from './services/mpesa.ts';
 import { getRedisCacheStatus } from './services/redisCache.ts';
 import { listAdminBooks, listAdminOffers } from './services/supabase.ts';
 import { createAdminRouter } from './routes/admin.ts';
@@ -197,6 +198,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`MeLibrary server running on port ${PORT}`);
+    void warmDarajaAccessToken();
     void Promise.all([listAdminBooks(), listAdminOffers()])
       .then(([books, offers]) => {
         syncRuntimeServerCatalog(books, offers);

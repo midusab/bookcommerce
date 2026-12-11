@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FileText, Headphones, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { convertKesWithRates, formatCurrency, formatKES, getBookById } from '../../data/books';
 import { useStore } from '../../context/StoreContext';
@@ -8,7 +8,7 @@ import type {
   ServerOrderDto,
   ServerPaymentDto,
 } from '../../types/bookstore';
-import { launchFlutterwaveInline } from '../../utils/flutterwave';
+import { launchFlutterwaveInline, loadFlutterwaveInlineScript } from '../../utils/flutterwave';
 import { getDefaultPaymentMethod } from '../../utils/geolocation';
 import {
   getAudioSubscriptionPlan,
@@ -24,17 +24,11 @@ import { LegalPolicyModal } from '../LegalPolicyModal';
 import { CheckoutError, type CheckoutErrorState } from './CheckoutError';
 import { CheckoutSuccess } from './CheckoutSuccess';
 import { CurrencySelector } from './CurrencySelector';
+import { FlutterwaveCheckout } from './FlutterwaveCheckout';
+import { MpesaCheckout } from './MpesaCheckout';
 import { OrderSummary } from './OrderSummary';
 import { PaymentMethodSelector, type ActiveCheckoutMethod } from './PaymentMethodSelector';
-import { PaymentStatus } from './PaymentStatus';
-
-const LazyMpesaCheckout = lazy(() =>
-  import('./MpesaCheckout').then((m) => ({ default: m.MpesaCheckout }))
-);
-
-const LazyFlutterwaveCheckout = lazy(() =>
-  import('./FlutterwaveCheckout').then((m) => ({ default: m.FlutterwaveCheckout }))
-);
+import { PaymentStatus, type PaymentLiveStage } from './PaymentStatus';
 
 interface CheckoutPageProps {
   onBack: () => void;
@@ -153,6 +147,7 @@ export function CheckoutPage({
   const [processingMode, setProcessingMode] = useState<'idle' | 'processing' | 'awaiting_mpesa'>(
     'idle'
   );
+  const [paymentStage, setPaymentStage] = useState<PaymentLiveStage>('initiating');
   const [processingDetail, setProcessingDetail] = useState<string | null>(null);
   const [activeTxRef, setActiveTxRef] = useState<string | null>(null);
   const [activeOrderNumber, setActiveOrderNumber] = useState<string | undefined>(undefined);
@@ -175,6 +170,13 @@ export function CheckoutPage({
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Preload Flutterwave script in background so Card checkout opens with zero delay
+  useEffect(() => {
+    if (gatewayConfig?.flutterwaveConfigured) {
+      void loadFlutterwaveInlineScript().catch(() => {});
+    }
+  }, [gatewayConfig?.flutterwaveConfigured]);
 
   // Cleanup M-Pesa polling on unmount
   useEffect(() => {
@@ -449,11 +451,15 @@ export function CheckoutPage({
       }
     })();
 
+    const firstPollTimer = window.setTimeout(() => {
+      void poll();
+    }, 1500);
     pollTimerRef.current = window.setInterval(() => {
       void poll();
-    }, 4500);
+    }, 2000);
 
     return () => {
+      window.clearTimeout(firstPollTimer);
       stopAll();
     };
   }, [
@@ -668,6 +674,7 @@ export function CheckoutPage({
       const normalized = phoneCheck.value;
 
       submissionLockRef.current = true;
+      setPaymentStage('initiating');
       setProcessingMode('processing');
       setProcessingDetail(`Sending Safaricom STK Push for ${formatKES(activeQuote.baseAmountKes)}...`);
       setMaskedMpesaPhone(maskPhoneNumber(normalized));
@@ -684,6 +691,7 @@ export function CheckoutPage({
         setActiveOrderNumber(res.order.orderNumber);
         setActiveTxRef(res.payment.transactionRef);
         setProcessingDetail(res.stkPrompt.customerMessage);
+        setPaymentStage('awaiting_pin');
         setProcessingMode('awaiting_mpesa');
       } catch (err) {
         submissionLockRef.current = false;
@@ -710,6 +718,7 @@ export function CheckoutPage({
 
     // International Card via Flutterwave Inline v3
     submissionLockRef.current = true;
+    setPaymentStage('initiating');
     setProcessingMode('processing');
     setProcessingDetail('Preparing secure card checkout...');
 
@@ -726,6 +735,7 @@ export function CheckoutPage({
       initiatedTxRef = init.payment.transactionRef;
       setActiveOrderNumber(init.order.orderNumber);
       setActiveTxRef(initiatedTxRef);
+      setPaymentStage('authorizing_card');
       setProcessingDetail('Complete your card details in the secure Flutterwave window...');
 
       const modalResult = await launchFlutterwaveInline(init.flutterwaveConfig);
@@ -744,6 +754,7 @@ export function CheckoutPage({
         return;
       }
 
+      setPaymentStage('verifying');
       setProcessingDetail('Verifying payment with Flutterwave...');
       const verification = await verifyFlutterwaveCheckout({
         transactionId: modalResult.transactionId,
@@ -842,12 +853,33 @@ export function CheckoutPage({
     Boolean(user) &&
     customerName.trim().length >= 2 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim());
-  const currentCheckoutStep = completedReceipt ? 3 : hasValidDetails ? 2 : 1;
+  // 4 live stages: 1 Details -> 2 Payment -> 3 Verifying -> 4 Complete (Success)
+  const currentCheckoutStep = completedReceipt
+    ? 4
+    : paymentInFlight
+      ? 3
+      : hasValidDetails
+        ? 2
+        : 1;
+
+  const verifyingStepLabel = completedReceipt
+    ? 'Verified'
+    : processingMode === 'awaiting_mpesa'
+      ? 'Confirm PIN'
+      : paymentInFlight
+        ? paymentStage === 'authorizing_card'
+          ? 'Authorizing'
+          : paymentStage === 'verifying'
+            ? 'Verifying'
+            : paymentMethod === 'mpesa'
+              ? 'Sending Prompt'
+              : 'Connecting'
+        : 'Verify';
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 md:py-12 pb-28 lg:pb-14">
       <div className="max-w-6xl mx-auto space-y-8">
-        {/* Minimal Brand & Breadcrumb Header */}
+        {/* Minimal Brand & Live Process Breadcrumb Header */}
         <header className="pb-5 border-b border-black/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1.5">
             <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-[#6E6E73]">
@@ -869,21 +901,54 @@ export function CheckoutPage({
                 Bag
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
-              <span className={completedReceipt ? 'text-[#6E6E73]' : 'text-[#1D1D1F] font-medium'}>
-                Checkout
+              <span
+                className={
+                  currentCheckoutStep === 1
+                    ? 'text-[#1873CC] font-semibold'
+                    : 'text-[#15803D] font-medium'
+                }
+              >
+                Details
               </span>
-              {completedReceipt && (
-                <>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
-                  <span aria-current="page" className="text-[#15803D] font-medium">
-                    Access Ready
-                  </span>
-                </>
-              )}
+              <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+              <span
+                className={
+                  currentCheckoutStep === 2
+                    ? 'text-[#1873CC] font-semibold'
+                    : currentCheckoutStep > 2
+                      ? 'text-[#15803D] font-medium'
+                      : 'text-[#86868B]'
+                }
+              >
+                Payment
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+              <span
+                className={
+                  currentCheckoutStep === 3
+                    ? 'text-[#1873CC] font-semibold'
+                    : currentCheckoutStep > 3
+                      ? 'text-[#15803D] font-medium'
+                      : 'text-[#86868B]'
+                }
+              >
+                {verifyingStepLabel}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[#86868B]" aria-hidden="true" />
+              <span
+                aria-current={completedReceipt ? 'page' : undefined}
+                className={completedReceipt ? 'text-[#15803D] font-semibold' : 'text-[#86868B]'}
+              >
+                {completedReceipt ? 'Payment Successful' : 'Success'}
+              </span>
             </nav>
 
             <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
-              {completedReceipt ? 'Order Confirmed' : 'MeLibrary Checkout'}
+              {completedReceipt
+                ? 'Order Confirmed'
+                : paymentInFlight
+                  ? 'Completing Your Payment'
+                  : 'MeLibrary Checkout'}
             </h1>
           </div>
 
@@ -893,23 +958,16 @@ export function CheckoutPage({
           </p>
         </header>
 
-        {/* 3-Step Checkout Progress Bar */}
+        {/* Live 4-Step Payment Process Breadcrumb Stepper (visible through success) */}
         {(() => {
           const steps = [
             { num: 1, label: 'Details' },
-            {
-              num: 2,
-              label:
-                processingMode === 'awaiting_mpesa'
-                  ? 'Confirm PIN'
-                  : processingMode === 'processing'
-                    ? 'Processing'
-                    : 'Payment',
-            },
-            { num: 3, label: 'Access Ready' },
+            { num: 2, label: 'Payment' },
+            { num: 3, label: verifyingStepLabel },
+            { num: 4, label: completedReceipt ? 'Access Ready' : 'Success' },
           ];
           return (
-            <nav aria-label="Checkout steps" className="flex items-center gap-2 sm:gap-4">
+            <nav aria-label="Checkout progress" className="flex items-center gap-1.5 sm:gap-3 overflow-x-auto no-scrollbar pb-1">
               {steps.map((s, idx) => {
                 const done = currentCheckoutStep > s.num || completedReceipt !== null;
                 const active = currentCheckoutStep === s.num && !done;
@@ -918,8 +976,10 @@ export function CheckoutPage({
                   (s.num === 1
                     ? !paymentInFlight && !completedReceipt
                     : s.num === 2
-                      ? !completedReceipt
-                      : Boolean(activeTxRef) || Boolean(completedReceipt) || !paymentInFlight);
+                      ? !paymentInFlight && !completedReceipt
+                      : s.num === 3
+                        ? Boolean(activeTxRef) && !completedReceipt
+                        : Boolean(completedReceipt));
 
                 const handleStepClick = () => {
                   if (!user) return;
@@ -931,7 +991,7 @@ export function CheckoutPage({
                     return;
                   }
                   if (s.num === 2) {
-                    if (completedReceipt) return;
+                    if (paymentInFlight || completedReceipt) return;
                     if (!hasValidDetails) {
                       validateCustomerFields();
                       document.getElementById('checkout-full-name')?.focus();
@@ -946,27 +1006,19 @@ export function CheckoutPage({
                     }
                     return;
                   }
-                  if (s.num === 3) {
-                    if (completedReceipt) {
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                      return;
-                    }
-                    if (activeTxRef) {
-                      void handleManualCheckStatus(activeTxRef);
-                      return;
-                    }
-                    showToast('Complete payment in Step 2 to unlock Access Ready.');
-                    const target =
-                      document.getElementById('mpesa-phone-input') ||
-                      document.getElementById('checkout-payment-section');
-                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  if (s.num === 3 && activeTxRef && !completedReceipt) {
+                    void handleManualCheckStatus(activeTxRef);
+                    return;
+                  }
+                  if (s.num === 4 && completedReceipt) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 };
 
                 return (
                   <div
                     key={s.num}
-                    className={`flex items-center gap-2 sm:gap-3 min-w-0 ${
+                    className={`flex items-center gap-1.5 sm:gap-3 min-w-0 ${
                       idx < steps.length - 1 ? 'flex-1' : 'shrink-0'
                     }`}
                   >
@@ -975,13 +1027,13 @@ export function CheckoutPage({
                       disabled={!canClick}
                       onClick={handleStepClick}
                       aria-current={active ? 'step' : undefined}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
                         canClick ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                       } ${
                         done
-                          ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/25'
+                          ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/30'
                           : active
-                            ? 'bg-[#EAF4FF] text-[#1873CC] border border-[#1E90FF]/25 font-semibold'
+                            ? 'bg-[#EAF4FF] text-[#1873CC] border border-[#1E90FF]/35 font-semibold shadow-xs'
                             : 'bg-[#F5F5F7] text-[#6E6E73] border border-black/[0.06]'
                       }`}
                     >
@@ -997,12 +1049,15 @@ export function CheckoutPage({
                         {done ? '✓' : s.num}
                       </span>
                       <span>{s.label}</span>
+                      {active && paymentInFlight && s.num === 3 && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#1E90FF] animate-ping" aria-hidden="true" />
+                      )}
                     </button>
                     {idx < steps.length - 1 && (
                       <div
                         aria-hidden="true"
-                        className={`h-[2px] flex-1 rounded-full transition-colors ${
-                          done ? 'bg-[#16A34A]/45' : 'bg-black/[0.08]'
+                        className={`h-[2px] flex-1 min-w-[16px] rounded-full transition-colors ${
+                          done ? 'bg-[#16A34A]/50' : active ? 'bg-[#1E90FF]/35' : 'bg-black/[0.08]'
                         }`}
                       />
                     )}
@@ -1092,6 +1147,8 @@ export function CheckoutPage({
               {paymentInFlight ? (
                 <PaymentStatus
                   mode={processingMode === 'awaiting_mpesa' ? 'awaiting_mpesa' : 'processing'}
+                  paymentMethod={paymentMethod}
+                  stage={paymentStage}
                   orderNumber={activeOrderNumber}
                   txRef={activeTxRef}
                   maskedPhone={maskedMpesaPhone}
@@ -1344,53 +1401,43 @@ export function CheckoutPage({
                     </div>
                   </section>
 
-                  {/* 4. Lazy-Loaded Payment Interface */}
+                  {/* 4. Instant Payment Interface (no lazy-load delay) */}
                   <section id="checkout-payment-section" aria-label="Payment details">
-                    <Suspense
-                      fallback={
-                        <div className="bg-[#F5F5F7] border border-black/[0.08] rounded-2xl p-5 space-y-3 animate-pulse">
-                          <div className="h-4 w-36 bg-[#E5E5EA] rounded" />
-                          <div className="h-12 w-full bg-[#E5E5EA] rounded-xl" />
-                          <div className="h-12 w-full bg-[#E5E5EA] rounded-xl" />
-                        </div>
-                      }
-                    >
-                      {paymentMethod === 'mpesa' ? (
-                        <LazyMpesaCheckout
-                          phoneNumber={mpesaPhone}
-                          amountKes={activeQuoteMatches ? lockedQuote?.baseAmountKes ?? null : null}
-                          gatewayConfig={gatewayConfig}
-                          quoteLoading={quoteLoading}
-                          isQuoteExpired={isQuoteExpired}
-                          disabled={paymentInFlight}
-                          phoneError={fieldErrors.phone}
-                          onPhoneChange={(val) => {
-                            setMpesaPhone(val);
-                            if (fieldErrors.phone) {
-                              const check = validateKenyanPhone(val);
-                              setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
-                            }
-                          }}
-                          onPhoneBlur={() => {
-                            if (mpesaPhone.trim()) {
-                              const check = validateKenyanPhone(mpesaPhone);
-                              setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
-                            }
-                          }}
-                          onSubmit={() => void handleInitiatePayment()}
-                        />
-                      ) : (
-                        <LazyFlutterwaveCheckout
-                          currency={displayCurrency}
-                          amount={activeQuoteMatches ? lockedQuote?.convertedAmount ?? null : null}
-                          gatewayConfig={gatewayConfig}
-                          quoteLoading={quoteLoading}
-                          isQuoteExpired={isQuoteExpired}
-                          disabled={paymentInFlight}
-                          onSubmit={() => void handleInitiatePayment()}
-                        />
-                      )}
-                    </Suspense>
+                    {paymentMethod === 'mpesa' ? (
+                      <MpesaCheckout
+                        phoneNumber={mpesaPhone}
+                        amountKes={activeQuoteMatches ? lockedQuote?.baseAmountKes ?? null : null}
+                        gatewayConfig={gatewayConfig}
+                        quoteLoading={quoteLoading}
+                        isQuoteExpired={isQuoteExpired}
+                        disabled={paymentInFlight}
+                        phoneError={fieldErrors.phone}
+                        onPhoneChange={(val) => {
+                          setMpesaPhone(val);
+                          if (fieldErrors.phone) {
+                            const check = validateKenyanPhone(val);
+                            setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
+                          }
+                        }}
+                        onPhoneBlur={() => {
+                          if (mpesaPhone.trim()) {
+                            const check = validateKenyanPhone(mpesaPhone);
+                            setFieldErrors((prev) => ({ ...prev, phone: check.error || undefined }));
+                          }
+                        }}
+                        onSubmit={() => void handleInitiatePayment()}
+                      />
+                    ) : (
+                      <FlutterwaveCheckout
+                        currency={displayCurrency}
+                        amount={activeQuoteMatches ? lockedQuote?.convertedAmount ?? null : null}
+                        gatewayConfig={gatewayConfig}
+                        quoteLoading={quoteLoading}
+                        isQuoteExpired={isQuoteExpired}
+                        disabled={paymentInFlight}
+                        onSubmit={() => void handleInitiatePayment()}
+                      />
+                    )}
                   </section>
 
                   {/* 5. Discreet Trust & Policy Footer */}

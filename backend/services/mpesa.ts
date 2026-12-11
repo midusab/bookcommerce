@@ -195,6 +195,20 @@ async function getDarajaAccessToken(config: DarajaConfig, forceRefresh = false):
   return payload.access_token;
 }
 
+/**
+ * Pre-warms the Safaricom Daraja OAuth token in the background so user STK Push
+ * clicks skip the 1–2s OAuth roundtrip and fire immediately.
+ */
+export async function warmDarajaAccessToken(): Promise<void> {
+  if (!isMpesaConfigured()) return;
+  try {
+    const config = loadDarajaConfig();
+    await getDarajaAccessToken(config, false);
+  } catch {
+    // Non-fatal; initiateMpesaStkPush will fetch on demand if unavailable at boot
+  }
+}
+
 export async function initiateMpesaStkPush(params: {
   orderNumber: string;
   transactionRef: string;
@@ -296,7 +310,7 @@ export async function initiateMpesaStkPush(params: {
 
 const inFlightStkQueries = new Map<string, Promise<void>>();
 const lastStkQueryAtMs = new Map<string, number>();
-const STK_QUERY_MIN_INTERVAL_MS = 4_000;
+const STK_QUERY_MIN_INTERVAL_MS = 1_200;
 
 export async function queryMpesaStkPushStatus(transactionRef: string): Promise<void> {
   if (!isMpesaConfigured()) return;
@@ -323,7 +337,7 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
     }
 
     const ageMs = Date.now() - Date.parse(payment.createdAt);
-    if (Number.isFinite(ageMs) && ageMs < 3500) {
+    if (Number.isFinite(ageMs) && ageMs < 1_200) {
       return;
     }
 

@@ -444,6 +444,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   ]);
   const [currencyFallbackNotice, setCurrencyFallbackNotice] = useState<string | null>(null);
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [validatedPrices, setValidatedPrices] = useState<Record<string, ValidatedBookPriceDto>>({});
   const [validatedPriceCurrency, setValidatedPriceCurrency] = useState<CurrencyCode | null>(null);
   const [verifiedOrderStats, setVerifiedOrderStats] = useState<{
@@ -597,6 +598,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setRuntimeCatalogData(mappedBooks, categoryNames, Array.from(dealMap.values()));
       setCatalogBooks(mappedBooks);
       setCatalogCategories(categoryNames);
+      setCatalogRevision((prev) => prev + 1);
     } catch {
       // Keep current catalog if backend is unreachable
     }
@@ -1569,13 +1571,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json().catch(() => ({}))) as FlutterwaveVerifyResponse;
       if (data.verified && data.order?.status === 'PAID') {
         if (!pdfExportUpgradeBookId && !audioSubscriptionPlanId) {
-          await clearCartAfterOrder();
+          void clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
         setAudioSubscriptionPlanId(null);
-        await refreshServerOrders();
+        void refreshServerOrders();
       } else {
-        await refreshServerOrders();
+        void refreshServerOrders();
       }
       return data;
     },
@@ -1600,11 +1602,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as PaymentStatusPollResponse;
       if (data.order?.status === 'PAID') {
         if (!pdfExportUpgradeBookId && !audioSubscriptionPlanId) {
-          await clearCartAfterOrder();
+          void clearCartAfterOrder();
         }
         setPdfExportUpgradeBookId(null);
         setAudioSubscriptionPlanId(null);
-        await refreshServerOrders();
+        void refreshServerOrders();
       }
       return data;
     },
@@ -1801,6 +1803,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     authReady,
     user,
     catalogBooks.length,
+    catalogRevision,
     selectedCurrency,
     visitorLocation.countryCode,
     visitorLocation.pricingMultiplier,
