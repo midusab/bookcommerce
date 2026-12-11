@@ -287,20 +287,9 @@ export function getPurchaseRecommendations(params: {
     if (purchasedIds.has(book.id)) score -= 50;
     if (wishlist.some((w) => w.bookId === book.id)) score -= 0.5;
 
-    let reason = 'From the MeLibrary catalog';
-    if (hasPurchaseHistory) {
-      if (matchedPurchaseTitle && bestAffinityReason) {
-        reason = `Because you bought ${matchedPurchaseTitle} · ${bestAffinityReason}`;
-      } else if (summaries[0]) {
-        matchedPurchaseTitle = summaries[0].title;
-        reason = `Companion to ${summaries[0].title}`;
-      }
-    } else if (favoriteCategories.includes(book.category)) {
-      reason = `Matches your ${book.category} reading interest`;
-    } else if (wishlistCategories.includes(book.category)) {
-      reason = `Pairs with your saved ${book.category} edition`;
-    } else if (recentCategories.includes(book.category)) {
-      reason = `From your recent ${book.category} browsing`;
+    let reason = book.category;
+    if (hasPurchaseHistory && summaries[0]) {
+      matchedPurchaseTitle = matchedPurchaseTitle || summaries[0].title;
     }
 
     return {
@@ -395,10 +384,6 @@ export function getCartUpsells(
       const link = BOOK_AFFINITIES[item.bookId]?.find((a) => a.targetId === candidate.id);
       if (link) {
         score += link.weight;
-        const bagBook = getBookById(item.bookId);
-        if (bagBook) {
-          reason = `Pairs with ${bagBook.title}`;
-        }
       }
     }
 
@@ -407,15 +392,12 @@ export function getCartUpsells(
       if (link) {
         score += link.weight * 0.8;
         matchedPurchaseTitle = purchase.title;
-        if (cart.length === 0 || score === link.weight * 0.8 + (candidate.featured ? 1 : 0)) {
-          reason = `Based on ${purchase.title}`;
-        }
       }
     }
 
     return {
       book: candidate,
-      reason,
+      reason: candidate.category,
       matchedPurchaseTitle,
       recommendedFormat: cart[0]?.format || preferredFormat,
       score,

@@ -516,26 +516,6 @@ function BookstoreShell() {
                   })}
                 </div>
 
-                {selectedCategory === 'Recommended' && (
-                  <div className="flex items-center justify-between gap-4 px-4 py-3 liquid-glass-subtle rounded-xl text-xs text-[#515154]">
-                    <span>
-                      {purchaseRecommendations.hasPurchaseHistory &&
-                      purchaseRecommendations.purchasedSummaries[0]
-                        ? `Selected from your purchase of ${purchaseRecommendations.purchasedSummaries[0].title} and your saved reading shelf.`
-                        : user
-                          ? `Selected for ${user.displayName?.split(' ')[0] || 'you'} based on your saved reading interests and shelf history.`
-                          : 'Personalized from your browsing and saved interests. Sign in with Google to sync across devices.'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('account')}
-                      className="font-semibold text-[#1873CC] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Edit Interests
-                    </button>
-                  </div>
-                )}
-
                 {/* Book Grid + Pagination */}
                 {filteredBooks.length === 0 ? (
                   <div className="liquid-glass-subtle rounded-2xl p-12 text-center space-y-3">

@@ -1,9 +1,7 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, LogIn } from 'lucide-react';
+import { ArrowRight, LogIn } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import type { Book } from '../types/bookstore';
-import { formatLabel, getPurchaseRecommendations } from '../utils/recommendations';
 import { RecommendationCard } from './RecommendationCard';
 
 interface BasedOnReadingProps {
@@ -21,38 +19,10 @@ export function BasedOnReading({
     user,
     authLoading,
     signInWithGoogle,
-    orders,
-    wishlist,
-    recentlyViewedIds,
-    favoriteCategories,
     purchaseRecommendations,
   } = useStore();
 
-  const [focusBookId, setFocusBookId] = useState<string | null>(null);
-
-  const activeRecommendations = useMemo(() => {
-    if (!focusBookId) return purchaseRecommendations;
-    return getPurchaseRecommendations({
-      orders,
-      wishlist,
-      recentlyViewedIds,
-      favoriteCategories,
-      focusPurchaseBookId: focusBookId,
-      limit: 5,
-    });
-  }, [focusBookId, purchaseRecommendations, orders, wishlist, recentlyViewedIds, favoriteCategories]);
-
-  const {
-    recommendations,
-    hasPurchaseHistory,
-    purchasedSummaries,
-    preferredFormat,
-  } = activeRecommendations;
-
-  const focusedPurchase = focusBookId
-    ? purchasedSummaries.find((s) => s.bookId === focusBookId)
-    : null;
-  const recentPurchase = purchasedSummaries[0] || null;
+  const { recommendations, hasPurchaseHistory } = purchaseRecommendations;
 
   return (
     <section
@@ -72,16 +42,10 @@ export function BasedOnReading({
             <div className="space-y-1">
               <h2
                 id="based-on-reading-heading"
-                className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] text-balance"
+                className="text-2xl sm:text-3xl font-semibold text-[#202124] text-balance"
               >
                 {hasPurchaseHistory ? 'Recommended for you' : 'Picked for you'}
               </h2>
-              {hasPurchaseHistory && (focusedPurchase || recentPurchase) && (
-                <p className="text-xs text-[#6E6E73]">
-                  Based on {(focusedPurchase || recentPurchase)?.title} ·{' '}
-                  {formatLabel(preferredFormat)}
-                </p>
-              )}
             </div>
 
             <div className="shrink-0">
@@ -109,60 +73,11 @@ export function BasedOnReading({
             </div>
           </motion.div>
 
-          {/* Interactive purchase-source selector when user has 2+ purchased titles */}
-          {hasPurchaseHistory && purchasedSummaries.length > 1 && (
-            <div
-              role="group"
-              aria-label="Filter recommendations by past purchase"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
-            >
-              <button
-                type="button"
-                onClick={() => setFocusBookId(null)}
-                className={`relative px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  focusBookId === null
-                    ? 'text-white'
-                    : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
-                }`}
-              >
-                {focusBookId === null && (
-                  <motion.span
-                    layoutId="based-on-reading-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 liquid-cta-blue rounded-xl"
-                  />
-                )}
-                <span className="relative z-10">All Purchases</span>
-              </button>
-              {purchasedSummaries.map((item) => (
-                <button
-                  key={item.bookId}
-                  type="button"
-                  onClick={() => setFocusBookId(item.bookId)}
-                  className={`relative px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    focusBookId === item.bookId
-                      ? 'text-white'
-                      : 'bg-[#F5F5F7] border border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {focusBookId === item.bookId && (
-                    <motion.span
-                      layoutId="based-on-reading-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 liquid-cta-blue rounded-xl"
-                    />
-                  )}
-                  <span className="relative z-10">Because you bought {item.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           {recommendations.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {recommendations.slice(0, 4).map((rec, idx) => (
                 <motion.div
-                  key={`${rec.book.id}-${focusBookId || 'all'}`}
+                  key={rec.book.id}
                   layout
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -175,9 +90,7 @@ export function BasedOnReading({
                 >
                   <RecommendationCard
                     book={rec.book}
-                    reason={rec.reason}
                     defaultFormat={rec.recommendedFormat}
-                    rank={idx + 1}
                     variant="horizontal"
                     onSelect={onSelectBook}
                     onOpenCart={onOpenCart}

@@ -118,12 +118,6 @@ export function RecommendationCard({
             </p>
           </div>
 
-          {reason && (
-            <p className="text-xs font-medium text-[#1873CC] bg-[#EAF4FF] border border-[#1E90FF]/20 rounded-xl px-3 py-1.5 inline-block">
-              Why we picked this: {reason}
-            </p>
-          )}
-
           <p className="text-sm text-[#515154] leading-relaxed line-clamp-2 max-w-2xl">
             {book.description}
           </p>
@@ -212,29 +206,19 @@ export function RecommendationCard({
           author={book.author}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-black/30 via-white/15 to-transparent"
-        />
-        {typeof rank === 'number' && (
-          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white font-mono text-[10px] font-semibold backdrop-blur-xs">
-            #{rank}
-          </span>
-        )}
       </a>
 
-      {/* Right Editorial Details */}
+      {/* Right Details */}
       <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1873CC] truncate">
-              <Sparkles className="w-3 h-3 shrink-0" />
-              <span className="truncate">{reason || `Matches ${book.category}`}</span>
+            <span className="text-[11px] font-medium text-[#1873CC] truncate">
+              {book.category}
             </span>
             {avgRating && (
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#1D1D1F] shrink-0 tabular-nums">
-                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                {avgRating}
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#5F6368] shrink-0 tabular-nums">
+                <span>{avgRating}</span>
+                <Star className="w-3 h-3 fill-[#5F6368] text-[#5F6368]" />
               </span>
             )}
           </div>
@@ -246,14 +230,12 @@ export function RecommendationCard({
               e.preventDefault();
               onSelect(book);
             }}
-            className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors line-clamp-1 leading-snug block"
+            className="text-base font-medium text-[#202124] hover:text-[#1873CC] transition-colors line-clamp-1 leading-snug block"
           >
             {book.title}
           </a>
 
-          <p className="text-xs text-[#6E6E73] truncate">
-            {book.author} · {book.category}
-          </p>
+          <p className="text-xs text-[#5F6368] truncate">{book.author}</p>
 
           <p className="text-xs text-[#515154] line-clamp-2 leading-relaxed">
             {book.description}
