@@ -451,17 +451,9 @@ function BookstoreShell() {
                   transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                   className="flex flex-col md:flex-row md:items-end justify-between gap-4"
                 >
-                  <div className="space-y-1.5">
-                    <span className="library-brass-plaque">
-                      <Layers className="w-3 h-3" aria-hidden="true" />
-                      <span>
-                        {selectedCategory === 'All'
-                          ? 'Main Stacks · All Aisles'
-                          : `Aisle · ${selectedCategory}`}
-                      </span>
-                    </span>
+                  <div>
                     <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
-                      Library Collection
+                      {selectedCategory === 'All' ? 'Library Shelves' : selectedCategory}
                     </h1>
                   </div>
 

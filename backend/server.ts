@@ -10,6 +10,7 @@ import {
   globalSecurityHeaders,
 } from './middleware/security.ts';
 import { syncRuntimeServerCatalog } from './services/catalog.ts';
+import { getRedisCacheStatus } from './services/redisCache.ts';
 import { listAdminBooks, listAdminOffers } from './services/supabase.ts';
 import { createAdminRouter } from './routes/admin.ts';
 import { createAudioRouter } from './routes/audio.ts';
@@ -121,6 +122,11 @@ async function startServer() {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(renderSitemapTxt(getOriginFromRequest(req)));
+  });
+
+  app.get('/api/cache/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getRedisCacheStatus());
   });
 
   app.use('/api/auth', createAuthRouter());

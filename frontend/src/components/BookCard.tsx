@@ -123,13 +123,6 @@ export function BookCard({
           </span>
         )}
 
-        <span
-          aria-hidden="true"
-          className="absolute bottom-2 left-3.5 z-10 px-1.5 py-0.5 rounded bg-black/65 text-white/95 font-mono text-[9px] tracking-wider backdrop-blur-xs tabular-nums"
-        >
-          ML-{book.publishedYear} · {book.pages}p
-        </span>
-
         <button
           type="button"
           onClick={(e) => {

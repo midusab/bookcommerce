@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { cacheGetBuffer, cacheSetBuffer } from './redisCache.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -220,14 +221,23 @@ export async function generateSpeechAudio(params: {
     .update(`v1:${voice.neuralName}:${cleanedText}`)
     .digest('hex');
 
-  // 1. Hot in-memory LRU cache
+  const redisKey = `audio:mp3:${cacheKey}`;
+
+  // 1. Redis / L1 memory cache (sub-millisecond)
+  const redisOrMem = await cacheGetBuffer(redisKey);
+  if (redisOrMem.data && redisOrMem.data.length >= 128) {
+    setMemoryCache(cacheKey, redisOrMem.data);
+    return { buffer: redisOrMem.data, voice, cacheHit: true };
+  }
+
+  // 2. Local hot memory LRU fallback
   const memHit = memoryCache.get(cacheKey);
   if (memHit) {
     setMemoryCache(cacheKey, memHit); // refresh LRU position
     return { buffer: memHit, voice, cacheHit: true };
   }
 
-  // 2. Persistent disk cache
+  // 3. Persistent disk cache (re-hydrates Redis)
   ensureCacheDir();
   const diskPath = path.join(AUDIO_CACHE_DIR, `${cacheKey}.mp3`);
   if (fs.existsSync(diskPath)) {
@@ -235,6 +245,7 @@ export async function generateSpeechAudio(params: {
       const diskBuf = fs.readFileSync(diskPath);
       if (diskBuf.length >= 128) {
         setMemoryCache(cacheKey, diskBuf);
+        void cacheSetBuffer(redisKey, diskBuf, 86_400);
         return { buffer: diskBuf, voice, cacheHit: true };
       }
     } catch {
@@ -242,12 +253,13 @@ export async function generateSpeechAudio(params: {
     }
   }
 
-  // 3. Single-flight deduplication for concurrent synthesis of the same page/voice
+  // 4. Single-flight deduplication for concurrent synthesis of the same page/voice
   let pending = inFlightSyntheses.get(cacheKey);
   if (!pending) {
     pending = synthesizeWithEdgeNeural(voice, cleanedText)
       .then((buf) => {
         setMemoryCache(cacheKey, buf);
+        void cacheSetBuffer(redisKey, buf, 86_400);
         try {
           fs.writeFileSync(diskPath, buf);
           pruneDiskCacheIfNeeded();

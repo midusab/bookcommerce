@@ -5,6 +5,7 @@ import {
   getMerchantSupportedCurrencies,
   resolveSupportedCurrency,
 } from '../services/currency.ts';
+import { cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
 import {
   extractClientIp,
   extractProxyCountry,
@@ -101,6 +102,7 @@ function setCachedGeoForIp(ip: string, payload: Record<string, unknown>): void {
     if (oldestKey) geoIpCache.delete(oldestKey);
   }
   geoIpCache.set(ip, { payload, expiresAtMs: Date.now() + GEO_CACHE_TTL_MS });
+  void cacheSetJson(`geo:ip:${ip}`, payload, 3600);
 }
 
 const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -164,8 +166,16 @@ export async function getVisitorGeo(req: Request, res: Response): Promise<void> 
 
     const clientIp = extractClientIp(req);
     if (clientIp && !isPrivateOrLocalIp(clientIp)) {
+      const redisCached = await cacheGetJson<Record<string, unknown>>(`geo:ip:${clientIp}`);
+      if (redisCached.data) {
+        res.setHeader('X-Cache', redisCached.tier);
+        res.json(redisCached.data);
+        return;
+      }
+
       const cached = getCachedGeoForIp(clientIp);
       if (cached) {
+        res.setHeader('X-Cache', 'MEM-HIT');
         res.json(cached);
         return;
       }

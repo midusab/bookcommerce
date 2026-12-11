@@ -7,6 +7,7 @@ import {
 import { syncRuntimeServerCatalog } from '../services/catalog.ts';
 import { convertPdfToEpub } from '../services/converter.ts';
 import { getAllOrdersForAdmin } from '../services/ledger.ts';
+import { cacheDelete, cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
 import {
   BOOK_PRICE_STEP_KES,
   isValidBookPriceBand,
@@ -159,6 +160,7 @@ export async function addBook(req: Request, res: Response): Promise<void> {
     const books = await listAdminBooks();
     const offers = await listAdminOffers();
     syncRuntimeServerCatalog(books, offers);
+    await cacheDelete('catalog:public:v1');
     res.status(201).json({ book: created });
   } catch (err) {
     res.status(400).json({
@@ -193,6 +195,7 @@ export async function editBook(req: Request, res: Response): Promise<void> {
     }
     const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
     syncRuntimeServerCatalog(books, offers);
+    await cacheDelete('catalog:public:v1');
     res.json({ book: updated });
   } catch (err) {
     res.status(400).json({
@@ -302,6 +305,7 @@ export async function removeBook(req: Request, res: Response): Promise<void> {
     await deleteAdminBook(id);
     const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
     syncRuntimeServerCatalog(books, offers);
+    await cacheDelete('catalog:public:v1');
     res.json({ deleted: true, id });
   } catch (err) {
     res.status(400).json({
@@ -317,6 +321,7 @@ export async function addCategory(req: Request, res: Response): Promise<void> {
       name: String(body?.name || ''),
       description: typeof body?.description === 'string' ? body.description : '',
     });
+    await cacheDelete('catalog:public:v1');
     res.status(201).json({ category });
   } catch (err) {
     res.status(400).json({
@@ -333,6 +338,7 @@ export async function removeCategory(req: Request, res: Response): Promise<void>
       return;
     }
     await deleteAdminCategory(id);
+    await cacheDelete('catalog:public:v1');
     res.json({ deleted: true, id });
   } catch (err) {
     res.status(400).json({
@@ -366,6 +372,7 @@ export async function addOffer(req: Request, res: Response): Promise<void> {
       active: body?.active !== undefined ? Boolean(body.active) : true,
       expires_at: typeof body?.expires_at === 'string' ? body.expires_at : null,
     });
+    await cacheDelete('catalog:public:v1');
     res.status(201).json({ offer });
   } catch (err) {
     res.status(400).json({
@@ -386,6 +393,7 @@ export async function editOffer(req: Request, res: Response): Promise<void> {
       res.status(404).json({ error: 'Offer not found.' });
       return;
     }
+    await cacheDelete('catalog:public:v1');
     res.json({ offer });
   } catch (err) {
     res.status(400).json({
@@ -402,6 +410,7 @@ export async function removeOffer(req: Request, res: Response): Promise<void> {
       return;
     }
     await deleteAdminOffer(id);
+    await cacheDelete('catalog:public:v1');
     res.json({ deleted: true, id });
   } catch (err) {
     res.status(400).json({
@@ -412,18 +421,33 @@ export async function removeOffer(req: Request, res: Response): Promise<void> {
 
 export async function getPublicCatalog(_req: Request, res: Response): Promise<void> {
   try {
+    const cached = await cacheGetJson<{
+      books: unknown[];
+      categories: unknown[];
+      offers: unknown[];
+    }>('catalog:public:v1');
+    if (cached.data) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('X-Cache', cached.tier);
+      res.json(cached.data);
+      return;
+    }
+
     const [books, categories, offers] = await Promise.all([
       listAdminBooks(),
       listAdminCategories(),
       listAdminOffers(),
     ]);
     syncRuntimeServerCatalog(books, offers);
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    res.json({
+    const payload = {
       books,
       categories,
       offers: offers.filter((o) => o.active),
-    });
+    };
+    await cacheSetJson('catalog:public:v1', payload, 300);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Unable to load catalog.',

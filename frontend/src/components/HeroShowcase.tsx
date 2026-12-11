@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   Flame,
-  Headphones,
   Heart,
-  Library,
   ShoppingCart,
   Sparkles,
 } from 'lucide-react';
@@ -38,11 +35,8 @@ const EDGE_PAUSE_MS = 1100;
 export function HeroShowcase({
   onSelectBook,
   onOpenCart,
-  onSelectAisle,
-  onOpenLibrary,
 }: HeroShowcaseProps) {
-  const { books, categories, addToCart, isInWishlist, toggleWishlist, formatBookAmount } =
-    useStore();
+  const { books, addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
   const prefersReducedMotion = useReducedMotion();
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -171,90 +165,10 @@ export function HeroShowcase({
         }
         className="w-full px-4 sm:px-6 lg:px-10"
       >
-        <div className="space-y-6">
-          {/* Sunlit Real-Life Library Entrance Banner (Pure White Walls + Brass Signage) */}
-          <div className="pb-6 border-b border-black/[0.08] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-2.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="library-brass-plaque">
-                  <Library className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Main Reading Hall</span>
-                </span>
-                <span className="text-xs text-[#6E6E73] tabular-nums">
-                  {books.length} volumes on shelf · Read &amp; Listen
-                </span>
-              </div>
-
-              <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1D1D1F] leading-tight">
-                Step into your quiet reading hall.
-              </h2>
-              <p className="text-sm text-[#515154] leading-relaxed">
-                Browse warm oak shelves by aisle, open any volume at your reading desk with
-                bookmarks and notes, or listen hands-free with clear studio voices.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {onOpenLibrary && (
-                <button
-                  type="button"
-                  onClick={onOpenLibrary}
-                  className="min-h-[42px] px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>My Bookshelf</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectAisle?.('All');
-                  document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="min-h-[42px] px-4 py-2 bg-white hover:bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <Headphones className="w-4 h-4 text-[#C40007]" />
-                <span>Browse All Aisles</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Library Aisle Signposts */}
-          {onSelectAisle && categories.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73] shrink-0 pr-1">
-                Aisles:
-              </span>
-              {categories.map((cat, idx) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    onSelectAisle(cat);
-                    document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5F5F7] border border-black/[0.09] text-xs font-medium text-[#1D1D1F] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  <span className="font-mono text-[10px] text-[#7c5218] dark:text-[#f3d299]">
-                    0{idx + 1}
-                  </span>
-                  <span>{cat}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* New Arrivals Oak Shelf Header */}
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <div className="inline-flex items-center gap-2.5">
-              <span className="library-brass-plaque">
-                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                <span>New Arrivals Shelf</span>
-              </span>
-              <span className="hidden sm:inline text-xs text-[#6E6E73]">
-                Freshly shelved volumes
-              </span>
-            </div>
+        <div className="space-y-4">
+          {/* Clean Shelf Header — straight to the books */}
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="font-serif text-lg font-semibold text-[#1D1D1F]">New Arrivals</h2>
 
             <div className="flex items-center gap-2">
               <button

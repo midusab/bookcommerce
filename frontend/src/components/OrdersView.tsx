@@ -474,12 +474,6 @@ export function OrdersView({
                   className="relative w-32 sm:w-36 aspect-[3/4] overflow-hidden shrink-0 group cursor-pointer library-book-cover"
                 >
                   <div aria-hidden="true" className="library-book-spine" />
-                  {continueReadingBook.readingStatus === 'reading' && (
-                    <span
-                      aria-hidden="true"
-                      className="library-ribbon-bookmark absolute top-0 right-3 z-10"
-                    />
-                  )}
                   <BookImage
                     src={continueReadingBook.coverImage}
                     alt={continueReadingBook.title}
@@ -488,17 +482,14 @@ export function OrdersView({
                 </button>
 
                 <div className="flex-1 min-w-0 space-y-4 w-full">
-                  <div className="space-y-1.5">
-                    <span className="library-brass-plaque">
-                      <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      <span>
-                        {continueReadingBook.readingStatus === 'reading'
-                          ? 'Your Reading Desk · Continue Reading'
-                          : continueReadingBook.readingStatus === 'finished'
-                            ? 'Your Reading Desk · Read Again'
-                            : 'Your Reading Desk · Up Next'}
-                      </span>
-                    </span>
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-[#C40007]">
+                      {continueReadingBook.readingStatus === 'reading'
+                        ? 'Continue Reading'
+                        : continueReadingBook.readingStatus === 'finished'
+                          ? 'Read Again'
+                          : 'Up Next'}
+                    </p>
                     <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] leading-tight">
                       {continueReadingBook.title}
                     </h2>
@@ -750,14 +741,6 @@ export function OrdersView({
                           className="relative block w-full aspect-[3/4] overflow-hidden bg-[#F5F5F7] transition-transform duration-300 group-hover:-translate-y-2 cursor-pointer library-book-cover"
                         >
                           <div aria-hidden="true" className="library-book-spine" />
-
-                          {/* Silk Ribbon Bookmark for Books Currently Being Read */}
-                          {book.readingStatus === 'reading' && (
-                            <span
-                              aria-hidden="true"
-                              className="library-ribbon-bookmark absolute top-0 right-3 z-10"
-                            />
-                          )}
 
                           <BookImage
                             src={book.coverImage}

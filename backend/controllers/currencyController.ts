@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { getAuthenticatedUser } from '../middleware/auth.ts';
+import { cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
 import {
   createLockedCurrencyQuote,
   getKesExchangeRates,
@@ -10,10 +11,17 @@ import { extractProxyCountry } from '../utils/network.ts';
 
 export async function getCurrencyRates(_req: Request, res: Response): Promise<void> {
   try {
+    const cached = await cacheGetJson<Record<string, unknown>>('currency:rates:kes:v1');
+    if (cached.data) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('X-Cache', cached.tier);
+      res.json(cached.data);
+      return;
+    }
+
     const fx = await getKesExchangeRates();
     const rounding = getRoundingPolicy();
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.json({
+    const payload = {
       baseCurrency: 'KES',
       rates: fx.rates,
       source: fx.source,
@@ -21,7 +29,11 @@ export async function getCurrencyRates(_req: Request, res: Response): Promise<vo
       roundingPolicy: rounding.label,
       roundingStep: rounding.step,
       merchantCurrencies: getMerchantSupportedCurrencies(),
-    });
+    };
+    await cacheSetJson('currency:rates:kes:v1', payload, 900);
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
   } catch {
     res.status(500).json({ error: 'Unable to retrieve currency exchange rates.' });
   }

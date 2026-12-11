@@ -69,28 +69,19 @@ export function BasedOnReading({
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
           >
-            <div className="space-y-1.5">
-              <span className="library-brass-plaque">
-                <BookOpen className="w-3 h-3" strokeWidth={1.75} />
-                <span>
-                  {hasPurchaseHistory
-                    ? `Librarian's Table · ${formatLabel(preferredFormat)}`
-                    : "Librarian's Reading Table"}
-                </span>
-              </span>
+            <div className="space-y-1">
               <h2
                 id="based-on-reading-heading"
-                className="font-serif text-3xl font-semibold text-[#1D1D1F] text-balance"
+                className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] text-balance"
               >
-                {hasPurchaseHistory ? 'Curated from your bookshelf' : 'Picked for your reading desk'}
+                {hasPurchaseHistory ? 'Recommended for you' : 'Picked for you'}
               </h2>
-              <p className="text-sm text-[#515154] max-w-2xl leading-relaxed">
-                {hasPurchaseHistory && (focusedPurchase || recentPurchase)
-                  ? `Companion volumes set aside from your copy of ${(focusedPurchase || recentPurchase)?.title}, tailored to your ${formatLabel(preferredFormat).toLowerCase()} shelf.`
-                  : user
-                    ? 'Hand-picked from your reading interests and saved shelf — finished volumes unlock even sharper pairings.'
-                    : 'Hand-picked from your browsing and reading interests. Sign in to build your personal bookshelf.'}
-              </p>
+              {hasPurchaseHistory && (focusedPurchase || recentPurchase) && (
+                <p className="text-xs text-[#6E6E73]">
+                  Based on {(focusedPurchase || recentPurchase)?.title} ·{' '}
+                  {formatLabel(preferredFormat)}
+                </p>
+              )}
             </div>
 
             <div className="shrink-0">
