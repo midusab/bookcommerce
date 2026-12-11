@@ -64,6 +64,8 @@ export function OrderSummary({
               edition,
               quantity: item.quantity || 1,
               quotedUnitAmount: quotedLine?.unitAmount ?? null,
+              originalUnitAmount: quotedLine?.originalUnitAmount ?? null,
+              discountPercent: quotedLine?.discountPercent ?? 0,
             };
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -77,6 +79,19 @@ export function OrderSummary({
 
   const hasQuote = Boolean(lockedQuote && lockedQuote.paymentCurrency === displayCurrency);
   const quotedSubtotal = hasQuote ? lockedQuote!.convertedAmount : null;
+  const quotedOriginalTotal =
+    hasQuote && !isAudioSub && !isPdfUpgrade
+      ? Math.round(
+          lineEntries.reduce(
+            (sum, entry) => sum + (entry.originalUnitAmount ?? entry.quotedUnitAmount ?? 0),
+            0
+          ) * 100
+        ) / 100
+      : null;
+  const quoteDiscountSavings =
+    quotedOriginalTotal !== null && quotedSubtotal !== null && quotedOriginalTotal > quotedSubtotal
+      ? Math.round((quotedOriginalTotal - quotedSubtotal) * 100) / 100
+      : 0;
   const finalTotal =
     quotedSubtotal !== null
       ? Math.max(0, Math.round((quotedSubtotal - discountAmount) * 100) / 100)
@@ -180,46 +195,88 @@ export function OrderSummary({
             </div>
           </div>
         ) : (
-          lineEntries.map(({ key, book, edition, quantity, quotedUnitAmount }) => (
-            <div key={key} className="py-3.5 first:pt-0 flex items-start gap-3.5">
-              <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
-                <BookImage
-                  src={book.coverImage}
-                  alt={book.title}
-                  title={book.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug truncate">
-                  {book.title}
-                </p>
-                <p className="text-xs text-[#515154] truncate mt-0.5">{book.author}</p>
-                <p className="text-xs text-[#6E6E73] mt-1 tabular-nums">
-                  {edition.label} · {edition.fileSize} · Qty {quantity}
-                </p>
-              </div>
-
-              <div className="text-right shrink-0">
-                {quotedUnitAmount !== null && hasQuote ? (
-                  <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                    {formatCurrency(quotedUnitAmount, displayCurrency)}
-                  </span>
-                ) : (
-                  <span
-                    aria-label="Calculating quote"
-                    className="inline-block w-16 h-4 bg-[#EBEBEF] rounded animate-pulse"
+          lineEntries.map(
+            ({
+              key,
+              book,
+              edition,
+              quantity,
+              quotedUnitAmount,
+              originalUnitAmount,
+              discountPercent,
+            }) => (
+              <div key={key} className="py-3.5 first:pt-0 flex items-start gap-3.5">
+                <div className="w-12 aspect-[3/4] bg-[#F5F5F7] border border-black/[0.06] rounded-lg overflow-hidden shrink-0">
+                  <BookImage
+                    src={book.coverImage}
+                    alt={book.title}
+                    title={book.title}
+                    className="w-full h-full object-cover"
                   />
-                )}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug truncate">
+                    {book.title}
+                  </p>
+                  <p className="text-xs text-[#515154] truncate mt-0.5">{book.author}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                    <p className="text-xs text-[#6E6E73] tabular-nums">
+                      {edition.label} · {edition.fileSize} · Qty {quantity}
+                    </p>
+                    {discountPercent > 0 && hasQuote && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#E8F8EE] text-[#15803D] text-[10px] font-semibold tabular-nums">
+                        -{discountPercent}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  {quotedUnitAmount !== null && hasQuote ? (
+                    <div className="flex flex-col items-end tabular-nums">
+                      <span className="text-sm font-semibold text-[#1D1D1F]">
+                        {formatCurrency(quotedUnitAmount, displayCurrency)}
+                      </span>
+                      {originalUnitAmount !== null && originalUnitAmount > quotedUnitAmount && (
+                        <span className="text-[11px] text-[#86868B] line-through">
+                          {formatCurrency(originalUnitAmount, displayCurrency)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span
+                      aria-label="Calculating quote"
+                      className="inline-block w-16 h-4 bg-[#EBEBEF] rounded animate-pulse"
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          ))
+            )
+          )
         )}
       </div>
 
       {/* Totals Breakdown */}
       <div className="pt-4 border-t border-black/[0.08] space-y-2.5 text-sm">
+        {quoteDiscountSavings > 0 && quotedOriginalTotal !== null && (
+          <div className="flex items-center justify-between text-[#515154]">
+            <span>Original price</span>
+            <span className="tabular-nums line-through text-[#86868B]">
+              {formatCurrency(quotedOriginalTotal, displayCurrency)}
+            </span>
+          </div>
+        )}
+
+        {quoteDiscountSavings > 0 && (
+          <div className="flex items-center justify-between text-[#15803D]">
+            <span>Discounts applied</span>
+            <span className="font-medium tabular-nums">
+              −{formatCurrency(quoteDiscountSavings, displayCurrency)}
+            </span>
+          </div>
+        )}
+
         <div className="flex items-center justify-between text-[#515154]">
           <span>Subtotal ({displayCurrency})</span>
           <span className="font-medium text-[#1D1D1F] tabular-nums">
@@ -233,7 +290,7 @@ export function OrderSummary({
 
         {discountAmount > 0 && (
           <div className="flex items-center justify-between text-[#15803D]">
-            <span>Discount</span>
+            <span>Promo code discount</span>
             <span className="font-medium tabular-nums">
               −{formatCurrency(discountAmount, displayCurrency)}
             </span>

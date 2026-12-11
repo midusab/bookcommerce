@@ -167,12 +167,42 @@ export interface CurrencyQuoteItemDto {
   format: BookFormat;
   quantity: number;
   baseKesPrice: number;
+  originalBaseKesPrice?: number;
   unitAmount: number;
+  originalUnitAmount?: number;
   coverImage: string;
   accessMode?: BookAccessMode;
   discountPercent?: number;
   discountReasons?: string[];
   pdfExportFeeKes?: number;
+}
+
+export interface ValidatedBookPriceDto {
+  bookId: string;
+  format: BookFormat;
+  baseKesPrice: number;
+  finalKesPrice: number;
+  regionalBaseKesPrice: number;
+  regionalFinalKesPrice: number;
+  displayBaseAmount: number;
+  displayFinalAmount: number;
+  currency: CurrencyCode;
+  discountPercent: number;
+  savingsKes: number;
+  promoDiscountPercent: number;
+  reasons: string[];
+}
+
+export interface ValidatedPricesResponse {
+  currency: CurrencyCode;
+  countryCode: string;
+  pricingMultiplier: number;
+  exchangeRate: number;
+  rates: Record<CurrencyCode, number>;
+  roundingStep: number;
+  verifiedPaidOrderCount: number;
+  verifiedPurchasedCategories: string[];
+  prices: Record<string, ValidatedBookPriceDto>;
 }
 
 export interface CurrencyQuoteDto {

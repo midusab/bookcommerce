@@ -4,8 +4,12 @@ import {
   getServerBookById,
   getServerFlashDeal,
   normalizeServerFormat,
+  SERVER_CATALOG,
+  syncRuntimeServerCatalog,
+  type ServerBook,
   type ServerBookFormat,
 } from './catalog.ts';
+import { listAdminBooks, listAdminOffers } from './supabase.ts';
 import {
   findAnyActiveBookEntitlement,
   getUserOrders,
@@ -269,6 +273,208 @@ export interface QuoteCartItemInput {
   includePdfExport?: boolean;
 }
 
+export interface ValidatedBookPriceDto {
+  bookId: string;
+  format: ServerBookFormat;
+  baseKesPrice: number;
+  finalKesPrice: number;
+  regionalBaseKesPrice: number;
+  regionalFinalKesPrice: number;
+  displayBaseAmount: number;
+  displayFinalAmount: number;
+  currency: SupportedCurrency;
+  discountPercent: number;
+  savingsKes: number;
+  promoDiscountPercent: number;
+  reasons: string[];
+}
+
+async function ensureServerCatalogSynced(): Promise<void> {
+  if (SERVER_CATALOG.length > 0) return;
+  try {
+    const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+    syncRuntimeServerCatalog(books, offers);
+  } catch {
+    // Catalog remains empty if Supabase is unavailable
+  }
+}
+
+function buildAuthoritativeBehaviorSignals(
+  userId: string | null | undefined,
+  rawSignals: BehaviorSignalsInput | undefined,
+  cartSize: number
+): BehaviorSignalsInput {
+  const verifiedOrders = userId
+    ? getUserOrders(userId).filter((o) => o.order.status === 'PAID')
+    : [];
+  const purchasedCategories = new Set<string>();
+  for (const entry of verifiedOrders) {
+    for (const it of entry.order.items) {
+      const catBook = getServerBookById(it.bookId);
+      if (catBook?.category) purchasedCategories.add(catBook.category);
+    }
+  }
+
+  return {
+    bookClicks: rawSignals?.bookClicks || {},
+    categoryClicks: rawSignals?.categoryClicks || {},
+    wishlistBookIds: Array.isArray(rawSignals?.wishlistBookIds)
+      ? rawSignals.wishlistBookIds.slice(0, 50)
+      : [],
+    purchasedOrderCount: verifiedOrders.length,
+    purchasedCategories: Array.from(purchasedCategories),
+    cartSize: Math.max(0, Math.min(20, Math.round(cartSize))),
+  };
+}
+
+/**
+ * Single source of truth for pricing a book on the server.
+ * Used identically by both storefront price validation AND checkout quote locking.
+ */
+function computeAuthoritativeBookLine(params: {
+  book: ServerBook;
+  format: ServerBookFormat;
+  signals: BehaviorSignalsInput;
+  countryCode?: string;
+  currency: SupportedCurrency;
+  rates: Record<SupportedCurrency, number>;
+  roundingStep: number;
+  appliedExportFeeKes?: number;
+}): {
+  baseKesPrice: number;
+  finalKesPrice: number;
+  regionalBaseKesPrice: number;
+  regionalFinalKesPrice: number;
+  effectiveKesWithFee: number;
+  unitConverted: number;
+  displayBaseAmount: number;
+  discountPercent: number;
+  savingsKes: number;
+  promoDiscountPercent: number;
+  reasons: string[];
+} {
+  const flash = getServerFlashDeal(params.book.id, params.format);
+  const promoDiscountPercent = flash?.discountPercent || 0;
+  const pricing = computeAlgorithmicBookPrice({
+    bookId: params.book.id,
+    category: params.book.category,
+    rawBaseKesPrice: params.book.editions[params.format].kesPrice,
+    promoDiscountPercent,
+    signals: params.signals,
+  });
+
+  const exportFee = Math.max(0, Number(params.appliedExportFeeKes || 0));
+  const regionalBaseKesPrice = applyCountryPricing(pricing.baseKesPrice, params.countryCode);
+  const regionalFinalKesPrice = applyCountryPricing(pricing.finalKesPrice, params.countryCode);
+  const effectiveKesWithFee = applyCountryPricing(
+    pricing.finalKesPrice + exportFee,
+    params.countryCode
+  );
+
+  const unitConverted = convertKesAmount(
+    effectiveKesWithFee,
+    params.currency,
+    params.rates,
+    params.roundingStep
+  );
+  const displayBaseAmount = convertKesAmount(
+    regionalBaseKesPrice,
+    params.currency,
+    params.rates,
+    params.roundingStep
+  );
+
+  return {
+    baseKesPrice: pricing.baseKesPrice,
+    finalKesPrice: pricing.finalKesPrice,
+    regionalBaseKesPrice,
+    regionalFinalKesPrice,
+    effectiveKesWithFee,
+    unitConverted,
+    displayBaseAmount,
+    discountPercent: pricing.discountPercent,
+    savingsKes: pricing.savingsKes,
+    promoDiscountPercent,
+    reasons: pricing.reasons,
+  };
+}
+
+export async function validateStorefrontPrices(params: {
+  userId?: string | null;
+  requestedCurrency?: string;
+  countryCode?: string;
+  cartSize?: number;
+  behaviorSignals?: BehaviorSignalsInput;
+}): Promise<{
+  currency: SupportedCurrency;
+  countryCode: string;
+  pricingMultiplier: number;
+  exchangeRate: number;
+  rates: Record<SupportedCurrency, number>;
+  roundingStep: number;
+  verifiedPaidOrderCount: number;
+  verifiedPurchasedCategories: string[];
+  prices: Record<string, ValidatedBookPriceDto>;
+}> {
+  await ensureServerCatalogSynced();
+  const countryCode = (params.countryCode || 'US').trim().toUpperCase();
+  const resolution = resolveSupportedCurrency(params.requestedCurrency, countryCode);
+  const fx = await getKesExchangeRates();
+  const rounding = getRoundingPolicy();
+  const rate = fx.rates[resolution.currency] || FALLBACK_RATES_FROM_KES[resolution.currency];
+  const { multiplier } = getCountryPricingProfile(countryCode);
+
+  const authoritativeSignals = buildAuthoritativeBehaviorSignals(
+    params.userId,
+    params.behaviorSignals,
+    params.cartSize ?? 0
+  );
+
+  const prices: Record<string, ValidatedBookPriceDto> = {};
+  for (const book of SERVER_CATALOG) {
+    for (const format of ['epub', 'pdf'] as const) {
+      const computed = computeAuthoritativeBookLine({
+        book,
+        format,
+        signals: authoritativeSignals,
+        countryCode,
+        currency: resolution.currency,
+        rates: fx.rates,
+        roundingStep: rounding.step,
+        appliedExportFeeKes: 0,
+      });
+
+      prices[`${book.id}:${format}`] = {
+        bookId: book.id,
+        format,
+        baseKesPrice: computed.baseKesPrice,
+        finalKesPrice: computed.finalKesPrice,
+        regionalBaseKesPrice: computed.regionalBaseKesPrice,
+        regionalFinalKesPrice: computed.regionalFinalKesPrice,
+        displayBaseAmount: computed.displayBaseAmount,
+        displayFinalAmount: computed.unitConverted,
+        currency: resolution.currency,
+        discountPercent: computed.discountPercent,
+        savingsKes: computed.savingsKes,
+        promoDiscountPercent: computed.promoDiscountPercent,
+        reasons: computed.reasons,
+      };
+    }
+  }
+
+  return {
+    currency: resolution.currency,
+    countryCode,
+    pricingMultiplier: multiplier,
+    exchangeRate: rate,
+    rates: fx.rates,
+    roundingStep: rounding.step,
+    verifiedPaidOrderCount: authoritativeSignals.purchasedOrderCount || 0,
+    verifiedPurchasedCategories: authoritativeSignals.purchasedCategories || [],
+    prices,
+  };
+}
+
 export async function createLockedCurrencyQuote(params: {
   userId: string;
   items: QuoteCartItemInput[];
@@ -276,6 +482,7 @@ export async function createLockedCurrencyQuote(params: {
   countryCode?: string;
   behaviorSignals?: BehaviorSignalsInput;
 }): Promise<LedgerCurrencyQuote> {
+  await ensureServerCatalogSynced();
   if (!Array.isArray(params.items) || params.items.length === 0 || params.items.length > 20) {
     throw new Error('Cart must contain between 1 and 20 valid digital editions.');
   }
@@ -318,25 +525,11 @@ export async function createLockedCurrencyQuote(params: {
   }
 
   // Derive authoritative loyalty & purchased categories from verified PAID orders in SQLite
-  const verifiedOrders = getUserOrders(params.userId).filter((o) => o.order.status === 'PAID');
-  const purchasedCategories = new Set<string>();
-  for (const entry of verifiedOrders) {
-    for (const it of entry.order.items) {
-      const catBook = getServerBookById(it.bookId);
-      if (catBook?.category) purchasedCategories.add(catBook.category);
-    }
-  }
-
-  const authoritativeSignals: BehaviorSignalsInput = {
-    bookClicks: params.behaviorSignals?.bookClicks || {},
-    categoryClicks: params.behaviorSignals?.categoryClicks || {},
-    wishlistBookIds: Array.isArray(params.behaviorSignals?.wishlistBookIds)
-      ? params.behaviorSignals!.wishlistBookIds.slice(0, 50)
-      : [],
-    purchasedOrderCount: verifiedOrders.length,
-    purchasedCategories: Array.from(purchasedCategories),
-    cartSize: deduped.size,
-  };
+  const authoritativeSignals = buildAuthoritativeBehaviorSignals(
+    params.userId,
+    params.behaviorSignals,
+    deduped.size
+  );
 
   const resolution = resolveSupportedCurrency(params.requestedCurrency, params.countryCode);
   const fx = await getKesExchangeRates();
@@ -371,7 +564,9 @@ export async function createLockedCurrencyQuote(params: {
         format: 'epub',
         quantity: 1,
         baseKesPrice: effectiveKesPrice,
+        originalBaseKesPrice: effectiveKesPrice,
         unitAmount: unitConverted,
+        originalUnitAmount: unitConverted,
         coverImage: '/src/assets/images/melibrary-logo.webp',
         accessMode: 'audio_subscription',
         discountPercent: 0,
@@ -383,6 +578,8 @@ export async function createLockedCurrencyQuote(params: {
 
     const book = getServerBookById(entry.bookId)!;
     let effectiveKesPrice: number;
+    let originalBaseKesPrice: number;
+    let originalUnitAmount: number;
     let discountPercent = 0;
     let discountReasons: string[] = [];
     let appliedExportFee = 0;
@@ -394,21 +591,37 @@ export async function createLockedCurrencyQuote(params: {
       }
       appliedExportFee = pdfExportFeeKes;
       effectiveKesPrice = applyCountryPricing(pdfExportFeeKes, params.countryCode);
+      originalBaseKesPrice = effectiveKesPrice;
+      originalUnitAmount = convertKesAmount(
+        effectiveKesPrice,
+        resolution.currency,
+        fx.rates,
+        rounding.step
+      );
     } else {
-      const flash = getServerFlashDeal(book.id, entry.format);
-      const pricing = computeAlgorithmicBookPrice({
-        bookId: book.id,
-        category: book.category,
-        rawBaseKesPrice: book.editions[entry.format].kesPrice,
-        promoDiscountPercent: flash?.discountPercent || 0,
-        signals: authoritativeSignals,
-      });
-      discountPercent = pricing.discountPercent;
-      discountReasons = pricing.reasons;
       appliedExportFee = entry.accessMode === 'web_read_plus_pdf' ? pdfExportFeeKes : 0;
-      effectiveKesPrice = applyCountryPricing(
-        pricing.finalKesPrice + appliedExportFee,
+      const computed = computeAuthoritativeBookLine({
+        book,
+        format: entry.format,
+        signals: authoritativeSignals,
+        countryCode: params.countryCode,
+        currency: resolution.currency,
+        rates: fx.rates,
+        roundingStep: rounding.step,
+        appliedExportFeeKes: appliedExportFee,
+      });
+      discountPercent = computed.discountPercent;
+      discountReasons = computed.reasons;
+      effectiveKesPrice = computed.effectiveKesWithFee;
+      originalBaseKesPrice = applyCountryPricing(
+        computed.baseKesPrice + appliedExportFee,
         params.countryCode
+      );
+      originalUnitAmount = convertKesAmount(
+        originalBaseKesPrice,
+        resolution.currency,
+        fx.rates,
+        rounding.step
       );
     }
 
@@ -434,7 +647,9 @@ export async function createLockedCurrencyQuote(params: {
       format: entry.accessMode === 'pdf_export_upgrade' ? 'pdf' : entry.format,
       quantity: 1,
       baseKesPrice: effectiveKesPrice,
+      originalBaseKesPrice,
       unitAmount: unitConverted,
+      originalUnitAmount,
       coverImage: book.coverImage,
       accessMode: entry.accessMode,
       discountPercent,

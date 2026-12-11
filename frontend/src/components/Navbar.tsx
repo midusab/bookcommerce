@@ -22,7 +22,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { getEffectiveKesPrice } from '../data/books';
 import { searchBooks } from '../utils/search';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookCategory } from '../types/bookstore';
@@ -68,6 +67,7 @@ export function Navbar({
     cart,
     wishlist,
     formatBookAmount,
+    getAlgorithmicPriceForBook,
     theme,
     toggleTheme,
   } = useStore();
@@ -343,8 +343,8 @@ export function Navbar({
                       <div className="divide-y divide-black/[0.06] max-h-[340px] overflow-y-auto">
                         {topSuggestions.map((book, idx) => {
                           const minKes = Math.min(
-                            getEffectiveKesPrice(book, 'epub'),
-                            getEffectiveKesPrice(book, 'pdf')
+                            getAlgorithmicPriceForBook(book, 'epub').finalKesPrice,
+                            getAlgorithmicPriceForBook(book, 'pdf').finalKesPrice
                           );
                           const isHighlighted = idx === highlightedIdx;
                           return (

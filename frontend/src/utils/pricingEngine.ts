@@ -80,6 +80,9 @@ export interface AlgorithmicPriceResult {
   savingsKes: number;
   badgeLabel: string | null;
   reasons: string[];
+  displayBaseAmount?: number;
+  displayFinalAmount?: number;
+  validatedByServer?: boolean;
 }
 
 export function computeAlgorithmicBookPrice(params: {

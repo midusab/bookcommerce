@@ -56,7 +56,9 @@ export interface OrderSnapshotItem {
   format: ServerBookFormat;
   quantity: number;
   baseKesPrice: number;
+  originalBaseKesPrice?: number;
   unitAmount: number;
+  originalUnitAmount?: number;
   coverImage: string;
   accessMode?: BookAccessMode;
   discountPercent?: number;

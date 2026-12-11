@@ -47,6 +47,8 @@ import {
 import {
   computeAlgorithmicBookPrice,
   CURRENT_POLICY_VERSION,
+  MAX_ALGORITHMIC_DISCOUNT_PERCENT,
+  MIN_DISCOUNTED_PRICE_KES,
   snapToBookPriceBand,
   type AlgorithmicPriceResult,
   type AudioPlanId,
@@ -81,6 +83,8 @@ import type {
   ServerOrderWithPaymentDto,
   ServerPaymentDto,
   UserProfile,
+  ValidatedBookPriceDto,
+  ValidatedPricesResponse,
   WishlistItem,
 } from '../types/bookstore';
 
@@ -440,6 +444,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   ]);
   const [currencyFallbackNotice, setCurrencyFallbackNotice] = useState<string | null>(null);
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
+  const [validatedPrices, setValidatedPrices] = useState<Record<string, ValidatedBookPriceDto>>({});
+  const [validatedPriceCurrency, setValidatedPriceCurrency] = useState<CurrencyCode | null>(null);
+  const [verifiedOrderStats, setVerifiedOrderStats] = useState<{
+    paidOrderCount: number;
+    purchasedCategories: string[];
+  } | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -477,6 +487,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           category?: string;
           discount_percent: number;
           active?: boolean;
+          expires_at?: string | null;
         }[];
       };
 
@@ -540,27 +551,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ])
       ) as BookCategory[];
 
-      const mappedDeals: FlashSaleDeal[] = [];
+      const dealMap = new Map<string, FlashSaleDeal>();
+      const nowMs = Date.now();
       for (const offer of data.offers || []) {
         if (offer.active === false) continue;
+        if (offer.expires_at) {
+          const expiresMs = Date.parse(offer.expires_at);
+          if (Number.isFinite(expiresMs) && expiresMs < nowMs) continue;
+        }
+        const cleanDiscount = Math.min(
+          MAX_ALGORITHMIC_DISCOUNT_PERCENT,
+          Math.max(0, Math.round(Number(offer.discount_percent || 0)))
+        );
+        if (cleanDiscount <= 0) continue;
+
+        const normalizedCategory = String(offer.category || '').trim().toLowerCase();
         const targets = offer.book_id
           ? mappedBooks.filter((b) => b.id === offer.book_id)
-          : offer.category
-            ? mappedBooks.filter(
-                (b) => b.category.toLowerCase() === offer.category!.toLowerCase()
-              )
-            : [];
+          : normalizedCategory && normalizedCategory !== 'all'
+            ? mappedBooks.filter((b) => b.category.toLowerCase() === normalizedCategory)
+            : mappedBooks;
+
         for (const book of targets) {
           for (const format of ['epub', 'pdf'] as BookFormat[]) {
+            const key = `${book.id}:${format}`;
+            const existing = dealMap.get(key);
+            if (existing && existing.discountPercent >= cleanDiscount) continue;
             const baseKes = book.editions[format].kesPrice;
             const flashKesPrice = Math.max(
-              1,
-              Math.round(baseKes * (1 - offer.discount_percent / 100))
+              MIN_DISCOUNTED_PRICE_KES,
+              Math.round(baseKes * (1 - cleanDiscount / 100))
             );
-            mappedDeals.push({
+            dealMap.set(key, {
               bookId: book.id,
               format,
-              discountPercent: offer.discount_percent,
+              discountPercent: cleanDiscount,
               flashKesPrice,
               itemsLeft: 10,
               totalAllocation: 25,
@@ -569,7 +594,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      setRuntimeCatalogData(mappedBooks, categoryNames, mappedDeals);
+      setRuntimeCatalogData(mappedBooks, categoryNames, Array.from(dealMap.values()));
       setCatalogBooks(mappedBooks);
       setCatalogCategories(categoryNames);
     } catch {
@@ -1699,39 +1724,132 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast('Legal & Digital Reading Policy accepted');
   }, [user, getBearerHeaders, showToast]);
 
-  const paidOrdersCount = useMemo(
-    () =>
-      orders.filter(
-        (o) =>
-          o.status === 'PAID' ||
-          o.status === 'Completed' ||
-          o.status === 'Confirmed' ||
-          o.status === 'Delivered'
-      ).length,
-    [orders]
-  );
+  // Keep storefront prices & discounts strictly synchronized with backend validation
+  useEffect(() => {
+    if (!authReady) return;
+    let active = true;
+    const controller = new AbortController();
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (user) {
+            try {
+              const idToken = await user.getIdToken();
+              headers.Authorization = `Bearer ${idToken}`;
+            } catch {
+              // Proceed with guest validation if token fetch temporarily fails
+            }
+          }
+          const res = await fetch('/api/currency/validate-prices', {
+            method: 'POST',
+            headers,
+            signal: controller.signal,
+            body: JSON.stringify({
+              currency: selectedCurrency,
+              countryCode: visitorLocation.countryCode,
+              cartSize: cart.length,
+              behaviorSignals: {
+                bookClicks: behaviorClicks.bookClicks,
+                categoryClicks: behaviorClicks.categoryClicks,
+                wishlistBookIds: wishlist.map((w) => w.bookId),
+              },
+            }),
+          });
+          if (!res.ok || !active) return;
+          const data = (await res.json()) as ValidatedPricesResponse;
+          if (!active || !data?.prices) return;
+
+          setValidatedPrices(data.prices);
+          setValidatedPriceCurrency(data.currency);
+          setVerifiedOrderStats({
+            paidOrderCount: Number(data.verifiedPaidOrderCount || 0),
+            purchasedCategories: Array.isArray(data.verifiedPurchasedCategories)
+              ? data.verifiedPurchasedCategories
+              : [],
+          });
+          if (data.rates) {
+            setFxRates(data.rates);
+          }
+          if (typeof data.roundingStep === 'number' && data.roundingStep > 0) {
+            setRoundingStep(data.roundingStep);
+          }
+          if (
+            typeof data.pricingMultiplier === 'number' &&
+            data.pricingMultiplier > 0 &&
+            data.pricingMultiplier !== visitorLocation.pricingMultiplier
+          ) {
+            setVisitorLocation((prev) => ({
+              ...prev,
+              countryCode: data.countryCode || prev.countryCode,
+              pricingMultiplier: data.pricingMultiplier,
+            }));
+          }
+        } catch {
+          // Fallback remains deterministic with identical pricing math
+        }
+      })();
+    }, 90);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    authReady,
+    user,
+    catalogBooks.length,
+    selectedCurrency,
+    visitorLocation.countryCode,
+    visitorLocation.pricingMultiplier,
+    cart.length,
+    wishlist,
+    serverOrders.length,
+    behaviorClicks,
+  ]);
+
+  // Match backend authoritative loyalty calculation: verified SQLite PAID orders only
+  const paidOrdersCount = useMemo(() => {
+    if (verifiedOrderStats !== null) {
+      return verifiedOrderStats.paidOrderCount;
+    }
+    return serverOrders.filter((o) => o.status === 'PAID').length;
+  }, [verifiedOrderStats, serverOrders]);
 
   const purchasedCategories = useMemo(() => {
+    if (verifiedOrderStats !== null) {
+      return verifiedOrderStats.purchasedCategories;
+    }
     const cats = new Set<string>();
-    for (const o of orders) {
-      if (
-        o.status !== 'PAID' &&
-        o.status !== 'Completed' &&
-        o.status !== 'Confirmed' &&
-        o.status !== 'Delivered'
-      ) {
-        continue;
-      }
+    for (const o of serverOrders) {
+      if (o.status !== 'PAID') continue;
       for (const item of o.items) {
         const found = catalogBooks.find((b) => b.id === item.bookId) ?? getBookById(item.bookId);
         if (found?.category) cats.add(found.category);
       }
     }
     return Array.from(cats);
-  }, [orders, catalogBooks]);
+  }, [verifiedOrderStats, serverOrders, catalogBooks]);
 
   const getAlgorithmicPriceForBook = useCallback(
     (book: Book, format: BookFormat): AlgorithmicPriceResult => {
+      const serverPrice = validatedPrices[`${book.id}:${format}`];
+      if (serverPrice && validatedPriceCurrency === selectedCurrency) {
+        return {
+          baseKesPrice: serverPrice.baseKesPrice,
+          finalKesPrice: serverPrice.finalKesPrice,
+          discountPercent: serverPrice.discountPercent,
+          savingsKes: serverPrice.savingsKes,
+          badgeLabel:
+            serverPrice.discountPercent > 0 ? `-${serverPrice.discountPercent}% For You` : null,
+          reasons: serverPrice.reasons,
+          displayBaseAmount: serverPrice.displayBaseAmount,
+          displayFinalAmount: serverPrice.displayFinalAmount,
+          validatedByServer: true,
+        };
+      }
       const flash = getFlashSaleDeal(book.id, format);
       return computeAlgorithmicBookPrice({
         bookId: book.id,
@@ -1748,7 +1866,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         },
       });
     },
-    [behaviorClicks, wishlist, paidOrdersCount, purchasedCategories, cart.length]
+    [
+      validatedPrices,
+      validatedPriceCurrency,
+      selectedCurrency,
+      behaviorClicks,
+      wishlist,
+      paidOrdersCount,
+      purchasedCategories,
+      cart.length,
+    ]
   );
 
   const hasPdfExportForBook = useCallback(

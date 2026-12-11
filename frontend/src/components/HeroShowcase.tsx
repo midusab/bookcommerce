@@ -16,7 +16,6 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import { BOOKS, getEffectiveKesPrice } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import type { Book, BookCategory } from '../types/bookstore';
 import { BookImage } from './BookImage';
@@ -36,7 +35,14 @@ export function HeroShowcase({
   onSelectBook,
   onOpenCart,
 }: HeroShowcaseProps) {
-  const { books, addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
+  const {
+    books,
+    addToCart,
+    isInWishlist,
+    toggleWishlist,
+    formatBookAmount,
+    getAlgorithmicPriceForBook,
+  } = useStore();
   const prefersReducedMotion = useReducedMotion();
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -293,8 +299,8 @@ export function HeroShowcase({
                           From{' '}
                           {formatBookAmount(
                             Math.min(
-                              getEffectiveKesPrice(book, 'epub'),
-                              getEffectiveKesPrice(book, 'pdf')
+                              getAlgorithmicPriceForBook(book, 'epub').finalKesPrice,
+                              getAlgorithmicPriceForBook(book, 'pdf').finalKesPrice
                             )
                           )}
                         </span>
@@ -305,7 +311,7 @@ export function HeroShowcase({
                             onOpenCart();
                           }}
                           aria-label={`Add ${book.title} to cart`}
-                          title={`Add EPUB (${formatBookAmount(book.editions.epub.kesPrice)})`}
+                          title={`Add EPUB (${formatBookAmount(getAlgorithmicPriceForBook(book, 'epub').finalKesPrice)})`}
                           className="w-full h-8 inline-flex items-center justify-center gap-1.5 liquid-cta-blue rounded-xl text-xs font-medium cursor-pointer"
                         >
                           <ShoppingCart className="w-3.5 h-3.5" strokeWidth={1.75} />

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { verifyBearerFirebaseUser } from '../auth/firebaseAdmin.ts';
 import { getAuthenticatedUser } from '../middleware/auth.ts';
 import { cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
 import {
@@ -6,6 +7,7 @@ import {
   getKesExchangeRates,
   getMerchantSupportedCurrencies,
   getRoundingPolicy,
+  validateStorefrontPrices,
 } from '../services/currency.ts';
 import { extractProxyCountry } from '../utils/network.ts';
 
@@ -75,6 +77,38 @@ export async function createQuote(req: Request, res: Response): Promise<void> {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Invalid checkout quote request.',
+    });
+  }
+}
+
+export async function validatePrices(req: Request, res: Response): Promise<void> {
+  try {
+    const authUser = await verifyBearerFirebaseUser(req);
+    const body = req.body as {
+      currency?: string;
+      countryCode?: string;
+      cartSize?: number;
+      behaviorSignals?: {
+        bookClicks?: Record<string, number>;
+        categoryClicks?: Record<string, number>;
+        wishlistBookIds?: string[];
+      };
+    };
+    const serverProxyCountry = extractProxyCountry(req);
+    const result = await validateStorefrontPrices({
+      userId: authUser?.uid || null,
+      requestedCurrency: typeof body?.currency === 'string' ? body.currency : undefined,
+      countryCode:
+        serverProxyCountry ||
+        (typeof body?.countryCode === 'string' ? body.countryCode : undefined),
+      cartSize: typeof body?.cartSize === 'number' ? body.cartSize : 0,
+      behaviorSignals: body?.behaviorSignals,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Unable to validate storefront prices.',
     });
   }
 }

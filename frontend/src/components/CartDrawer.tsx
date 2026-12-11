@@ -1,6 +1,6 @@
 import { Download, ShoppingCart, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { getBookById, getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
+import { getBookById } from '../data/books';
 import { useStore } from '../context/StoreContext';
 import { formatLabel, getCartUpsells } from '../utils/recommendations';
 import type { Book } from '../types/bookstore';
@@ -23,6 +23,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
     convertKesToSelected,
     formatBookAmount,
     formatAmountInCurrency,
+    getAlgorithmicPriceForBook,
   } = useStore();
 
   const enrichedItems = cart
@@ -30,18 +31,35 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
       const book = getBookById(item.bookId);
       if (!book) return null;
       const edition = book.editions[item.format];
-      const flashDeal = getFlashSaleDeal(book.id, item.format);
-      const effectiveKesPrice = getEffectiveKesPrice(book, item.format);
-      return { item, book, edition, flashDeal, effectiveKesPrice };
+      const pricing = getAlgorithmicPriceForBook(book, item.format);
+      const unitDisplayAmount =
+        pricing.displayFinalAmount !== undefined
+          ? pricing.displayFinalAmount
+          : convertKesToSelected(pricing.finalKesPrice);
+      const baseDisplayAmount =
+        pricing.displayBaseAmount !== undefined
+          ? pricing.displayBaseAmount
+          : convertKesToSelected(pricing.baseKesPrice);
+      return { item, book, edition, pricing, unitDisplayAmount, baseDisplayAmount };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const subtotal =
     selectedCurrency === 'KES'
-      ? enrichedItems.reduce((sum, entry) => sum + convertKesToSelected(entry.effectiveKesPrice), 0)
+      ? enrichedItems.reduce((sum, entry) => sum + entry.unitDisplayAmount, 0)
+      : Math.round(
+          enrichedItems.reduce((sum, entry) => sum + entry.unitDisplayAmount, 0) * 100
+        ) / 100;
+
+  const totalSavings =
+    selectedCurrency === 'KES'
+      ? enrichedItems.reduce(
+          (sum, entry) => sum + Math.max(0, entry.baseDisplayAmount - entry.unitDisplayAmount),
+          0
+        )
       : Math.round(
           enrichedItems.reduce(
-            (sum, entry) => sum + convertKesToSelected(entry.effectiveKesPrice),
+            (sum, entry) => sum + Math.max(0, entry.baseDisplayAmount - entry.unitDisplayAmount),
             0
           ) * 100
         ) / 100;
@@ -101,7 +119,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
               ) : (
                 <>
                   <div className="divide-y divide-black/[0.08]">
-                    {enrichedItems.map(({ item, book, edition, flashDeal, effectiveKesPrice }) => (
+                    {enrichedItems.map(({ item, book, edition, pricing, unitDisplayAmount, baseDisplayAmount }) => (
                       <div key={item.id} className="py-5 flex gap-4">
                         <button
                           type="button"
@@ -154,20 +172,20 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                             <span className="inline-flex items-center gap-1.5 text-xs text-[#1873CC] font-medium">
                               <Download className="w-3.5 h-3.5" />
                               <span>
-                                {flashDeal
-                                  ? `Flash Deal (-${flashDeal.discountPercent}%)`
-                                  : `Instant ${edition.label} Access`}
+                                {pricing.discountPercent > 0
+                                  ? `Discount applied (-${pricing.discountPercent}%)`
+                                  : `Read in MeLibrary · ${edition.label}`}
                               </span>
                             </span>
 
                             <div className="inline-flex items-baseline gap-1.5 tabular-nums">
-                              {flashDeal && (
+                              {pricing.discountPercent > 0 && baseDisplayAmount > unitDisplayAmount && (
                                 <span className="text-xs text-[#6E6E73] line-through">
-                                  {formatBookAmount(edition.kesPrice)}
+                                  {formatAmountInCurrency(baseDisplayAmount, selectedCurrency)}
                                 </span>
                               )}
                               <span className="text-sm font-semibold text-[#1D1D1F]">
-                                {formatBookAmount(effectiveKesPrice)}
+                                {formatAmountInCurrency(unitDisplayAmount, selectedCurrency)}
                               </span>
                             </div>
                           </div>
@@ -184,7 +202,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                       </p>
                       <div className="divide-y divide-black/[0.06]">
                         {upsellBooks.map(({ book: u, reason, recommendedFormat }) => {
-                          const recEdition = u.editions[recommendedFormat];
+                          const upsellPricing = getAlgorithmicPriceForBook(u, recommendedFormat);
                           return (
                             <div
                               key={u.id}
@@ -221,7 +239,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 </button>
                                 <p className="text-xs text-[#6E6E73] truncate tabular-nums">
                                   {reason} · {formatLabel(recommendedFormat)} ·{' '}
-                                  {formatBookAmount(getEffectiveKesPrice(u, recommendedFormat))}
+                                  {formatBookAmount(upsellPricing.finalKesPrice)}
                                 </p>
                               </div>
                               <button
@@ -249,8 +267,14 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                 <div className="space-y-1.5 text-sm">
                   <div className="flex items-center justify-between text-xs text-[#6E6E73]">
                     <span>Delivery</span>
-                    <span>Instant Online Download</span>
+                    <span>Instant Read in MeLibrary</span>
                   </div>
+                  {totalSavings > 0 && (
+                    <div className="flex items-center justify-between text-xs text-[#15803D] font-medium tabular-nums">
+                      <span>Discount savings</span>
+                      <span>−{formatAmountInCurrency(totalSavings, selectedCurrency)}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-[#515154]">Total ({selectedCurrency})</span>
                     <span className="text-base font-semibold text-[#1D1D1F] tabular-nums">

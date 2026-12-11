@@ -4,7 +4,7 @@ import {
   listSignedUsers,
   verifyBearerFirebaseUser,
 } from '../auth/firebaseAdmin.ts';
-import { syncRuntimeServerCatalog } from '../services/catalog.ts';
+import { SERVER_CATALOG, syncRuntimeServerCatalog } from '../services/catalog.ts';
 import { convertPdfToEpub } from '../services/converter.ts';
 import { getAllOrdersForAdmin } from '../services/ledger.ts';
 import { cacheDelete, cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
@@ -31,6 +31,8 @@ import {
   updateAdminBook,
   updateAdminOffer,
   uploadFileToSupabaseBucket,
+  type AdminBookRecord,
+  type AdminOfferRecord,
 } from '../services/supabase.ts';
 
 export async function getAdminOverview(_req: Request, res: Response): Promise<void> {
@@ -372,6 +374,8 @@ export async function addOffer(req: Request, res: Response): Promise<void> {
       active: body?.active !== undefined ? Boolean(body.active) : true,
       expires_at: typeof body?.expires_at === 'string' ? body.expires_at : null,
     });
+    const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+    syncRuntimeServerCatalog(books, offers);
     await cacheDelete('catalog:public:v1');
     res.status(201).json({ offer });
   } catch (err) {
@@ -393,6 +397,8 @@ export async function editOffer(req: Request, res: Response): Promise<void> {
       res.status(404).json({ error: 'Offer not found.' });
       return;
     }
+    const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+    syncRuntimeServerCatalog(books, offers);
     await cacheDelete('catalog:public:v1');
     res.json({ offer });
   } catch (err) {
@@ -410,6 +416,8 @@ export async function removeOffer(req: Request, res: Response): Promise<void> {
       return;
     }
     await deleteAdminOffer(id);
+    const [books, offers] = await Promise.all([listAdminBooks(), listAdminOffers()]);
+    syncRuntimeServerCatalog(books, offers);
     await cacheDelete('catalog:public:v1');
     res.json({ deleted: true, id });
   } catch (err) {
@@ -422,11 +430,14 @@ export async function removeOffer(req: Request, res: Response): Promise<void> {
 export async function getPublicCatalog(_req: Request, res: Response): Promise<void> {
   try {
     const cached = await cacheGetJson<{
-      books: unknown[];
+      books: AdminBookRecord[];
       categories: unknown[];
-      offers: unknown[];
+      offers: AdminOfferRecord[];
     }>('catalog:public:v1');
     if (cached.data) {
+      if (SERVER_CATALOG.length === 0 && Array.isArray(cached.data.books)) {
+        syncRuntimeServerCatalog(cached.data.books, cached.data.offers || []);
+      }
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
       res.setHeader('X-Cache', cached.tier);
       res.json(cached.data);

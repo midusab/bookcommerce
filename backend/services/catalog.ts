@@ -1,5 +1,9 @@
 import type { AdminBookRecord, AdminOfferRecord } from './supabase.ts';
-import { snapToBookPriceBand } from './pricingEngine.ts';
+import {
+  MAX_ALGORITHMIC_DISCOUNT_PERCENT,
+  MIN_DISCOUNTED_PRICE_KES,
+  snapToBookPriceBand,
+} from './pricingEngine.ts';
 
 export type ServerBookFormat = 'epub' | 'pdf';
 
@@ -82,34 +86,48 @@ export function syncRuntimeServerCatalog(
 
   SERVER_CATALOG.splice(0, SERVER_CATALOG.length, ...mappedBooks);
 
-  const mappedDeals: ServerFlashDeal[] = [];
+  const dealMap = new Map<string, ServerFlashDeal>();
+  const nowMs = Date.now();
   for (const offer of offers) {
     if (!offer.active) continue;
+    if (offer.expires_at) {
+      const expiresMs = Date.parse(offer.expires_at);
+      if (Number.isFinite(expiresMs) && expiresMs < nowMs) continue;
+    }
+    const cleanDiscount = Math.min(
+      MAX_ALGORITHMIC_DISCOUNT_PERCENT,
+      Math.max(0, Math.round(Number(offer.discount_percent || 0)))
+    );
+    if (cleanDiscount <= 0) continue;
+
+    const normalizedCategory = String(offer.category || '').trim().toLowerCase();
     const targets = offer.book_id
       ? mappedBooks.filter((b) => b.id === offer.book_id)
-      : offer.category
-        ? mappedBooks.filter(
-            (b) => b.category.toLowerCase() === offer.category.toLowerCase()
-          )
-        : [];
+      : normalizedCategory && normalizedCategory !== 'all'
+        ? mappedBooks.filter((b) => b.category.toLowerCase() === normalizedCategory)
+        : mappedBooks;
+
     for (const book of targets) {
       for (const format of ['epub', 'pdf'] as ServerBookFormat[]) {
+        const key = `${book.id}:${format}`;
+        const existing = dealMap.get(key);
+        if (existing && existing.discountPercent >= cleanDiscount) continue;
         const baseKes = book.editions[format].kesPrice;
         const discounted = Math.max(
-          1,
-          Math.round(baseKes * (1 - offer.discount_percent / 100))
+          MIN_DISCOUNTED_PRICE_KES,
+          Math.round(baseKes * (1 - cleanDiscount / 100))
         );
-        mappedDeals.push({
+        dealMap.set(key, {
           bookId: book.id,
           format,
-          discountPercent: offer.discount_percent,
+          discountPercent: cleanDiscount,
           flashKesPrice: discounted,
         });
       }
     }
   }
 
-  SERVER_FLASH_SALES.splice(0, SERVER_FLASH_SALES.length, ...mappedDeals);
+  SERVER_FLASH_SALES.splice(0, SERVER_FLASH_SALES.length, ...Array.from(dealMap.values()));
 }
 
 export function getServerFlashDeal(

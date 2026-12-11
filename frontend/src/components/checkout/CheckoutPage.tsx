@@ -85,6 +85,7 @@ export function CheckoutPage({
     clearCartAfterOrder,
     refreshServerOrders,
     formatBookAmount,
+    getAlgorithmicPriceForBook,
     policyAccepted,
     policyAcceptedAt,
     acceptLegalPolicy,
@@ -188,32 +189,68 @@ export function CheckoutPage({
   const quoteRemainingMs = lockedQuote ? Math.max(0, lockedQuote.expiresAtMs - nowMs) : 0;
   const isQuoteExpired = Boolean(lockedQuote && quoteRemainingMs <= 0);
 
+  const pricingMultiplier = visitorLocation.pricingMultiplier || 1;
+
   const baseCartKes = useMemo(
     () =>
       cart.reduce((sum, item) => {
         const book = getBookById(item.bookId);
-        return book ? sum + book.editions[item.format].kesPrice : sum;
+        if (!book) return sum;
+        const pricing = getAlgorithmicPriceForBook(book, item.format);
+        const itemKes = pricing.finalKesPrice + (includePdfExport ? PDF_EXPORT_FEE_KES : 0);
+        return sum + Math.max(1, Math.round(itemKes * pricingMultiplier));
       }, 0),
-    [cart]
+    [cart, getAlgorithmicPriceForBook, includePdfExport, pricingMultiplier]
   );
 
   // Preview estimates for CurrencySelector options only (authoritative checkout total comes exclusively from lockedQuote)
   const currencyPreviewAmounts = useMemo(() => {
     const map: Partial<Record<CurrencyCode, number>> = {};
     for (const code of merchantCurrencies) {
+      if (isAudioSubMode && activeAudioPlan) {
+        const regionalKes = Math.max(1, Math.round(activeAudioPlan.kesPrice * pricingMultiplier));
+        map[code] =
+          code === 'KES'
+            ? regionalKes
+            : convertKesWithRates(regionalKes, code, fxRates, roundingStep);
+        continue;
+      }
+      if (isPdfUpgradeMode) {
+        const regionalKes = Math.max(1, Math.round(PDF_EXPORT_FEE_KES * pricingMultiplier));
+        map[code] =
+          code === 'KES'
+            ? regionalKes
+            : convertKesWithRates(regionalKes, code, fxRates, roundingStep);
+        continue;
+      }
       if (code === 'KES') {
         map.KES = baseCartKes;
       } else {
         const sum = cart.reduce((acc, item) => {
           const book = getBookById(item.bookId);
           if (!book) return acc;
-          return acc + convertKesWithRates(book.editions[item.format].kesPrice, code, fxRates, roundingStep);
+          const pricing = getAlgorithmicPriceForBook(book, item.format);
+          const itemKes = pricing.finalKesPrice + (includePdfExport ? PDF_EXPORT_FEE_KES : 0);
+          const regionalKes = Math.max(1, Math.round(itemKes * pricingMultiplier));
+          return acc + convertKesWithRates(regionalKes, code, fxRates, roundingStep);
         }, 0);
         map[code] = Math.round(sum * 100) / 100;
       }
     }
     return map;
-  }, [cart, baseCartKes, merchantCurrencies, fxRates, roundingStep]);
+  }, [
+    cart,
+    baseCartKes,
+    merchantCurrencies,
+    fxRates,
+    roundingStep,
+    getAlgorithmicPriceForBook,
+    includePdfExport,
+    pricingMultiplier,
+    isAudioSubMode,
+    activeAudioPlan,
+    isPdfUpgradeMode,
+  ]);
 
   const cartFingerprint = useMemo(
     () =>
@@ -275,7 +312,14 @@ export function CheckoutPage({
     }
     void lockQuote(effectiveCurrency, includePdfExport);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, cartFingerprint, includePdfExport, pdfExportUpgradeBookId, audioSubscriptionPlanId]);
+  }, [
+    user?.uid,
+    cartFingerprint,
+    includePdfExport,
+    pdfExportUpgradeBookId,
+    audioSubscriptionPlanId,
+    visitorLocation.countryCode,
+  ]);
 
   // Real-time M-Pesa status stream (SSE) + lightweight fallback poll
   useEffect(() => {

@@ -16,7 +16,8 @@ export function WishlistView({
   onBrowseCatalog,
   onOpenCart,
 }: WishlistViewProps) {
-  const { wishlist, toggleWishlist, addToCart, formatBookAmount } = useStore();
+  const { wishlist, toggleWishlist, addToCart, formatBookAmount, getAlgorithmicPriceForBook } =
+    useStore();
 
   const savedBooks = wishlist
     .map((w) => {
@@ -62,6 +63,7 @@ export function WishlistView({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
           {savedBooks.map(({ book, preferredFormat }, idx) => {
             const edition = book.editions[preferredFormat];
+            const pricing = getAlgorithmicPriceForBook(book, preferredFormat);
             return (
               <motion.article
                 key={book.id}
@@ -109,9 +111,22 @@ export function WishlistView({
                     >
                       {book.title}
                     </a>
-                    <p className="text-xs text-[#515154] tabular-nums">
-                      {edition.label} · {formatBookAmount(edition.kesPrice)}
-                    </p>
+                    <div className="flex items-baseline gap-1.5 text-xs text-[#515154] tabular-nums flex-wrap">
+                      <span>{edition.label} ·</span>
+                      <span className="font-semibold text-[#1D1D1F]">
+                        {formatBookAmount(pricing.finalKesPrice)}
+                      </span>
+                      {pricing.discountPercent > 0 && (
+                        <>
+                          <span className="text-[#86868B] line-through">
+                            {formatBookAmount(pricing.baseKesPrice)}
+                          </span>
+                          <span className="text-[#1873CC] font-semibold">
+                            -{pricing.discountPercent}%
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-center gap-2 pt-2.5 border-t border-black/[0.08]">

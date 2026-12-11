@@ -32,7 +32,7 @@ export function FlashSaleSection({
   onOpenCart,
   onSeeAll,
 }: FlashSaleSectionProps) {
-  const { addToCart, formatBookAmount } = useStore();
+  const { addToCart, formatBookAmount, getAlgorithmicPriceForBook } = useStore();
   const [timeParts, setTimeParts] = useState(() => getRemainingTimeParts(Date.now()));
   const [addingKey, setAddingKey] = useState<string | null>(null);
 
@@ -47,7 +47,8 @@ export function FlashSaleSection({
     const book = getBookById(deal.bookId);
     if (!book) return null;
     const edition = book.editions[deal.format];
-    return { deal, book, edition };
+    const pricing = getAlgorithmicPriceForBook(book, deal.format);
+    return { deal, book, edition, pricing };
   }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
   if (flashEntries.length === 0) {
@@ -93,7 +94,7 @@ export function FlashSaleSection({
         {/* Clean 5-Column Deal Cards */}
         <div>
           <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:gap-5 lg:overflow-visible">
-            {flashEntries.map(({ deal, book, edition }, idx) => {
+            {flashEntries.map(({ deal, book, edition, pricing }, idx) => {
               const dealKey = `${book.id}:${deal.format}`;
               const isAdding = addingKey === dealKey;
 
@@ -127,9 +128,11 @@ export function FlashSaleSection({
                       />
                     </a>
 
-                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#EAF4FF] text-[#1873CC] text-xs font-semibold tabular-nums shadow-xs">
-                      -{deal.discountPercent}%
-                    </span>
+                    {pricing.discountPercent > 0 && (
+                      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#EAF4FF] text-[#1873CC] text-xs font-semibold tabular-nums shadow-xs">
+                        -{pricing.discountPercent}%
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex-1 flex flex-col justify-between gap-2.5">
@@ -153,11 +156,13 @@ export function FlashSaleSection({
 
                       <div className="flex items-baseline gap-2 pt-0.5 flex-wrap">
                         <span className="text-base font-semibold text-[#1D1D1F] tabular-nums">
-                          {formatBookAmount(deal.flashKesPrice)}
+                          {formatBookAmount(pricing.finalKesPrice)}
                         </span>
-                        <span className="text-xs text-[#6E6E73] line-through tabular-nums">
-                          {formatBookAmount(edition.kesPrice)}
-                        </span>
+                        {pricing.discountPercent > 0 && (
+                          <span className="text-xs text-[#6E6E73] line-through tabular-nums">
+                            {formatBookAmount(pricing.baseKesPrice)}
+                          </span>
+                        )}
                       </div>
                     </div>
 

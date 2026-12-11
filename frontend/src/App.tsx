@@ -123,6 +123,7 @@ function BookstoreShell() {
     purchaseRecommendations,
     recordBookView,
     getReviewsForBook,
+    getAlgorithmicPriceForBook,
     subscribeToNewsletter,
     toastMessage,
     clearToast,
@@ -336,7 +337,10 @@ function BookstoreShell() {
       : categoryAndFormatFiltered;
 
     const getStartingKes = (b: Book) =>
-      Math.min(b.editions.epub.kesPrice, b.editions.pdf.kesPrice);
+      Math.min(
+        getAlgorithmicPriceForBook(b, 'epub').finalKesPrice,
+        getAlgorithmicPriceForBook(b, 'pdf').finalKesPrice
+      );
     if (sortBy === 'price-asc') {
       return [...filtered].sort((a, b) => getStartingKes(a) - getStartingKes(b));
     }
@@ -344,7 +348,15 @@ function BookstoreShell() {
       return [...filtered].sort((a, b) => getStartingKes(b) - getStartingKes(a));
     }
     return filtered;
-  }, [selectedCategory, selectedFormat, deferredSearchQuery, sortBy, recommendedBooks, catalogBooks]);
+  }, [
+    selectedCategory,
+    selectedFormat,
+    deferredSearchQuery,
+    sortBy,
+    recommendedBooks,
+    catalogBooks,
+    getAlgorithmicPriceForBook,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredBooks.length / BOOKS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);

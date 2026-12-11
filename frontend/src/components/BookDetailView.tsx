@@ -20,7 +20,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { getEffectiveKesPrice, getFlashSaleDeal } from '../data/books';
 import type { Book, BookFormat, ReviewItem } from '../types/bookstore';
 import { formatLabel, getProductPairings } from '../utils/recommendations';
 import { validateReviewInput } from '../utils/validation';
@@ -61,6 +60,7 @@ export function BookDetailView({
     showToast,
     formatBookAmount,
     selectedCurrency,
+    getAlgorithmicPriceForBook,
   } = useStore();
 
   const [selectedFormat, setSelectedFormat] = useState<BookFormat>('epub');
@@ -158,8 +158,8 @@ export function BookDetailView({
   };
 
   const edition = book.editions[selectedFormat];
-  const flashDeal = getFlashSaleDeal(book.id, selectedFormat);
-  const effectiveKesPrice = getEffectiveKesPrice(book, selectedFormat);
+  const selectedPricing = getAlgorithmicPriceForBook(book, selectedFormat);
+  const effectiveKesPrice = selectedPricing.finalKesPrice;
   const saved = isInWishlist(book.id);
   const allBookReviews = getReviewsForBook(book.id);
   const pairedBooks = getProductPairings(book, orders, cart, 4);
@@ -329,8 +329,7 @@ export function BookDetailView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {FORMAT_ORDER.map((fmt) => {
                   const ed = book.editions[fmt];
-                  const fmtFlash = getFlashSaleDeal(book.id, fmt);
-                  const fmtEffectiveKes = getEffectiveKesPrice(book, fmt);
+                  const fmtPricing = getAlgorithmicPriceForBook(book, fmt);
                   const isSelected = selectedFormat === fmt;
                   const FormatIcon = FORMAT_ICONS[fmt];
                   return (
@@ -350,18 +349,20 @@ export function BookDetailView({
                           <span>{ed.label}</span>
                         </span>
                         <span className="inline-flex items-baseline gap-1.5 tabular-nums">
-                          {fmtFlash && (
+                          {fmtPricing.discountPercent > 0 && (
                             <span className="text-xs text-[#6E6E73] line-through">
-                              {formatBookAmount(ed.kesPrice)}
+                              {formatBookAmount(fmtPricing.baseKesPrice)}
                             </span>
                           )}
                           <span className="text-sm font-semibold text-[#1D1D1F]">
-                            {formatBookAmount(fmtEffectiveKes)}
+                            {formatBookAmount(fmtPricing.finalKesPrice)}
                           </span>
                         </span>
                       </div>
                       <p className="text-xs text-[#6E6E73] leading-snug tabular-nums">
-                        {fmtFlash ? `Flash Deal (-${fmtFlash.discountPercent}%) · ` : 'Instant Download · '}
+                        {fmtPricing.discountPercent > 0
+                          ? `Save ${fmtPricing.discountPercent}% · `
+                          : 'Read in MeLibrary · '}
                         {ed.fileSize}
                       </p>
                     </button>
@@ -386,7 +387,9 @@ export function BookDetailView({
               <div className="mr-auto">
                 <p className="text-xs text-[#6E6E73] tabular-nums">
                   {edition.label} · {edition.fileSize}
-                  {flashDeal ? ` · Flash Deal (-${flashDeal.discountPercent}%)` : ''}
+                  {selectedPricing.discountPercent > 0
+                    ? ` · Save ${selectedPricing.discountPercent}%`
+                    : ''}
                 </p>
                 <motion.p
                   key={`${selectedFormat}-${selectedCurrency}`}
@@ -398,9 +401,9 @@ export function BookDetailView({
                   <span className="text-2xl font-semibold text-[#1D1D1F]">
                     {formatBookAmount(effectiveKesPrice)}
                   </span>
-                  {flashDeal && (
+                  {selectedPricing.discountPercent > 0 && (
                     <span className="text-sm text-[#6E6E73] line-through">
-                      {formatBookAmount(edition.kesPrice)}
+                      {formatBookAmount(selectedPricing.baseKesPrice)}
                     </span>
                   )}
                 </motion.p>
@@ -967,7 +970,7 @@ export function BookDetailView({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {pairedBooks.map(({ book: item, reason, recommendedFormat }) => {
-            const pairedEdition = item.editions[recommendedFormat];
+            const pairedPricing = getAlgorithmicPriceForBook(item, recommendedFormat);
             return (
               <div
                 key={item.id}
@@ -1003,7 +1006,7 @@ export function BookDetailView({
                   </a>
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">
-                      {formatBookAmount(pairedEdition.kesPrice)} {formatLabel(recommendedFormat)}
+                      {formatBookAmount(pairedPricing.finalKesPrice)} {formatLabel(recommendedFormat)}
                     </span>
                     <button
                       type="button"
