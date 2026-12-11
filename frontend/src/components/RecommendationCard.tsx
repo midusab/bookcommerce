@@ -59,7 +59,7 @@ export function RecommendationCard({
 
   if (variant === 'spotlight') {
     return (
-      <article className="relative rounded-3xl border border-[#C40007]/20 bg-gradient-to-br from-[#FFF5F5] via-white to-[#F5F5F7] p-5 sm:p-7 flex flex-col md:flex-row items-start md:items-center gap-6 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+      <article className="relative rounded-2xl border border-black/[0.08] border-l-4 border-l-[#C40007] bg-white p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-6 shadow-[0_12px_32px_-16px_rgba(15,23,42,0.12)] overflow-hidden">
         {/* Left: Standing Book Cover with Spine */}
         <a
           href={`/books/${book.slug}`}
@@ -194,7 +194,7 @@ export function RecommendationCard({
 
   // Horizontal Editorial Companion Card (distinct landscape geometry vs vertical 5-col Collection cards)
   return (
-    <article className="group h-full rounded-2xl border border-black/[0.08] bg-white p-3.5 sm:p-4 flex items-stretch gap-4 hover:border-[#C40007]/30 hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.16)] transition-all">
+    <article className="group h-full rounded-2xl border border-black/[0.08] border-l-[3px] border-l-[#C40007]/60 bg-white p-3.5 sm:p-4 flex items-stretch gap-4 hover:border-l-[#C40007] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.14)] transition-all">
       {/* Left Cover with Spine & Pick Number */}
       <a
         href={`/books/${book.slug}`}

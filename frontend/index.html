@@ -36,12 +36,12 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('melibrary_theme_v1');
-          var dark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) {
+          var saved = localStorage.getItem('melibrary_theme_v2');
+          if (saved === 'dark') {
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';
           } else {
+            document.documentElement.classList.remove('dark');
             document.documentElement.style.colorScheme = 'light';
           }
         } catch (e) {}

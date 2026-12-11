@@ -88,7 +88,7 @@ const GUEST_CART_KEY = 'af_guest_cart_v1';
 const GUEST_WISHLIST_KEY = 'af_guest_wishlist_v1';
 const GUEST_RECENT_KEY = 'af_guest_recent_v1';
 const GUEST_PREFS_KEY = 'af_guest_prefs_v1';
-const THEME_STORAGE_KEY = 'melibrary_theme_v1';
+const THEME_STORAGE_KEY = 'melibrary_theme_v2';
 export type AppTheme = 'light' | 'dark';
 const NEWSLETTER_LOCAL_KEY = 'af_newsletter_emails_v1';
 const BEHAVIOR_SIGNALS_KEY = 'melibrary_behavior_signals_v1';
@@ -371,14 +371,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<AppTheme>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') return saved;
-      if (
-        typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches
-      ) {
-        return 'dark';
-      }
+      if (saved === 'dark') return 'dark';
     } catch {
       // Ignore storage access errors
     }
@@ -394,19 +387,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('dark');
       root.style.colorScheme = 'light';
     }
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage quota errors
-    }
   }, [theme]);
 
   const setTheme = useCallback((next: AppTheme) => {
     setThemeState(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota errors
+    }
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setThemeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
   }, []);
   const [audioSubscription, setAudioSubscription] = useState<AudioSubscriptionStatusDto>({
     active: false,

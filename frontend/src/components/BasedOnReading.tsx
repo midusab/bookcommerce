@@ -61,7 +61,7 @@ export function BasedOnReading({
       className="w-full py-6 md:py-10 bg-white"
     >
       <div className="w-full px-4 sm:px-6 lg:px-10">
-        <div className="rounded-3xl border border-black/[0.08] bg-[#F5F5F7] p-5 sm:p-8 space-y-6">
+        <div className="space-y-6">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
