@@ -76,7 +76,7 @@ export function MpesaCheckout({
           className={`w-full min-h-[48px] px-4 py-2.5 bg-white border rounded-xl text-sm font-mono tabular-nums text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:ring-3 ${
             visibleError
               ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-              : 'border-[#D2D2D7] focus:border-[#F40009] focus:ring-[#F40009]/15'
+              : 'border-[#D2D2D7] focus:border-[#1E90FF] focus:ring-[#1E90FF]/15'
           }`}
         />
         {visibleError ? (
@@ -96,7 +96,7 @@ export function MpesaCheckout({
         type="button"
         disabled={!canPay}
         onClick={onSubmit}
-        className="w-full min-h-[48px] py-3 px-5 liquid-cta-blue text-sm font-semibold rounded-xl disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+        className="w-full min-h-[48px] py-3 px-5 liquid-cta-blue text-sm font-semibold rounded-xl disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
       >
         <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>

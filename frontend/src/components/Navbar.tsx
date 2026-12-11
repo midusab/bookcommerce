@@ -206,7 +206,7 @@ export function Navbar({
               onNavigate('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="inline-flex items-center gap-2.5 font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F40009]"
+            className="inline-flex items-center gap-2.5 font-serif text-xl md:text-2xl font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E90FF]"
           >
             <img
               src="/src/assets/images/melibrary-logo.webp"
@@ -260,7 +260,7 @@ export function Navbar({
                 onClick={() => onNavigate('admin')}
                 className={`inline-flex items-center gap-1.5 hover:text-[#1D1D1F] transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
                   activeView === 'admin'
-                    ? 'border-[#F40009] text-[#C40007]'
+                    ? 'border-[#1E90FF] text-[#1873CC]'
                     : 'border-transparent hover:border-[#D2D2D7]'
                 }`}
               >
@@ -356,7 +356,7 @@ export function Navbar({
                               onMouseEnter={() => setHighlightedIdx(idx)}
                               onClick={() => handleSelectSuggestion(book)}
                               className={`w-full px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                                isHighlighted ? 'bg-[#FFF0F0]' : 'hover:bg-[#F5F5F7]'
+                                isHighlighted ? 'bg-[#EAF4FF]' : 'hover:bg-[#F5F5F7]'
                               }`}
                             >
                               <div className="w-9 aspect-[3/4] rounded-md overflow-hidden bg-[#F5F5F7] border border-black/[0.06] shrink-0">
@@ -375,7 +375,7 @@ export function Navbar({
                                   {book.author} · {book.category}
                                 </p>
                               </div>
-                              <span className="text-xs font-semibold text-[#C40007] tabular-nums shrink-0">
+                              <span className="text-xs font-semibold text-[#1873CC] tabular-nums shrink-0">
                                 {formatBookAmount(minKes)}
                               </span>
                             </button>
@@ -393,7 +393,7 @@ export function Navbar({
                           {liveMatches.length === 1 ? 'matching edition' : 'matching editions'} in
                           catalog
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#C40007]" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#1873CC]" />
                       </button>
                     </>
                   )}
@@ -415,9 +415,9 @@ export function Navbar({
               }}
               aria-label={user ? `Account (${user.displayName || 'Reader'})` : 'Sign In'}
               title={user ? user.displayName || 'Account' : 'Sign In'}
-              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009] ${
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
                 activeView === 'account'
-                  ? 'bg-[#FFF0F0] border-[#F40009]/35 text-[#C40007]'
+                  ? 'bg-[#EAF4FF] border-[#1E90FF]/35 text-[#1873CC]'
                   : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
               }`}
             >
@@ -430,7 +430,7 @@ export function Navbar({
                 />
               ) : (
                 <User
-                  className={`w-4 h-4 ${user ? 'fill-[#F40009] text-[#F40009]' : ''}`}
+                  className={`w-4 h-4 ${user ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`}
                   strokeWidth={1.75}
                 />
               )}
@@ -441,7 +441,7 @@ export function Navbar({
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" strokeWidth={1.75} />
@@ -455,18 +455,18 @@ export function Navbar({
               onClick={() => onNavigate('wishlist')}
               aria-label={`Wishlist, ${wishlist.length} saved items`}
               title="Wishlist"
-              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009] ${
+              className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
                 activeView === 'wishlist'
-                  ? 'bg-[#FFF0F0] border-[#F40009]/35 text-[#C40007]'
+                  ? 'bg-[#EAF4FF] border-[#1E90FF]/35 text-[#1873CC]'
                   : 'bg-[#F5F5F7] border-black/[0.08] text-[#1D1D1F] hover:bg-[#EBEBEF]'
               }`}
             >
               <Heart
-                className={`w-4 h-4 ${activeView === 'wishlist' ? 'fill-[#F40009] text-[#F40009]' : ''}`}
+                className={`w-4 h-4 ${activeView === 'wishlist' ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`}
                 strokeWidth={1.75}
               />
               {wishlist.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#F40009] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#1E90FF] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {wishlist.length}
                 </span>
               )}
@@ -478,7 +478,7 @@ export function Navbar({
               onClick={onOpenCart}
               aria-label={`Cart, ${totalBagCount} items`}
               title="Cart"
-              className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-blue rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+              className="relative inline-flex items-center justify-center w-10 h-10 liquid-cta-blue rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
             >
               <ShoppingCart className="w-4 h-4" strokeWidth={1.75} />
               {totalBagCount > 0 && (
@@ -501,7 +501,7 @@ export function Navbar({
         <motion.div
           aria-hidden="true"
           style={{ scaleX }}
-          className="h-[2px] bg-[#F40009] origin-left"
+          className="h-[2px] bg-[#1E90FF] origin-left"
         />
       </header>
 
@@ -589,7 +589,7 @@ export function Navbar({
                           </p>
                           <p className="text-[11px] text-[#6E6E73] truncate">{book.author}</p>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#C40007] shrink-0" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#1873CC] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -603,7 +603,7 @@ export function Navbar({
                   onClick={handleCatalogClick}
                   className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
-                  <BookOpen className="w-4 h-4 text-[#C40007]" />
+                  <BookOpen className="w-4 h-4 text-[#1873CC]" />
                   <span>Browse Catalog</span>
                 </button>
                 <button
@@ -615,7 +615,7 @@ export function Navbar({
                   className="w-full flex items-center justify-between px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-3">
-                    <Heart className="w-4 h-4 text-[#C40007]" />
+                    <Heart className="w-4 h-4 text-[#1873CC]" />
                     <span>Saved Wishlist</span>
                   </span>
                   <span className="text-sm text-[#6E6E73] tabular-nums">{wishlist.length}</span>
@@ -628,7 +628,7 @@ export function Navbar({
                   }}
                   className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
-                  <Library className="w-4 h-4 text-[#C40007]" />
+                  <Library className="w-4 h-4 text-[#1873CC]" />
                   <span>My Library</span>
                 </button>
                 <button
@@ -643,7 +643,7 @@ export function Navbar({
                   }}
                   className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors cursor-pointer"
                 >
-                  <User className="w-4 h-4 text-[#C40007]" />
+                  <User className="w-4 h-4 text-[#1873CC]" />
                   <span>{user ? 'Reader Account & Shelf' : 'Account & Recommendations'}</span>
                 </button>
                 {isAdmin && (
@@ -653,9 +653,9 @@ export function Navbar({
                       onNavigate('admin');
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#C40007] hover:bg-[#FFF0F0] rounded-xl transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-3 text-left px-3 py-3 text-base font-medium text-[#1873CC] hover:bg-[#EAF4FF] rounded-xl transition-colors cursor-pointer"
                   >
-                    <ShieldCheck className="w-4 h-4 text-[#C40007]" />
+                    <ShieldCheck className="w-4 h-4 text-[#1873CC]" />
                     <span>Admin Dashboard</span>
                   </button>
                 )}

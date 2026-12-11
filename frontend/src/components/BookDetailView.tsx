@@ -340,13 +340,13 @@ export function BookDetailView({
                       onClick={() => setSelectedFormat(fmt)}
                       className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-white border-[#F40009] ring-1 ring-[#F40009] shadow-[0_10px_24px_-8px_rgba(30,144,255,0.22)]'
+                          ? 'bg-white border-[#1E90FF] ring-1 ring-[#1E90FF] shadow-[0_10px_24px_-8px_rgba(30,144,255,0.22)]'
                           : 'bg-[#F5F5F7] border-black/[0.08] hover:bg-black/[0.04]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
-                          <FormatIcon className={`w-4 h-4 ${isSelected ? 'text-[#C40007]' : 'text-[#6E6E73]'}`} />
+                          <FormatIcon className={`w-4 h-4 ${isSelected ? 'text-[#1873CC]' : 'text-[#6E6E73]'}`} />
                           <span>{ed.label}</span>
                         </span>
                         <span className="inline-flex items-baseline gap-1.5 tabular-nums">
@@ -371,7 +371,7 @@ export function BookDetailView({
 
               {/* Digital Delivery Clarity */}
               <div className="flex items-start gap-2.5 p-3.5 liquid-glass-subtle rounded-xl text-xs text-[#515154]">
-                <Download className="w-4 h-4 text-[#C40007] shrink-0 mt-0.5" />
+                <Download className="w-4 h-4 text-[#1873CC] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-medium text-[#1D1D1F]">
                     Instant {edition.label} Download — {edition.specs}
@@ -423,11 +423,11 @@ export function BookDetailView({
                 title={saved ? 'Saved in Wishlist' : 'Save to Wishlist'}
                 className={`w-12 h-12 border rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   saved
-                    ? 'bg-[#FFF0F0] border-[#F40009] text-[#C40007]'
+                    ? 'bg-[#EAF4FF] border-[#1E90FF] text-[#1873CC]'
                     : 'bg-[#F5F5F7] border-black/10 text-[#1D1D1F] hover:bg-black/[0.06]'
                 }`}
               >
-                <Heart className={`w-5 h-5 ${saved ? 'fill-[#F40009] text-[#F40009]' : ''}`} strokeWidth={1.75} />
+                <Heart className={`w-5 h-5 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`} strokeWidth={1.75} />
               </button>
 
               <div ref={shareMenuRef} className="relative shrink-0">
@@ -437,7 +437,7 @@ export function BookDetailView({
                   aria-haspopup="menu"
                   aria-expanded={shareMenuOpen}
                   aria-label={`Share ${book.title}`}
-                  className={`h-12 px-4 border rounded-xl inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009] ${
+                  className={`h-12 px-4 border rounded-xl inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
                     shareMenuOpen
                       ? 'bg-black/[0.08] border-black/20 text-[#1D1D1F]'
                       : 'bg-[#F5F5F7] border-black/10 text-[#1D1D1F] hover:bg-black/[0.06]'
@@ -465,7 +465,7 @@ export function BookDetailView({
                         className="w-full h-10 px-3 rounded-xl text-left text-sm text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors inline-flex items-center gap-2.5 cursor-pointer"
                       >
                         {copiedLink ? (
-                          <Check className="w-4 h-4 text-[#C40007] shrink-0" strokeWidth={2} />
+                          <Check className="w-4 h-4 text-[#1873CC] shrink-0" strokeWidth={2} />
                         ) : (
                           <Copy className="w-4 h-4 text-[#6E6E73] shrink-0" strokeWidth={1.75} />
                         )}
@@ -897,7 +897,7 @@ export function BookDetailView({
                           {!rev.isEditorial && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1 text-[#C40007] font-medium">
+                              <span className="inline-flex items-center gap-1 text-[#1873CC] font-medium">
                                 <Check className="w-3 h-3" />
                                 Verified Reader
                               </span>
@@ -919,7 +919,7 @@ export function BookDetailView({
                               type="button"
                               onClick={() => deleteReview(rev.id)}
                               aria-label="Delete review"
-                              className="p-2 text-[#6E6E73] hover:text-[#C40007] cursor-pointer"
+                              className="p-2 text-[#6E6E73] hover:text-[#1873CC] cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -997,7 +997,7 @@ export function BookDetailView({
                       e.preventDefault();
                       onSelectBook(item);
                     }}
-                    className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#C40007] truncate block w-full text-left cursor-pointer"
+                    className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] truncate block w-full text-left cursor-pointer"
                   >
                     {item.title}
                   </a>
@@ -1042,11 +1042,11 @@ export function BookDetailView({
             aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
             className={`w-11 h-11 border rounded-xl inline-flex items-center justify-center cursor-pointer ${
               saved
-                ? 'bg-[#FFF0F0] border-[#F40009] text-[#C40007]'
+                ? 'bg-[#EAF4FF] border-[#1E90FF] text-[#1873CC]'
                 : 'bg-[#F5F5F7] border-black/10 text-[#1D1D1F]'
             }`}
           >
-            <Heart className={`w-5 h-5 ${saved ? 'fill-[#F40009] text-[#F40009]' : ''}`} />
+            <Heart className={`w-5 h-5 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : ''}`} />
           </button>
           <button
             type="button"

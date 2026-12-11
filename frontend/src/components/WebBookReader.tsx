@@ -1265,7 +1265,7 @@ export function WebBookReader({
             title="Contents, Search, Bookmarks & Notes"
             className={`h-9 px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 ${
               sidebarOpen
-                ? 'bg-[#C40007] text-white border-[#C40007]'
+                ? 'bg-[#1873CC] text-white border-[#1873CC]'
                 : 'border-current/15 hover:opacity-80'
             }`}
           >
@@ -1310,12 +1310,12 @@ export function WebBookReader({
             title="Bookmark page (B)"
             className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer ${
               isCurrentPageBookmarked
-                ? 'bg-[#FFF0F0] border-[#F40009]/40 text-[#C40007]'
+                ? 'bg-[#EAF4FF] border-[#1E90FF]/40 text-[#1873CC]'
                 : 'border-current/15 hover:opacity-80'
             }`}
           >
             <Bookmark
-              className={`w-4 h-4 ${isCurrentPageBookmarked ? 'fill-[#C40007] text-[#C40007]' : ''}`}
+              className={`w-4 h-4 ${isCurrentPageBookmarked ? 'fill-[#1873CC] text-[#1873CC]' : ''}`}
             />
           </button>
 
@@ -1332,7 +1332,7 @@ export function WebBookReader({
           >
             <StickyNote className="w-4 h-4" />
             {currentPageNotes.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#C40007] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#1873CC] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                 {currentPageNotes.length}
               </span>
             )}
@@ -1354,7 +1354,7 @@ export function WebBookReader({
               title="Listen (Space)"
               className={`h-9 px-3 rounded-xl border inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
                 ttsState === 'speaking'
-                  ? 'bg-[#C40007] text-white border-[#C40007]'
+                  ? 'bg-[#1873CC] text-white border-[#1873CC]'
                   : 'border-current/15 hover:opacity-80'
               }`}
             >
@@ -1382,7 +1382,7 @@ export function WebBookReader({
             title="Themes, Zoom, Spread & Focus Guide"
             className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer ${
               settingsOpen
-                ? 'bg-[#C40007] text-white border-[#C40007]'
+                ? 'bg-[#1873CC] text-white border-[#1873CC]'
                 : 'border-current/15 hover:opacity-80'
             }`}
           >
@@ -1473,7 +1473,7 @@ export function WebBookReader({
                     onClick={() => updatePrefs({ theme: t })}
                     className={`py-2 px-1 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer flex flex-col items-center gap-1 ${
                       prefs.theme === t
-                        ? 'border-[#C40007] ring-1 ring-[#C40007]'
+                        ? 'border-[#1873CC] ring-1 ring-[#1873CC]'
                         : 'border-current/15 opacity-80 hover:opacity-100'
                     }`}
                   >
@@ -1538,7 +1538,7 @@ export function WebBookReader({
                 value={prefs.brightness}
                 onChange={(e) => updatePrefs({ brightness: Number(e.target.value) })}
                 aria-label="Adjust page brightness"
-                className="w-full accent-[#C40007] cursor-pointer"
+                className="w-full accent-[#1873CC] cursor-pointer"
               />
             </div>
 
@@ -1550,7 +1550,7 @@ export function WebBookReader({
                   onClick={() => updatePrefs({ layoutMode: 'single' })}
                   className={`py-2 px-2 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     prefs.layoutMode === 'single'
-                      ? 'bg-[#C40007] text-white border-[#C40007]'
+                      ? 'bg-[#1873CC] text-white border-[#1873CC]'
                       : 'border-current/15'
                   }`}
                 >
@@ -1562,7 +1562,7 @@ export function WebBookReader({
                   onClick={() => updatePrefs({ layoutMode: 'spread' })}
                   className={`py-2 px-2 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     prefs.layoutMode === 'spread'
-                      ? 'bg-[#C40007] text-white border-[#C40007]'
+                      ? 'bg-[#1873CC] text-white border-[#1873CC]'
                       : 'border-current/15'
                   }`}
                 >
@@ -1573,14 +1573,14 @@ export function WebBookReader({
 
               <label className="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
                 <span className="inline-flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-[#C40007]" />
+                  <Eye className="w-3.5 h-3.5 text-[#1873CC]" />
                   <span>Reading Focus Ruler</span>
                 </span>
                 <input
                   type="checkbox"
                   checked={prefs.focusRuler}
                   onChange={(e) => updatePrefs({ focusRuler: e.target.checked })}
-                  className="w-4 h-4 accent-[#C40007] cursor-pointer"
+                  className="w-4 h-4 accent-[#1873CC] cursor-pointer"
                 />
               </label>
             </div>
@@ -1639,7 +1639,7 @@ export function WebBookReader({
       {/* Hairline Reading Progress */}
       <div className="h-[3px] w-full bg-current/10 shrink-0">
         <div
-          className="h-full bg-[#C40007] transition-all duration-300"
+          className="h-full bg-[#1873CC] transition-all duration-300"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -1668,7 +1668,7 @@ export function WebBookReader({
                   onClick={() => setSidebarTab(id)}
                   className={`py-2 px-1 rounded-xl text-[11px] font-semibold flex flex-col items-center gap-1 cursor-pointer transition-colors ${
                     sidebarTab === id
-                      ? 'bg-[#C40007] text-white'
+                      ? 'bg-[#1873CC] text-white'
                       : 'hover:bg-current/10 opacity-80'
                   }`}
                 >
@@ -1695,7 +1695,7 @@ export function WebBookReader({
                           style={{ paddingLeft: `${10 + entry.depth * 12}px` }}
                           className={`w-full pr-2.5 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                             currentPage === entry.page
-                              ? 'bg-[#C40007] text-white font-semibold'
+                              ? 'bg-[#1873CC] text-white font-semibold'
                               : 'hover:bg-current/10'
                           }`}
                         >
@@ -1726,7 +1726,7 @@ export function WebBookReader({
                             onClick={() => jumpToPage(p)}
                             className={`h-8 rounded-lg text-xs font-mono tabular-nums border cursor-pointer relative ${
                               p === currentPage
-                                ? 'bg-[#C40007] text-white border-[#C40007] font-semibold'
+                                ? 'bg-[#1873CC] text-white border-[#1873CC] font-semibold'
                                 : 'border-current/15 hover:bg-current/10'
                             }`}
                           >
@@ -1752,7 +1752,7 @@ export function WebBookReader({
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Search words in this book..."
                       aria-label="Search text inside book"
-                      className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-current/20 bg-transparent text-xs focus:outline-none focus:border-[#C40007]"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-current/20 bg-transparent text-xs focus:outline-none focus:border-[#1873CC]"
                     />
                     <button
                       type="submit"
@@ -1770,7 +1770,7 @@ export function WebBookReader({
                       </p>
                       <div className="h-1.5 rounded-full bg-current/10 overflow-hidden">
                         <div
-                          className="h-full bg-[#C40007] transition-all"
+                          className="h-full bg-[#1873CC] transition-all"
                           style={{ width: `${searchProgress}%` }}
                         />
                       </div>
@@ -1791,7 +1791,7 @@ export function WebBookReader({
                         onClick={() => jumpToPage(hit.page)}
                         className="w-full p-2.5 rounded-xl border border-current/10 hover:bg-current/5 text-left space-y-1 cursor-pointer"
                       >
-                        <span className="inline-block text-[10px] font-mono font-semibold text-[#C40007]">
+                        <span className="inline-block text-[10px] font-mono font-semibold text-[#1873CC]">
                           Page {hit.page}
                         </span>
                         <p className="text-xs leading-relaxed line-clamp-3">{hit.snippet}</p>
@@ -1873,7 +1873,7 @@ export function WebBookReader({
                             title={NOTE_COLOR_STYLES[c].label}
                             aria-label={`Tag note as ${NOTE_COLOR_STYLES[c].label}`}
                             className={`w-5 h-5 rounded-full ${NOTE_COLOR_STYLES[c].dot} cursor-pointer ${
-                              noteColor === c ? 'ring-2 ring-offset-1 ring-[#C40007]' : 'opacity-70'
+                              noteColor === c ? 'ring-2 ring-offset-1 ring-[#1873CC]' : 'opacity-70'
                             }`}
                           />
                         ))}
@@ -1885,7 +1885,7 @@ export function WebBookReader({
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       placeholder="Write a key takeaway, reflection, or quote from this page..."
-                      className="w-full p-2.5 rounded-xl border border-current/20 bg-transparent text-xs resize-none focus:outline-none focus:border-[#C40007]"
+                      className="w-full p-2.5 rounded-xl border border-current/20 bg-transparent text-xs resize-none focus:outline-none focus:border-[#1873CC]"
                     />
                     <button
                       type="submit"
@@ -1954,18 +1954,18 @@ export function WebBookReader({
             <div
               aria-hidden="true"
               style={{ top: `${Math.max(0, rulerY - 18)}px` }}
-              className="pointer-events-none fixed left-0 right-0 h-9 border-y border-[#C40007]/35 bg-[#F40009]/[0.06] z-20"
+              className="pointer-events-none fixed left-0 right-0 h-9 border-y border-[#1873CC]/35 bg-[#1E90FF]/[0.06] z-20"
             />
           )}
 
           {loading ? (
             <div className="my-auto flex flex-col items-center justify-center gap-3 py-16">
-              <Loader2 className="w-7 h-7 animate-spin text-[#C40007]" />
+              <Loader2 className="w-7 h-7 animate-spin text-[#1873CC]" />
               <p className={`text-sm ${palette.muted}`}>Loading your secured reading studio...</p>
             </div>
           ) : error ? (
             <div className="max-w-md my-auto py-16 text-center space-y-4">
-              <BookOpen className="w-8 h-8 text-[#C40007] mx-auto" />
+              <BookOpen className="w-8 h-8 text-[#1873CC] mx-auto" />
               <p className="font-serif text-lg font-semibold">Unable to open edition</p>
               <p className={`text-sm ${palette.muted}`}>{error}</p>
               <div className="flex items-center justify-center gap-2.5">
@@ -1992,7 +1992,7 @@ export function WebBookReader({
                 <div className="relative rounded-xl overflow-hidden shadow-[0_20px_50px_-16px_rgba(15,23,42,0.3)] bg-white">
                   {renderingPage && (
                     <div className="absolute inset-0 bg-black/10 backdrop-blur-[1px] flex items-center justify-center z-10">
-                      <Loader2 className="w-6 h-6 animate-spin text-[#C40007]" />
+                      <Loader2 className="w-6 h-6 animate-spin text-[#1873CC]" />
                     </div>
                   )}
                   <canvas
@@ -2100,7 +2100,7 @@ export function WebBookReader({
               className="w-full h-1.5 bg-current/10 cursor-pointer group"
             >
               <div
-                className="h-full bg-[#C40007] transition-[width] duration-150"
+                className="h-full bg-[#1873CC] transition-[width] duration-150"
                 style={{
                   width: `${Math.min(100, (audioProgress.current / audioProgress.duration) * 100)}%`,
                 }}
@@ -2136,7 +2136,7 @@ export function WebBookReader({
                     }}
                     className={`py-1.5 px-2.5 rounded-xl text-xs font-medium border cursor-pointer ${
                       sleepMinutes === mins
-                        ? 'bg-[#C40007] text-white border-[#C40007]'
+                        ? 'bg-[#1873CC] text-white border-[#1873CC]'
                         : 'border-current/15 hover:bg-current/10'
                     }`}
                   >
@@ -2172,7 +2172,7 @@ export function WebBookReader({
                     onClick={() => setVoiceGenderFilter(tab)}
                     className={`py-1 rounded-lg text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
                       voiceGenderFilter === tab
-                        ? 'bg-[#C40007] text-white shadow-xs'
+                        ? 'bg-[#1873CC] text-white shadow-xs'
                         : 'hover:bg-current/10'
                     }`}
                   >
@@ -2200,7 +2200,7 @@ export function WebBookReader({
                       }}
                       className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         isSelected
-                          ? 'border-[#C40007] bg-[#C40007]/10'
+                          ? 'border-[#1873CC] bg-[#1873CC]/10'
                           : 'border-transparent hover:bg-current/[0.06]'
                       }`}
                     >
@@ -2233,7 +2233,7 @@ export function WebBookReader({
                   type="checkbox"
                   checked={prefs.ttsAutoNext}
                   onChange={(e) => updatePrefs({ ttsAutoNext: e.target.checked })}
-                  className="w-4 h-4 accent-[#C40007] cursor-pointer"
+                  className="w-4 h-4 accent-[#1873CC] cursor-pointer"
                 />
               </label>
 
@@ -2248,7 +2248,7 @@ export function WebBookReader({
                       setAudioMenu(null);
                       setAudioModalOpen(true);
                     }}
-                    className="font-semibold text-[#C40007] hover:underline cursor-pointer"
+                    className="font-semibold text-[#1873CC] hover:underline cursor-pointer"
                   >
                     Renew
                   </button>
@@ -2260,7 +2260,7 @@ export function WebBookReader({
           <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
             {/* Left: Now Playing info */}
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="w-9 h-9 rounded-xl bg-[#C40007]/12 text-[#C40007] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[#1873CC]/12 text-[#1873CC] flex items-center justify-center shrink-0">
                 <Headphones className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -2302,7 +2302,7 @@ export function WebBookReader({
                 onClick={toggleReadAloud}
                 aria-label={ttsState === 'speaking' ? 'Pause' : 'Play'}
                 title={ttsState === 'speaking' ? 'Pause (Space)' : 'Play (Space)'}
-                className="w-10 h-10 rounded-full bg-[#C40007] hover:bg-[#A30006] text-white inline-flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-60"
+                className="w-10 h-10 rounded-full bg-[#1873CC] hover:bg-[#145FA8] text-white inline-flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-60"
               >
                 {ttsLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -2338,7 +2338,7 @@ export function WebBookReader({
                 title="Change voice (Male / Female)"
                 className={`h-8 px-2.5 rounded-full border inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
                   audioMenu === 'voice'
-                    ? 'bg-[#C40007] text-white border-[#C40007]'
+                    ? 'bg-[#1873CC] text-white border-[#1873CC]'
                     : 'border-current/15 hover:bg-current/10'
                 }`}
               >
@@ -2369,7 +2369,7 @@ export function WebBookReader({
                 title="Sleep timer"
                 className={`h-8 px-2 rounded-full border inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${
                   sleepMinutes > 0 || audioMenu === 'timer'
-                    ? 'bg-[#C40007] text-white border-[#C40007]'
+                    ? 'bg-[#1873CC] text-white border-[#1873CC]'
                     : 'border-current/15 hover:bg-current/10'
                 }`}
               >
@@ -2408,7 +2408,7 @@ export function WebBookReader({
               value={currentPage}
               onChange={(e) => jumpToPage(Number(e.target.value))}
               aria-label="Scrub through book pages"
-              className="flex-1 h-1.5 accent-[#C40007] cursor-pointer"
+              className="flex-1 h-1.5 accent-[#1873CC] cursor-pointer"
             />
             <span className={`text-[10px] font-mono tabular-nums ${palette.muted}`}>
               {totalPages}
@@ -2436,7 +2436,7 @@ export function WebBookReader({
                 onChange={(e) => setPageInput(e.target.value)}
                 onBlur={handlePageJumpSubmit}
                 aria-label="Jump to page number"
-                className="w-14 h-7 px-2 text-center rounded-lg border border-current/20 bg-transparent font-mono tabular-nums focus:outline-none focus:border-[#C40007]"
+                className="w-14 h-7 px-2 text-center rounded-lg border border-current/20 bg-transparent font-mono tabular-nums focus:outline-none focus:border-[#1873CC]"
               />
               <span className={`tabular-nums ${palette.muted}`}>
                 of {totalPages} ({progressPercent}%)

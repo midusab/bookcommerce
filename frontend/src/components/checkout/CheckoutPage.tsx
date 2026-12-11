@@ -844,7 +844,7 @@ export function CheckoutPage({
           </div>
 
           <p className="inline-flex items-center gap-1.5 text-xs text-[#6E6E73]">
-            <Lock className="w-3.5 h-3.5 text-[#C40007] shrink-0" aria-hidden="true" />
+            <Lock className="w-3.5 h-3.5 text-[#1873CC] shrink-0" aria-hidden="true" />
             <span>Encrypted payment processing · Instant digital delivery</span>
           </p>
         </header>
@@ -937,7 +937,7 @@ export function CheckoutPage({
                         done
                           ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/25'
                           : active
-                            ? 'bg-[#FFF0F0] text-[#C40007] border border-[#F40009]/25 font-semibold'
+                            ? 'bg-[#EAF4FF] text-[#1873CC] border border-[#1E90FF]/25 font-semibold'
                             : 'bg-[#F5F5F7] text-[#6E6E73] border border-black/[0.06]'
                       }`}
                     >
@@ -946,7 +946,7 @@ export function CheckoutPage({
                           done
                             ? 'bg-[#15803D] text-white'
                             : active
-                              ? 'bg-[#C40007] text-white'
+                              ? 'bg-[#1873CC] text-white'
                               : 'bg-white text-[#6E6E73]'
                         }`}
                       >
@@ -987,7 +987,7 @@ export function CheckoutPage({
         ) : !user ? (
           <section className="max-w-lg py-6 space-y-4">
             <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-[#C40007]" aria-hidden="true" />
+              <ShieldCheck className="w-5 h-5 text-[#1873CC]" aria-hidden="true" />
               <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
                 Sign in to lock your quote and pay
               </h2>
@@ -1196,9 +1196,9 @@ export function CheckoutPage({
                     className="pt-5 border-t border-black/[0.08] space-y-3"
                   >
                     {isAudioSubMode && activeAudioPlan ? (
-                      <div className="rounded-2xl border border-[#C40007]/25 bg-[#FFF5F5] p-4 flex items-start justify-between gap-3">
+                      <div className="rounded-2xl border border-[#1873CC]/25 bg-[#F2F8FF] p-4 flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3">
-                          <Headphones className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />
+                          <Headphones className="w-5 h-5 text-[#1873CC] shrink-0 mt-0.5" />
                           <div className="space-y-1">
                             <p className="text-sm font-semibold text-[#1D1D1F]">
                               Audio Plan — {activeAudioPlan.name} ({activeAudioPlan.durationDays} days)
@@ -1217,9 +1217,9 @@ export function CheckoutPage({
                         </button>
                       </div>
                     ) : isPdfUpgradeMode ? (
-                      <div className="rounded-2xl border border-[#C40007]/25 bg-[#FFF5F5] p-4 flex items-start justify-between gap-3">
+                      <div className="rounded-2xl border border-[#1873CC]/25 bg-[#F2F8FF] p-4 flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3">
-                          <FileText className="w-5 h-5 text-[#C40007] shrink-0 mt-0.5" />
+                          <FileText className="w-5 h-5 text-[#1873CC] shrink-0 mt-0.5" />
                           <div className="space-y-1">
                             <p className="text-sm font-semibold text-[#1D1D1F]">
                               External PDF Export License Upgrade
@@ -1247,7 +1247,7 @@ export function CheckoutPage({
                             disabled={quoteLoading || paymentInFlight}
                             checked={includePdfExport}
                             onChange={(e) => setIncludePdfExport(e.target.checked)}
-                            className="mt-1 w-4 h-4 accent-[#C40007] rounded cursor-pointer shrink-0"
+                            className="mt-1 w-4 h-4 accent-[#1873CC] rounded cursor-pointer shrink-0"
                           />
                           <div className="space-y-0.5 text-xs sm:text-sm">
                             <span className="font-semibold text-[#1D1D1F] block">
@@ -1292,7 +1292,7 @@ export function CheckoutPage({
                       <button
                         type="button"
                         onClick={() => setLegalModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C40007] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1873CC] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Scale className="w-3.5 h-3.5" />
                         <span>Read Policy</span>
@@ -1360,7 +1360,7 @@ export function CheckoutPage({
                       unretrieved files or duplicate charges — contact{' '}
                       <a
                         href="mailto:support@melibrary.com"
-                        className="text-[#C40007] hover:underline"
+                        className="text-[#1873CC] hover:underline"
                       >
                         support@melibrary.com
                       </a>

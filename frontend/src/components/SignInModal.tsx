@@ -101,10 +101,10 @@ export function SignInModal({ open, onClose }: SignInModalProps) {
                 type="button"
                 disabled={authLoading}
                 onClick={() => void signInWithGoogle()}
-                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-black/[0.12] bg-white hover:bg-[#F5F5F7] active:bg-[#EBEBEF] disabled:opacity-60 disabled:cursor-not-allowed px-4 py-3 text-sm font-medium text-[#1D1D1F] shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-black/[0.12] bg-white hover:bg-[#F5F5F7] active:bg-[#EBEBEF] disabled:opacity-60 disabled:cursor-not-allowed px-4 py-3 text-sm font-medium text-[#1D1D1F] shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
               >
                 {authLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#C40007]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1873CC]" />
                 ) : (
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path

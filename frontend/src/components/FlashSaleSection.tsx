@@ -64,8 +64,8 @@ export function FlashSaleSection({
       className="w-full px-4 sm:px-6 lg:px-10 pt-5 md:pt-7 pb-3 bg-white"
     >
       <div className="rounded-2xl border border-black/[0.08] bg-white shadow-[0_14px_34px_-14px_rgba(15,23,42,0.1)] overflow-hidden">
-        {/* Jumia-Inspired Flash Sales Top Strip */}
-        <div className="bg-[#E61601] text-white px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Dodger Blue Flash Sales Top Strip */}
+        <div className="bg-gradient-to-r from-[#1873CC] to-[#1E90FF] text-white px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Zap className="w-5 h-5 fill-white text-white shrink-0" aria-hidden="true" />
             <h2
@@ -143,7 +143,7 @@ export function FlashSaleSection({
                       />
                     </a>
 
-                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#FFEDD5] text-[#9A3412] text-xs font-semibold tabular-nums shadow-xs">
+                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-[#EAF4FF] text-[#1873CC] text-xs font-semibold tabular-nums shadow-xs">
                       -{deal.discountPercent}%
                     </span>
                   </div>
@@ -162,7 +162,7 @@ export function FlashSaleSection({
                           e.preventDefault();
                           onSelectBook(book);
                         }}
-                        className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors line-clamp-2 min-h-[2.5rem] leading-snug block"
+                        className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors line-clamp-2 min-h-[2.5rem] leading-snug block"
                       >
                         {book.title}
                       </a>
@@ -193,7 +193,7 @@ export function FlashSaleSection({
                           className="h-1.5 w-full bg-[#F5F5F7] rounded-full overflow-hidden"
                         >
                           <div
-                            className={`h-full bg-[#F68B1E] rounded-full transition-all duration-300 ${
+                            className={`h-full bg-[#1E90FF] rounded-full transition-all duration-300 ${
                               claimedPercent >= 84
                                 ? 'w-5/6'
                                 : claimedPercent >= 74

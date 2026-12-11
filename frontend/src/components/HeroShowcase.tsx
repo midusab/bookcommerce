@@ -223,8 +223,7 @@ export function HeroShowcase({
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                     className="group relative w-[172px] sm:w-[196px] lg:w-[216px] xl:w-[228px] shrink-0 bg-white border border-black/[0.07] rounded-2xl overflow-hidden flex flex-col shadow-[0_10px_24px_-12px_rgba(30,20,10,0.18)]"
                   >
-                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0 library-book-cover">
-                      <div aria-hidden="true" className="library-book-spine" />
+                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
                       <a
                         href={`/books/${book.slug}`}
                         onClick={(e) => {
@@ -257,7 +256,7 @@ export function HeroShowcase({
                       >
                         <Heart
                           className={`w-3.5 h-3.5 ${
-                            saved ? 'fill-[#F40009] text-[#F40009]' : 'text-[#515154]'
+                            saved ? 'fill-[#1E90FF] text-[#1E90FF]' : 'text-[#515154]'
                           }`}
                         />
                       </button>
@@ -267,9 +266,9 @@ export function HeroShowcase({
                       <div className="space-y-1">
                         <p className="text-[11px] text-[#6E6E73] inline-flex items-center gap-1 truncate max-w-full tabular-nums">
                           {book.newArrival ? (
-                            <Sparkles className="w-3 h-3 text-[#F40009] shrink-0" />
+                            <Sparkles className="w-3 h-3 text-[#1E90FF] shrink-0" />
                           ) : (
-                            <Flame className="w-3 h-3 text-[#F40009] shrink-0" />
+                            <Flame className="w-3 h-3 text-[#1E90FF] shrink-0" />
                           )}
                           <span className="truncate">
                             {book.publishedYear} · {book.category}
@@ -282,7 +281,7 @@ export function HeroShowcase({
                             e.preventDefault();
                             onSelectBook(book);
                           }}
-                          className="font-serif text-sm font-semibold text-[#1D1D1F] group-hover:text-[#C40007] transition-colors text-left line-clamp-2 min-h-[2.5rem] leading-snug block w-full cursor-pointer"
+                          className="font-serif text-sm font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors text-left line-clamp-2 min-h-[2.5rem] leading-snug block w-full cursor-pointer"
                         >
                           {book.title}
                         </a>
@@ -319,8 +318,6 @@ export function HeroShowcase({
               })}
             </motion.div>
           </div>
-          {/* Continuous Warm Oak Wooden Bookshelf Plank */}
-          <div aria-hidden="true" className="library-shelf-plank mx-0 mt-1" />
           </div>
         </div>
       </motion.div>

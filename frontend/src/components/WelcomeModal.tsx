@@ -101,7 +101,7 @@ export function WelcomeModal({
             className="relative z-10 w-full max-w-md bg-white border border-black/10 rounded-3xl shadow-[0_28px_64px_-16px_rgba(15,23,42,0.35)] overflow-hidden"
           >
             {/* Warm Header Glow */}
-            <div className="relative px-6 pt-7 pb-5 bg-gradient-to-b from-[#FFF5F5] to-white text-center space-y-3">
+            <div className="relative px-6 pt-7 pb-5 bg-gradient-to-b from-[#F2F8FF] to-white text-center space-y-3">
               <button
                 type="button"
                 onClick={onDismiss}
@@ -121,7 +121,7 @@ export function WelcomeModal({
                 />
               </div>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF0F0] border border-[#F40009]/20 text-[11px] font-semibold text-[#C40007]">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF4FF] border border-[#1E90FF]/20 text-[11px] font-semibold text-[#1873CC]">
                 <Sparkles className="w-3 h-3" />
                 <span>
                   {greeting}
@@ -147,7 +147,7 @@ export function WelcomeModal({
             <div className="px-6 pb-6 pt-2 space-y-5">
               <div className="space-y-2.5 bg-[#F5F5F7] rounded-2xl p-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#C40007] shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#1873CC] shrink-0">
                     <BookOpen className="w-4 h-4" />
                   </div>
                   <div>
@@ -159,7 +159,7 @@ export function WelcomeModal({
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#C40007] shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#1873CC] shrink-0">
                     <Headphones className="w-4 h-4" />
                   </div>
                   <div>
@@ -171,7 +171,7 @@ export function WelcomeModal({
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#C40007] shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] flex items-center justify-center text-[#1873CC] shrink-0">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>

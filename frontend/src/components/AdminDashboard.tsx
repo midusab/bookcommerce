@@ -455,7 +455,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
     return (
       <div className="w-full px-4 sm:px-6 lg:px-10 py-14 flex justify-center">
         <div className="w-full max-w-md rounded-2xl bg-white border border-black/[0.08] p-8 text-center space-y-5 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.1)]">
-          <div className="w-12 h-12 rounded-xl bg-[#FFF0F0] border border-[#F40009]/25 flex items-center justify-center text-[#C40007] mx-auto">
+          <div className="w-12 h-12 rounded-xl bg-[#EAF4FF] border border-[#1E90FF]/25 flex items-center justify-center text-[#1873CC] mx-auto">
             <ShieldAlert className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
@@ -526,7 +526,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
       {/* Executive Command Header */}
       <div className="rounded-2xl border border-black/[0.08] bg-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#FFF0F0] to-[#FFE1E2] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EAF4FF] to-[#FFE1E2] border border-[#1E90FF]/20 flex items-center justify-center text-[#1873CC] shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
@@ -550,7 +550,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
               onChange={(e) => setAdminSearch(e.target.value)}
               placeholder="Search orders, users..."
               aria-label="Search admin records"
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#F5F5F7] border border-black/[0.08] text-xs text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:bg-white focus:border-[#C40007]/40"
+              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#F5F5F7] border border-black/[0.08] text-xs text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:bg-white focus:border-[#1873CC]/40"
             />
           </div>
 
@@ -645,19 +645,19 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                   onClick={() => setTab(item.id)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#FFF0F0] text-[#C40007] font-semibold'
+                      ? 'bg-[#EAF4FF] text-[#1873CC] font-semibold'
                       : 'text-[#515154] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <Icon className={`w-4 h-4 ${active ? 'text-[#C40007]' : 'text-[#86868B]'}`} />
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#1873CC]' : 'text-[#86868B]'}`} />
                     <span>{item.label}</span>
                   </span>
                   {typeof item.count === 'number' && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] tabular-nums ${
                         active
-                          ? 'bg-[#C40007] text-white'
+                          ? 'bg-[#1873CC] text-white'
                           : 'bg-[#F5F5F7] text-[#6E6E73]'
                       }`}
                     >
@@ -692,7 +692,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
         <div className="min-w-0 space-y-6">
           {loading && !data ? (
             <div className="rounded-2xl border border-black/[0.08] bg-white py-20 flex items-center justify-center gap-2 text-sm text-[#6E6E73]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#C40007]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#1873CC]" />
               <span>Loading admin workspace...</span>
             </div>
           ) : data ? (
@@ -704,7 +704,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                     <div className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.12)]">
                       <div className="flex items-center justify-between text-xs text-[#6E6E73]">
                         <span className="font-medium">Revenue Generated</span>
-                        <span className="w-8 h-8 rounded-xl bg-[#FFF0F0] text-[#C40007] inline-flex items-center justify-center">
+                        <span className="w-8 h-8 rounded-xl bg-[#EAF4FF] text-[#1873CC] inline-flex items-center justify-center">
                           <DollarSign className="w-4 h-4" />
                         </span>
                       </div>
@@ -818,7 +818,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                       <button
                         type="button"
                         onClick={() => setTab('orders')}
-                        className="text-xs font-medium text-[#C40007] hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[#1873CC] hover:underline cursor-pointer"
                       >
                         View all →
                       </button>
@@ -872,7 +872,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
               >
                 <div className="flex items-center justify-between">
                   <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
-                    <BookPlus className="w-4 h-4 text-[#C40007]" />
+                    <BookPlus className="w-4 h-4 text-[#1873CC]" />
                     <span>{editingBookId ? 'Edit Book' : 'Add New Book'}</span>
                   </h2>
                   {editingBookId && (
@@ -882,7 +882,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                         setEditingBookId(null);
                         setBookForm(EMPTY_BOOK_FORM);
                       }}
-                      className="text-xs text-[#C40007] hover:underline cursor-pointer"
+                      className="text-xs text-[#1873CC] hover:underline cursor-pointer"
                     >
                       Cancel Edit
                     </button>
@@ -979,7 +979,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                       Cover Image (book-covers bucket)
                     </span>
                     <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-black/10 text-xs font-medium text-[#1D1D1F] hover:bg-[#EBEBEF] cursor-pointer">
-                      <Upload className="w-3.5 h-3.5 text-[#C40007]" />
+                      <Upload className="w-3.5 h-3.5 text-[#1873CC]" />
                       <span>{uploadingAsset === 'cover' ? 'Uploading...' : 'Upload Image'}</span>
                       <input
                         type="file"
@@ -1022,7 +1022,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                       </span>
                     </div>
                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-black/10 text-xs font-medium text-[#1D1D1F] hover:bg-[#EBEBEF] cursor-pointer shrink-0">
-                      <Upload className="w-3.5 h-3.5 text-[#C40007]" />
+                      <Upload className="w-3.5 h-3.5 text-[#1873CC]" />
                       <span>
                         {uploadingAsset === 'pdf' ? 'Converting...' : 'Upload PDF'}
                       </span>
@@ -1141,7 +1141,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                           type="button"
                           onClick={() => void handleDeleteBook(book.id)}
                           aria-label={`Delete ${book.title}`}
-                          className="p-2 rounded-lg bg-[#FFF0F0] hover:bg-red-100 text-[#C40007] cursor-pointer"
+                          className="p-2 rounded-lg bg-[#EAF4FF] hover:bg-red-100 text-[#1873CC] cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1161,7 +1161,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                 className="lg:col-span-5 rounded-2xl border border-black/[0.08] bg-white p-5 space-y-3"
               >
                 <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
-                  <FolderPlus className="w-4 h-4 text-[#C40007]" />
+                  <FolderPlus className="w-4 h-4 text-[#1873CC]" />
                   <span>Add Book Category</span>
                 </h2>
                 <input
@@ -1208,7 +1208,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                       <button
                         type="button"
                         onClick={() => void handleDeleteCategory(cat.id)}
-                        className="p-2 rounded-lg bg-[#FFF0F0] hover:bg-red-100 text-[#C40007] cursor-pointer"
+                        className="p-2 rounded-lg bg-[#EAF4FF] hover:bg-red-100 text-[#1873CC] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1227,7 +1227,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                 className="lg:col-span-5 rounded-2xl border border-black/[0.08] bg-white p-5 space-y-3"
               >
                 <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-[#C40007]" />
+                  <Tag className="w-4 h-4 text-[#1873CC]" />
                   <span>Create Promotional Offer</span>
                 </h2>
                 <input
@@ -1330,7 +1330,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                         <button
                           type="button"
                           onClick={() => void handleDeleteOffer(offer.id)}
-                          className="p-2 rounded-lg bg-[#FFF0F0] hover:bg-red-100 text-[#C40007] cursor-pointer"
+                          className="p-2 rounded-lg bg-[#EAF4FF] hover:bg-red-100 text-[#1873CC] cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1430,7 +1430,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                             className="w-9 h-9 rounded-full object-cover border border-black/10"
                           />
                         ) : (
-                          <div className="w-9 h-9 rounded-full bg-[#FFF0F0] text-[#C40007] flex items-center justify-center text-xs font-semibold">
+                          <div className="w-9 h-9 rounded-full bg-[#EAF4FF] text-[#1873CC] flex items-center justify-center text-xs font-semibold">
                             {(u.displayName || u.email || 'R')[0].toUpperCase()}
                           </div>
                         )}
@@ -1465,7 +1465,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
               <div className="rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
                 <div className="p-4 flex items-center justify-between gap-2">
                   <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-[#C40007]" />
+                    <Activity className="w-4 h-4 text-[#1873CC]" />
                     <span>Recent Reader Activity ({data.behavior.totalEvents})</span>
                   </h2>
                 </div>
@@ -1477,7 +1477,7 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                   data.behavior.recentEvents.map((ev) => (
                     <div key={ev.id} className="p-3.5 flex items-center justify-between gap-4 text-xs">
                       <div className="min-w-0">
-                        <span className="font-mono font-semibold text-[#C40007]">
+                        <span className="font-mono font-semibold text-[#1873CC]">
                           {ev.event_type}
                         </span>
                         {ev.book_title && (

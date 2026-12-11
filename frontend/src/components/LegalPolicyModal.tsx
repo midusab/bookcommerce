@@ -40,7 +40,7 @@ export function LegalPolicyModal({
         {/* Header */}
         <div className="px-6 py-4 border-b border-black/[0.08] flex items-center justify-between gap-4 bg-[#FAFAFC]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFF0F0] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EAF4FF] border border-[#1E90FF]/20 flex items-center justify-center text-[#1873CC] shrink-0">
               <Scale className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -73,7 +73,7 @@ export function LegalPolicyModal({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-sm text-[#3A3A3C] leading-relaxed">
           <section className="space-y-1.5">
             <h3 className="font-serif text-base font-semibold text-[#1D1D1F] flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#C40007] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#1873CC] shrink-0" />
               <span>1. In-Web Reading Library License</span>
             </h3>
             <p>
@@ -88,7 +88,7 @@ export function LegalPolicyModal({
 
           <section className="space-y-1.5">
             <h3 className="font-serif text-base font-semibold text-[#1D1D1F] flex items-center gap-2">
-              <FileText className="w-4 h-4 text-[#C40007] shrink-0" />
+              <FileText className="w-4 h-4 text-[#1873CC] shrink-0" />
               <span>2. Paid External PDF Export Add-On</span>
             </h3>
             <p>
@@ -116,7 +116,7 @@ export function LegalPolicyModal({
 
           <section className="space-y-1.5">
             <h3 className="font-serif text-base font-semibold text-[#1D1D1F] flex items-center gap-2">
-              <Lock className="w-4 h-4 text-[#C40007] shrink-0" />
+              <Lock className="w-4 h-4 text-[#1873CC] shrink-0" />
               <span>4. Payments, Copyright &amp; Refund Policy</span>
             </h3>
             <p>
@@ -126,7 +126,7 @@ export function LegalPolicyModal({
               or unaccessed editions reported within 7 days to{' '}
               <a
                 href="mailto:support@melibrary.com"
-                className="text-[#C40007] font-medium hover:underline"
+                className="text-[#1873CC] font-medium hover:underline"
               >
                 support@melibrary.com
               </a>
@@ -154,7 +154,7 @@ export function LegalPolicyModal({
               type="checkbox"
               checked={checked}
               onChange={(e) => setChecked(e.target.checked)}
-              className="mt-1 w-4 h-4 accent-[#C40007] rounded cursor-pointer shrink-0"
+              className="mt-1 w-4 h-4 accent-[#1873CC] rounded cursor-pointer shrink-0"
             />
             <span className="text-xs sm:text-sm text-[#1D1D1F]">
               I have read and agree to the{' '}

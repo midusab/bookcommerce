@@ -43,7 +43,7 @@ const EVENT_LABEL_MAP: Record<string, string> = {
   audio_preview: 'Audio Previews',
 };
 
-const BAR_PALETTE = ['#F40009', '#E11D48', '#F97316', '#2563EB', '#16A34A', '#8B5CF6'];
+const BAR_PALETTE = ['#1E90FF', '#E11D48', '#F97316', '#2563EB', '#16A34A', '#8B5CF6'];
 
 function formatEventLabel(raw: string): string {
   if (EVENT_LABEL_MAP[raw]) return EVENT_LABEL_MAP[raw];
@@ -102,7 +102,7 @@ export function RevenueTrendChart({ orders }: { orders: OrderItemForChart[] }) {
             {formatKES(totalWeekRevenue)}
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#FFF0F0] text-[#C40007] tabular-nums">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#EAF4FF] text-[#1873CC] tabular-nums">
           {totalWeekOrders} {totalWeekOrders === 1 ? 'order' : 'orders'} · KES
         </span>
       </div>
@@ -112,8 +112,8 @@ export function RevenueTrendChart({ orders }: { orders: OrderItemForChart[] }) {
           <AreaChart data={days} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
             <defs>
               <linearGradient id="revenueAreaFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#F40009" stopOpacity={0.32} />
-                <stop offset="95%" stopColor="#F40009" stopOpacity={0.02} />
+                <stop offset="5%" stopColor="#1E90FF" stopOpacity={0.32} />
+                <stop offset="95%" stopColor="#1E90FF" stopOpacity={0.02} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={ct.gridStroke} />
@@ -148,10 +148,10 @@ export function RevenueTrendChart({ orders }: { orders: OrderItemForChart[] }) {
             <Area
               type="monotone"
               dataKey="revenueKes"
-              stroke="#F40009"
+              stroke="#1E90FF"
               strokeWidth={2.5}
               fill="url(#revenueAreaFill)"
-              activeDot={{ r: 5, fill: '#F40009', stroke: '#FFFFFF', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: '#1E90FF', stroke: '#FFFFFF', strokeWidth: 2 }}
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -175,7 +175,7 @@ export function PaymentSplitDonut({ orders }: { orders: OrderItemForChart[] }) {
     orders.length === 0
       ? [{ name: 'No Orders', value: 1, color: ct.emptySlice }]
       : [
-          { name: 'Paid Orders', value: paidCount, color: '#F40009' },
+          { name: 'Paid Orders', value: paidCount, color: '#1E90FF' },
           { name: 'Pending', value: pendingCount, color: '#F59E0B' },
           ...(otherCount > 0 ? [{ name: 'Cancelled / Failed', value: otherCount, color: '#94A3B8' }] : []),
         ].filter((s) => s.value > 0);
@@ -233,7 +233,7 @@ export function PaymentSplitDonut({ orders }: { orders: OrderItemForChart[] }) {
         <div className="flex-1 w-full space-y-2.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-2 text-[#1D1D1F]">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#F40009]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1E90FF]" />
               Paid Orders
             </span>
             <span className="font-semibold text-[#1D1D1F] tabular-nums">{paidCount}</span>
@@ -482,7 +482,7 @@ export function TopViewedBooksChart({ books }: { books: TopViewedBookForChart[] 
                 }
                 formatter={(value: unknown) => [`${Number(value || 0)} views`, 'Views']}
               />
-              <Bar dataKey="views" fill="#F40009" radius={[0, 8, 8, 0]} maxBarSize={20} />
+              <Bar dataKey="views" fill="#1E90FF" radius={[0, 8, 8, 0]} maxBarSize={20} />
             </BarChart>
           </ResponsiveContainer>
         </div>

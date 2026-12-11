@@ -105,7 +105,7 @@ export function WishlistView({
                         e.preventDefault();
                         onSelectBook(book);
                       }}
-                      className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#C40007] text-left cursor-pointer line-clamp-2 min-h-[2.5rem] leading-snug block"
+                      className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] text-left cursor-pointer line-clamp-2 min-h-[2.5rem] leading-snug block"
                     >
                       {book.title}
                     </a>
@@ -133,7 +133,7 @@ export function WishlistView({
                       onClick={() => toggleWishlist(book.id, preferredFormat)}
                       aria-label={`Remove ${book.title} from wishlist`}
                       title="Remove from Wishlist"
-                      className="w-10 h-10 inline-flex items-center justify-center bg-[#F5F5F7] border border-black/10 rounded-xl text-[#515154] hover:text-[#C40007] hover:bg-black/[0.06] cursor-pointer"
+                      className="w-10 h-10 inline-flex items-center justify-center bg-[#F5F5F7] border border-black/10 rounded-xl text-[#515154] hover:text-[#1873CC] hover:bg-black/[0.06] cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

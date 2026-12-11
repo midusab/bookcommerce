@@ -42,6 +42,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FlashSaleSection } from './components/FlashSaleSection';
 import { HeroShowcase } from './components/HeroShowcase';
 import { Navbar, type ActiveView } from './components/Navbar';
+import { StorefrontHero } from './components/StorefrontHero';
 import { StoreProvider, useStore } from './context/StoreContext';
 import {
   BOOKS,
@@ -427,18 +428,27 @@ function BookstoreShell() {
           >
         {activeView === 'home' && (
           <>
-            {/* Section 1: Sunlit Real-Life Library Entrance & New Arrivals Oak Shelf */}
-            <HeroShowcase
+            {/* Section 1: Modern E-Commerce Hero & Category Tiles */}
+            <StorefrontHero
               onSelectBook={handleSelectBook}
-              onOpenCart={() => setCartOpen(true)}
-              onSelectAisle={(cat) => {
+              onSelectCategory={(cat) => {
                 setSelectedCategory(cat);
                 setCurrentPage(1);
               }}
               onOpenLibrary={() => navigateTo('orders')}
+              onOpenCart={() => setCartOpen(true)}
             />
 
-            {/* Section 2: Main Library Stacks (5 Books per Oak Shelf) */}
+            {/* Section 2: Flash Sales & Deals */}
+            <FlashSaleSection
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+              onSeeAll={() =>
+                document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' })
+              }
+            />
+
+            {/* Section 3: Main Product Catalog (5 Columns, Paginated After 5th Book) */}
             <section
               id="catalog-section"
               className="w-full px-4 sm:px-6 lg:px-10 py-6 md:py-10"
@@ -452,9 +462,9 @@ function BookstoreShell() {
                   className="flex flex-col md:flex-row md:items-end justify-between gap-4"
                 >
                   <div>
-                    <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
-                      {selectedCategory === 'All' ? 'Library Shelves' : selectedCategory}
-                    </h1>
+                    <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F]">
+                      {selectedCategory === 'All' ? 'All Books' : selectedCategory}
+                    </h2>
                   </div>
 
                   {/* Search, Currency Selector & Sort Controls */}
@@ -523,7 +533,7 @@ function BookstoreShell() {
                 </motion.div>
 
                 {currencyFallbackNotice && (
-                  <p role="status" className="text-xs font-medium text-[#C40007]">
+                  <p role="status" className="text-xs font-medium text-[#1873CC]">
                     {currencyFallbackNotice}
                   </p>
                 )}
@@ -695,7 +705,7 @@ function BookstoreShell() {
                     <button
                       type="button"
                       onClick={() => navigateTo('account')}
-                      className="font-semibold text-[#C40007] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                      className="font-semibold text-[#1873CC] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Edit Interests
                     </button>
@@ -753,8 +763,6 @@ function BookstoreShell() {
                           ))}
                         </AnimatePresence>
                       </div>
-                      {/* Continuous Warm Oak Wooden Bookshelf Plank under the 5 books */}
-                      <div aria-hidden="true" className="library-shelf-plank" />
                     </div>
 
                     {totalPages > 1 && (
@@ -806,20 +814,17 @@ function BookstoreShell() {
               </div>
             </section>
 
-            {/* Section 3: Librarian's Reading Table (Personalized Recommendations) */}
+            {/* Section 4: New Arrivals Horizontal Product Carousel */}
+            <HeroShowcase
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+            />
+
+            {/* Section 5: Recommended for You */}
             <BasedOnReading
               onSelectBook={handleSelectBook}
               onOpenCart={() => setCartOpen(true)}
               onNavigateOrders={() => navigateTo('orders')}
-            />
-
-            {/* Section 4: Today's Limited Library Offers */}
-            <FlashSaleSection
-              onSelectBook={handleSelectBook}
-              onOpenCart={() => setCartOpen(true)}
-              onSeeAll={() =>
-                document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' })
-              }
             />
           </>
         )}
@@ -969,7 +974,7 @@ function BookstoreShell() {
               className="lg:col-span-7 space-y-4"
             >
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#C40007]">
+                <p className="text-xs font-semibold text-[#1873CC]">
                   Seasonal Dispatch
                 </p>
                 <h2
@@ -1022,7 +1027,7 @@ function BookstoreShell() {
                 <button
                   type="submit"
                   disabled={newsletterSubmitting}
-                  className="h-12 px-7 liquid-cta-blue disabled:opacity-60 text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+                  className="h-12 px-7 liquid-cta-blue disabled:opacity-60 text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
                 >
                   <span>{newsletterSubmitting ? 'Joining...' : 'Join'}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
@@ -1040,7 +1045,7 @@ function BookstoreShell() {
                   role="status"
                   className="text-xs text-[#1D1D1F] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Check className="w-3.5 h-3.5 text-[#C40007] shrink-0" strokeWidth={2} />
+                  <Check className="w-3.5 h-3.5 text-[#1873CC] shrink-0" strokeWidth={2} />
                   <span>
                     {newsletterStatus === 'already-subscribed'
                       ? 'You are already subscribed to the MeLibrary Dispatch.'
@@ -1117,7 +1122,7 @@ function BookstoreShell() {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#1D1D1F] border border-black/15 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.32)] px-4 py-3 rounded-2xl flex items-center gap-3 text-xs sm:text-sm text-white"
           >
-            <Check className="w-4 h-4 text-[#F40009] shrink-0" />
+            <Check className="w-4 h-4 text-[#1E90FF] shrink-0" />
             <span className="flex-1">{toastMessage}</span>
             <button
               type="button"

@@ -226,7 +226,7 @@ export function OnboardingTour({
                 height: spotlight.height,
               }}
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed pointer-events-none z-[61] rounded-2xl ring-2 ring-[#F40009] shadow-[0_0_0_9999px_rgba(15,23,42,0.38)]"
+              className="fixed pointer-events-none z-[61] rounded-2xl ring-2 ring-[#1E90FF] shadow-[0_0_0_9999px_rgba(15,23,42,0.38)]"
               aria-hidden="true"
             />
           )}
@@ -243,7 +243,7 @@ export function OnboardingTour({
             {/* Top Progress Bar */}
             <div className="h-1 w-full bg-[#F5F5F7]">
               <div
-                className="h-full bg-[#C40007] transition-all duration-300"
+                className="h-full bg-[#1873CC] transition-all duration-300"
                 style={{ width: `${((stepIdx + 1) / steps.length) * 100}%` }}
               />
             </div>
@@ -251,10 +251,10 @@ export function OnboardingTour({
             <div className="p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="inline-flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#FFF0F0] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#EAF4FF] border border-[#1E90FF]/20 flex items-center justify-center text-[#1873CC] shrink-0">
                     <StepIcon className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <span className="text-xs font-semibold text-[#C40007] tabular-nums">
+                  <span className="text-xs font-semibold text-[#1873CC] tabular-nums">
                     Step {stepIdx + 1} of {steps.length}
                   </span>
                 </div>
@@ -294,7 +294,7 @@ export function OnboardingTour({
                       key={s.id}
                       className={`h-1.5 rounded-full transition-all ${
                         idx === stepIdx
-                          ? 'w-5 bg-[#C40007]'
+                          ? 'w-5 bg-[#1873CC]'
                           : idx < stepIdx
                             ? 'w-2 bg-[#15803D]'
                             : 'w-2 bg-black/15'

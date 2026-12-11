@@ -89,7 +89,7 @@ export function BasedOnReading({
                 <button
                   type="button"
                   onClick={onNavigateOrders}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#C40007] transition-colors cursor-pointer py-2 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D1D1F] hover:text-[#1873CC] transition-colors cursor-pointer py-2 whitespace-nowrap"
                 >
                   <span>My Library</span>
                   <ArrowRight className="w-3.5 h-3.5" />

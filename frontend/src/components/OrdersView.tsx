@@ -292,7 +292,7 @@ export function OrdersView({
           {user && libraryBooks.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E6E73] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-[#C40007]" />
+                <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" />
                 <span>{libraryStats.readingCount} currently reading</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -334,7 +334,7 @@ export function OrdersView({
                 className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
                   audioSubscription.active
                     ? 'bg-[#E8F8EE] border border-[#16A34A]/30 text-[#15803D]'
-                    : 'bg-[#FFF5F5] border border-[#C40007]/25 text-[#C40007] hover:bg-[#FFF0F0]'
+                    : 'bg-[#F2F8FF] border border-[#1873CC]/25 text-[#1873CC] hover:bg-[#EAF4FF]'
                 }`}
               >
                 <Headphones className="w-4 h-4 shrink-0" />
@@ -365,7 +365,7 @@ export function OrdersView({
               type="button"
               disabled={checkingTxRef === pendingOrders[0].transactionRef}
               onClick={() => void handleCheckStatus(pendingOrders[0].transactionRef!)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#C40007] hover:bg-[#F5F5F7] cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#1873CC] hover:bg-[#F5F5F7] cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${
@@ -382,7 +382,7 @@ export function OrdersView({
       {!user ? (
         <div className="py-12 flex justify-center border-b border-black/[0.08]">
           <div className="w-full max-w-md rounded-2xl bg-white border border-black/[0.08] shadow-[0_14px_34px_-14px_rgba(15,23,42,0.1)] p-6 sm:p-8 text-center space-y-5">
-            <div className="w-12 h-12 rounded-2xl bg-[#FFF0F0] border border-[#F40009]/20 flex items-center justify-center text-[#C40007] mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#EAF4FF] border border-[#1E90FF]/20 flex items-center justify-center text-[#1873CC] mx-auto">
               <Library className="w-6 h-6" strokeWidth={1.75} />
             </div>
 
@@ -410,10 +410,10 @@ export function OrdersView({
               type="button"
               disabled={authLoading}
               onClick={() => void signInWithGoogle()}
-              className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-black/[0.12] bg-white hover:bg-[#F5F5F7] active:bg-[#EBEBEF] disabled:opacity-60 disabled:cursor-not-allowed px-4 py-3 text-sm font-medium text-[#1D1D1F] shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+              className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-black/[0.12] bg-white hover:bg-[#F5F5F7] active:bg-[#EBEBEF] disabled:opacity-60 disabled:cursor-not-allowed px-4 py-3 text-sm font-medium text-[#1D1D1F] shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
             >
               {authLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#C40007]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#1873CC]" />
               ) : (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -440,7 +440,7 @@ export function OrdersView({
         </div>
       ) : libraryBooks.length === 0 ? (
         <div className="py-16 text-center space-y-4 rounded-3xl border border-black/[0.08] bg-[#F5F5F7] px-6">
-          <div className="w-14 h-14 rounded-2xl bg-white border border-black/[0.08] flex items-center justify-center text-[#C40007] mx-auto shadow-xs">
+          <div className="w-14 h-14 rounded-2xl bg-white border border-black/[0.08] flex items-center justify-center text-[#1873CC] mx-auto shadow-xs">
             <BookOpen className="w-7 h-7" strokeWidth={1.6} />
           </div>
           <h2 className="font-serif text-2xl font-semibold text-[#1D1D1F]">
@@ -471,9 +471,8 @@ export function OrdersView({
                 <button
                   type="button"
                   onClick={() => openBookInReader(continueReadingBook)}
-                  className="relative w-32 sm:w-36 aspect-[3/4] overflow-hidden shrink-0 group cursor-pointer library-book-cover"
+                  className="relative w-32 sm:w-36 aspect-[3/4] overflow-hidden shrink-0 group cursor-pointer rounded-xl shadow-[0_12px_28px_-12px_rgba(15,23,42,0.28)]"
                 >
-                  <div aria-hidden="true" className="library-book-spine" />
                   <BookImage
                     src={continueReadingBook.coverImage}
                     alt={continueReadingBook.title}
@@ -483,7 +482,7 @@ export function OrdersView({
 
                 <div className="flex-1 min-w-0 space-y-4 w-full">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-[#C40007]">
+                    <p className="text-xs font-semibold text-[#1873CC]">
                       {continueReadingBook.readingStatus === 'reading'
                         ? 'Continue Reading'
                         : continueReadingBook.readingStatus === 'finished'
@@ -512,7 +511,7 @@ export function OrdersView({
                     </div>
                     <div className="h-2 w-full rounded-full bg-black/[0.08] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#C40007] transition-all duration-300"
+                        className="h-full rounded-full bg-[#1873CC] transition-all duration-300"
                         style={{ width: `${Math.max(continueReadingBook.progressPct, 2)}%` }}
                       />
                     </div>
@@ -534,7 +533,7 @@ export function OrdersView({
                       )}
                       {continueReadingBook.readerData.notes.length > 0 && (
                         <span className="inline-flex items-center gap-1">
-                          <StickyNote className="w-3 h-3 text-[#C40007]" />
+                          <StickyNote className="w-3 h-3 text-[#1873CC]" />
                           <span>{continueReadingBook.readerData.notes.length} notes</span>
                         </span>
                       )}
@@ -567,7 +566,7 @@ export function OrdersView({
                       }}
                       className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Headphones className="w-4 h-4 text-[#C40007]" />
+                      <Headphones className="w-4 h-4 text-[#1873CC]" />
                       <span>Listen</span>
                     </button>
 
@@ -600,7 +599,7 @@ export function OrdersView({
                           onClick={() => onUpgradePdfExport(continueReadingBook.bookId)}
                           className="min-h-[44px] px-4 py-2.5 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                          <Lock className="w-3.5 h-3.5 text-[#1873CC]" />
                           <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
                         </button>
                       )
@@ -670,7 +669,7 @@ export function OrdersView({
                   title="Bookshelf view"
                   className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${
                     viewMode === 'shelf'
-                      ? 'bg-white text-[#C40007] shadow-xs'
+                      ? 'bg-white text-[#1873CC] shadow-xs'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
@@ -683,7 +682,7 @@ export function OrdersView({
                   title="List view"
                   className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${
                     viewMode === 'list'
-                      ? 'bg-white text-[#C40007] shadow-xs'
+                      ? 'bg-white text-[#1873CC] shadow-xs'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
@@ -709,7 +708,7 @@ export function OrdersView({
                   setShelfFilter('all');
                   setSelectedGenre('All');
                 }}
-                className="mt-2 px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#C40007] cursor-pointer"
+                className="mt-2 px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#1873CC] cursor-pointer"
               >
                 Show All Books
               </button>
@@ -738,9 +737,8 @@ export function OrdersView({
                           type="button"
                           onClick={() => openBookInReader(book)}
                           aria-label={`Read ${book.title}`}
-                          className="relative block w-full aspect-[3/4] overflow-hidden bg-[#F5F5F7] transition-transform duration-300 group-hover:-translate-y-2 cursor-pointer library-book-cover"
+                          className="relative block w-full aspect-[3/4] overflow-hidden bg-[#F5F5F7] transition-transform duration-300 group-hover:-translate-y-2 cursor-pointer rounded-xl shadow-[0_12px_28px_-12px_rgba(15,23,42,0.28)]"
                         >
-                          <div aria-hidden="true" className="library-book-spine" />
 
                           <BookImage
                             src={book.coverImage}
@@ -776,17 +774,11 @@ export function OrdersView({
                           {/* Bottom Progress Bar on Cover */}
                           <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/30 z-10">
                             <div
-                              className="h-full bg-[#F40009] transition-all duration-300"
+                              className="h-full bg-[#1E90FF] transition-all duration-300"
                               style={{ width: `${book.progressPct}%` }}
                             />
                           </div>
                         </button>
-
-                        {/* Real Warm Oak Wooden Shelf Plank */}
-                        <div
-                          aria-hidden="true"
-                          className="library-shelf-plank -mx-2.5 mt-2"
-                        />
                       </div>
 
                       {/* Title, Author & Quick Shelf Actions */}
@@ -795,7 +787,7 @@ export function OrdersView({
                           <button
                             type="button"
                             onClick={() => openBookInReader(book)}
-                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors line-clamp-2 text-left leading-snug cursor-pointer"
+                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors line-clamp-2 text-left leading-snug cursor-pointer"
                           >
                             {book.title}
                           </button>
@@ -844,7 +836,7 @@ export function OrdersView({
                                 title={`Unlock PDF Export (+${formatBookAmount(PDF_EXPORT_FEE_KES)})`}
                                 className="w-9 h-9 rounded-xl bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#515154] inline-flex items-center justify-center shrink-0 cursor-pointer"
                               >
-                                <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                                <Lock className="w-3.5 h-3.5 text-[#1873CC]" />
                               </button>
                             )
                           )}
@@ -889,7 +881,7 @@ export function OrdersView({
                           <button
                             type="button"
                             onClick={() => openBookInReader(book)}
-                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] truncate text-left cursor-pointer"
+                            className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] truncate text-left cursor-pointer"
                           >
                             {book.title}
                           </button>
@@ -902,7 +894,7 @@ export function OrdersView({
                         <div className="flex items-center gap-3 max-w-xs">
                           <div className="flex-1 h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#C40007]"
+                              className="h-full rounded-full bg-[#1873CC]"
                               style={{ width: `${book.progressPct}%` }}
                             />
                           </div>
@@ -950,7 +942,7 @@ export function OrdersView({
                             onClick={() => onUpgradePdfExport(book.bookId)}
                             className="px-3.5 py-2 bg-[#F5F5F7] hover:bg-[#EBEBEF] border border-black/10 text-[#1D1D1F] text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <Lock className="w-3.5 h-3.5 text-[#C40007]" />
+                            <Lock className="w-3.5 h-3.5 text-[#1873CC]" />
                             <span>Export PDF (+{formatBookAmount(PDF_EXPORT_FEE_KES)})</span>
                           </button>
                         )
@@ -972,7 +964,7 @@ export function OrdersView({
         >
           <div className="space-y-1">
             <p className="text-xs font-medium text-[#515154] inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-[#C40007]" strokeWidth={1.75} />
+              <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" strokeWidth={1.75} />
               <span>
                 Picked for Your Shelf · Preferred Format:{' '}
                 {formatLabel(purchaseRecommendations.preferredFormat)}

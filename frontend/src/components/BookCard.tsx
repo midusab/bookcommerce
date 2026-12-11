@@ -92,8 +92,7 @@ export function BookCard({
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
       className="group h-full flex flex-col bg-white border border-black/[0.08] rounded-2xl overflow-hidden shadow-[0_10px_24px_-12px_rgba(30,20,10,0.16)] hover:shadow-[0_20px_36px_-14px_rgba(30,20,10,0.24)] transition-shadow"
     >
-      <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0 library-book-cover">
-        <div aria-hidden="true" className="library-book-spine" />
+      <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
         <a
           href={`/books/${book.slug}`}
           onClick={(e) => {
@@ -101,7 +100,7 @@ export function BookCard({
             e.preventDefault();
             onSelect(book);
           }}
-          className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#F40009]"
+          className="w-full h-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1E90FF]"
           aria-label={`View details for ${book.title} by ${book.author}`}
         >
           <BookImage
@@ -116,7 +115,7 @@ export function BookCard({
         {algorithmicPrice.discountPercent > 0 && (
           <span
             title={algorithmicPrice.reasons.join(' · ')}
-            className="absolute top-2.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#C40007] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
+            className="absolute top-2.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#1873CC] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
           >
             <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>-{algorithmicPrice.discountPercent}%</span>
@@ -133,7 +132,7 @@ export function BookCard({
           className="absolute top-2.5 right-2.5 z-10 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
         >
           <Heart
-            className={`w-4 h-4 ${saved ? 'fill-[#F40009] text-[#F40009]' : 'text-[#515154]'}`}
+            className={`w-4 h-4 ${saved ? 'fill-[#1E90FF] text-[#1E90FF]' : 'text-[#515154]'}`}
             strokeWidth={1.75}
           />
         </button>
@@ -161,7 +160,7 @@ export function BookCard({
             }}
             className="text-left block w-full cursor-pointer space-y-1"
           >
-            <h3 className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#C40007] transition-colors leading-snug line-clamp-2 min-h-[2.5rem]">
+            <h3 className="font-serif text-base font-semibold text-[#1D1D1F] group-hover:text-[#1873CC] transition-colors leading-snug line-clamp-2 min-h-[2.5rem]">
               {book.title}
             </h3>
             <p className="text-xs text-[#515154] line-clamp-2 min-h-[2.25rem] leading-relaxed">
@@ -169,7 +168,7 @@ export function BookCard({
             </p>
           </a>
           {recommendationNote && (
-            <p className="text-[11px] text-[#C40007] font-medium pt-0.5 line-clamp-1">
+            <p className="text-[11px] text-[#1873CC] font-medium pt-0.5 line-clamp-1">
               {recommendationNote}
             </p>
           )}
@@ -212,7 +211,7 @@ export function BookCard({
 
           <div className="flex items-center justify-between gap-2 text-xs text-[#515154]">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <BookOpen className="w-3.5 h-3.5 text-[#C40007]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#1873CC]" />
               <span>Read in MeLibrary</span>
             </span>
             <motion.span

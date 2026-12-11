@@ -59,7 +59,7 @@ export function RecommendationCard({
 
   if (variant === 'spotlight') {
     return (
-      <article className="relative rounded-2xl border border-black/[0.08] border-l-4 border-l-[#C40007] bg-white p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-6 shadow-[0_12px_32px_-16px_rgba(15,23,42,0.12)] overflow-hidden">
+      <article className="relative rounded-2xl border border-black/[0.08] border-l-4 border-l-[#1873CC] bg-white p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-6 shadow-[0_12px_32px_-16px_rgba(15,23,42,0.12)] overflow-hidden">
         {/* Left: Standing Book Cover with Spine */}
         <a
           href={`/books/${book.slug}`}
@@ -86,7 +86,7 @@ export function RecommendationCard({
         {/* Right: Editorial Spotlight Copy */}
         <div className="flex-1 min-w-0 space-y-3.5 w-full">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C40007] text-white text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1873CC] text-white text-[11px] font-semibold">
               <Sparkles className="w-3 h-3" />
               <span>Top Pick for You</span>
             </span>
@@ -109,7 +109,7 @@ export function RecommendationCard({
                 e.preventDefault();
                 onSelect(book);
               }}
-              className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors leading-tight block"
+              className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors leading-tight block"
             >
               {book.title}
             </a>
@@ -119,7 +119,7 @@ export function RecommendationCard({
           </div>
 
           {reason && (
-            <p className="text-xs font-medium text-[#C40007] bg-[#FFF0F0] border border-[#F40009]/20 rounded-xl px-3 py-1.5 inline-block">
+            <p className="text-xs font-medium text-[#1873CC] bg-[#EAF4FF] border border-[#1E90FF]/20 rounded-xl px-3 py-1.5 inline-block">
               Why we picked this: {reason}
             </p>
           )}
@@ -152,11 +152,11 @@ export function RecommendationCard({
                 aria-label={saved ? `Remove ${book.title} from wishlist` : `Save ${book.title}`}
                 className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors ${
                   saved
-                    ? 'bg-[#FFF0F0] border-[#F40009]/30 text-[#C40007]'
+                    ? 'bg-[#EAF4FF] border-[#1E90FF]/30 text-[#1873CC]'
                     : 'bg-white border-black/10 text-[#515154] hover:text-[#1D1D1F]'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${saved ? 'fill-[#C40007]' : ''}`} />
+                <Heart className={`w-4 h-4 ${saved ? 'fill-[#1873CC]' : ''}`} />
               </button>
 
               <button
@@ -194,7 +194,7 @@ export function RecommendationCard({
 
   // Horizontal Editorial Companion Card (distinct landscape geometry vs vertical 5-col Collection cards)
   return (
-    <article className="group h-full rounded-2xl border border-black/[0.08] border-l-[3px] border-l-[#C40007]/60 bg-white p-3.5 sm:p-4 flex items-stretch gap-4 hover:border-l-[#C40007] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.14)] transition-all">
+    <article className="group h-full rounded-2xl border border-black/[0.08] border-l-[3px] border-l-[#1873CC]/60 bg-white p-3.5 sm:p-4 flex items-stretch gap-4 hover:border-l-[#1873CC] hover:shadow-[0_14px_30px_-14px_rgba(15,23,42,0.14)] transition-all">
       {/* Left Cover with Spine & Pick Number */}
       <a
         href={`/books/${book.slug}`}
@@ -227,7 +227,7 @@ export function RecommendationCard({
       <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#C40007] truncate">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1873CC] truncate">
               <Sparkles className="w-3 h-3 shrink-0" />
               <span className="truncate">{reason || `Matches ${book.category}`}</span>
             </span>
@@ -246,7 +246,7 @@ export function RecommendationCard({
               e.preventDefault();
               onSelect(book);
             }}
-            className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors line-clamp-1 leading-snug block"
+            className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors line-clamp-1 leading-snug block"
           >
             {book.title}
           </a>
@@ -279,11 +279,11 @@ export function RecommendationCard({
               aria-label={saved ? `Remove ${book.title} from wishlist` : `Save ${book.title}`}
               className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors ${
                 saved
-                  ? 'bg-[#FFF0F0] border-[#F40009]/30 text-[#C40007]'
+                  ? 'bg-[#EAF4FF] border-[#1E90FF]/30 text-[#1873CC]'
                   : 'bg-[#F5F5F7] border-black/[0.08] text-[#515154] hover:text-[#1D1D1F]'
               }`}
             >
-              <Heart className={`w-3.5 h-3.5 ${saved ? 'fill-[#C40007]' : ''}`} />
+              <Heart className={`w-3.5 h-3.5 ${saved ? 'fill-[#1873CC]' : ''}`} />
             </button>
 
             <button

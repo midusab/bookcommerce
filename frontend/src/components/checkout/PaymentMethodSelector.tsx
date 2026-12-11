@@ -111,9 +111,9 @@ export function PaymentMethodSelector({
               aria-checked={isSelected}
               disabled={disabled}
               onClick={() => onSelectMethod(option.id)}
-              className={`w-full min-h-[56px] px-4 py-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009] ${
+              className={`w-full min-h-[56px] px-4 py-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF] ${
                 isSelected
-                  ? 'bg-[#FFF7F7] border-[#F40009] ring-1 ring-[#F40009]/25'
+                  ? 'bg-[#FFF7F7] border-[#1E90FF] ring-1 ring-[#1E90FF]/25'
                   : 'bg-white border-[#D2D2D7] hover:border-[#86868B]'
               }`}
             >
@@ -122,7 +122,7 @@ export function PaymentMethodSelector({
                   aria-hidden="true"
                   className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                     isSelected
-                      ? 'border-[#F40009] bg-[#F40009]'
+                      ? 'border-[#1E90FF] bg-[#1E90FF]'
                       : 'border-[#86868B] bg-white'
                   }`}
                 >

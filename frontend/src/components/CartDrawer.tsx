@@ -71,7 +71,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
           >
             <div className="px-6 py-4 border-b border-black/[0.08] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <ShoppingCart className="w-4 h-4 text-[#C40007]" />
+                <ShoppingCart className="w-4 h-4 text-[#1873CC]" />
                 <h2 className="font-serif text-xl font-semibold text-[#1D1D1F]">
                   Your Bag ({enrichedItems.length})
                 </h2>
@@ -132,7 +132,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                     onSelectBook(book);
                                   }
                                 }}
-                                className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors leading-snug truncate text-left cursor-pointer"
+                                className="font-serif text-base font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors leading-snug truncate text-left cursor-pointer"
                               >
                                 {book.title}
                               </button>
@@ -140,7 +140,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                 type="button"
                                 onClick={() => removeFromCart(item.id)}
                                 aria-label={`Remove ${book.title}`}
-                                className="p-1.5 text-[#6E6E73] hover:text-[#C40007] cursor-pointer shrink-0"
+                                className="p-1.5 text-[#6E6E73] hover:text-[#1873CC] cursor-pointer shrink-0"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -151,7 +151,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                           </div>
 
                           <div className="flex items-center justify-between mt-3">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[#C40007] font-medium">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[#1873CC] font-medium">
                               <Download className="w-3.5 h-3.5" />
                               <span>
                                 {flashDeal
@@ -215,7 +215,7 @@ export function CartDrawer({ open, onClose, onCheckout, onSelectBook }: CartDraw
                                       onSelectBook(u);
                                     }
                                   }}
-                                  className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#C40007] transition-colors truncate block text-left w-full cursor-pointer"
+                                  className="font-serif text-sm font-semibold text-[#1D1D1F] hover:text-[#1873CC] transition-colors truncate block text-left w-full cursor-pointer"
                                 >
                                   {u.title}
                                 </button>

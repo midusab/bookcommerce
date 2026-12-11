@@ -196,7 +196,7 @@ export function CurrencySelector({
           Payment currency
         </label>
         <span className="inline-flex items-center gap-1.5 text-xs text-[#6E6E73]">
-          <Globe className="w-3.5 h-3.5 text-[#C40007] shrink-0" aria-hidden="true" />
+          <Globe className="w-3.5 h-3.5 text-[#1873CC] shrink-0" aria-hidden="true" />
           <span>Location: {detectedCountryName}</span>
         </span>
       </div>
@@ -212,7 +212,7 @@ export function CurrencySelector({
           aria-controls={listboxId}
           disabled={disabled}
           onClick={() => !disabled && setOpen((prev) => !prev)}
-          className="w-full min-h-[48px] px-4 py-2.5 bg-white border border-[#D2D2D7] hover:border-[#86868B] rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F40009]"
+          className="w-full min-h-[48px] px-4 py-2.5 bg-white border border-[#D2D2D7] hover:border-[#86868B] rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
         >
           <span className="flex items-center gap-3 min-w-0">
             <span className="text-lg leading-none shrink-0" aria-hidden="true">
@@ -263,7 +263,7 @@ export function CurrencySelector({
                       ? `${listboxId}-opt-${filteredOptions[highlightedIndex].code}`
                       : undefined
                   }
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-[#D2D2D7] rounded-lg text-sm text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#F40009]"
+                  className="w-full pl-9 pr-3 py-2 bg-white border border-[#D2D2D7] rounded-lg text-sm text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#1E90FF]"
                 />
               </div>
             </div>
@@ -294,7 +294,7 @@ export function CurrencySelector({
                       onClick={() => commitSelection(opt.code)}
                       className={`px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-[#FFF0F0] text-[#1D1D1F]'
+                          ? 'bg-[#EAF4FF] text-[#1D1D1F]'
                           : isHighlighted
                             ? 'bg-[#F5F5F7] text-[#1D1D1F]'
                             : 'bg-white text-[#1D1D1F]'
@@ -322,7 +322,7 @@ export function CurrencySelector({
                           </span>
                         )}
                         {isSelected && (
-                          <Check className="w-4 h-4 text-[#F40009] shrink-0" strokeWidth={2.25} />
+                          <Check className="w-4 h-4 text-[#1E90FF] shrink-0" strokeWidth={2.25} />
                         )}
                       </span>
                     </li>
@@ -337,7 +337,7 @@ export function CurrencySelector({
       {fallbackNotice && (
         <p
           role="status"
-          className="flex items-start gap-2 px-3.5 py-2.5 bg-[#FFF0F0] border border-[#F40009]/25 rounded-xl text-xs font-medium text-[#C40007]"
+          className="flex items-start gap-2 px-3.5 py-2.5 bg-[#EAF4FF] border border-[#1E90FF]/25 rounded-xl text-xs font-medium text-[#1873CC]"
         >
           <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{fallbackNotice}</span>

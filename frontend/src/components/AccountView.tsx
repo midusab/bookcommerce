@@ -62,7 +62,7 @@ export function AccountView({
               className="w-14 h-14 rounded-full object-cover border border-black/10"
             />
           ) : (
-            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#C40007]">
+            <div className="w-14 h-14 rounded-full bg-[#F5F5F7] border border-black/10 flex items-center justify-center text-[#1873CC]">
               <UserIcon className="w-6 h-6" strokeWidth={1.5} />
             </div>
           )}
@@ -123,7 +123,7 @@ export function AccountView({
                 <button
                   type="button"
                   onClick={onStartTour}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#FFF0F0] border border-[#F40009]/25 hover:bg-[#FFE4E4] text-[#C40007] text-sm font-medium rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#EAF4FF] border border-[#1E90FF]/25 hover:bg-[#DCEBFF] text-[#1873CC] text-sm font-medium rounded-xl transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Website Tour</span>
@@ -164,7 +164,7 @@ export function AccountView({
       {user && onSubscribeAudioPass && (
         <section className="liquid-glass rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#C40007] text-white flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[#1873CC] text-white flex items-center justify-center shrink-0">
               <Headphones className="w-5 h-5" />
             </div>
             <div className="space-y-1">
@@ -231,7 +231,7 @@ export function AccountView({
       <section className="space-y-6 pt-2">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#C40007] font-semibold mb-1">
+            <div className="flex items-center gap-2 text-xs text-[#1873CC] font-semibold mb-1">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Tailored to Your Reading Shelf</span>
             </div>

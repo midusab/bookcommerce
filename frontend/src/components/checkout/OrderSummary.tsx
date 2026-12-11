@@ -89,7 +89,7 @@ export function OrderSummary({
         <div className="inline-flex items-center gap-1.5 tabular-nums">
           <Clock
             className={`w-3.5 h-3.5 shrink-0 ${
-              isQuoteExpired ? 'text-[#DC2626]' : 'text-[#C40007]'
+              isQuoteExpired ? 'text-[#DC2626]' : 'text-[#1873CC]'
             }`}
             aria-hidden="true"
           />
@@ -108,7 +108,7 @@ export function OrderSummary({
           type="button"
           disabled={quoteLoading || paymentInFlight}
           onClick={onRefreshQuote}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#C40007] hover:underline disabled:opacity-40 cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#1873CC] hover:underline disabled:opacity-40 cursor-pointer"
         >
           <RefreshCw className={`w-3 h-3 ${quoteLoading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -119,8 +119,8 @@ export function OrderSummary({
       <div className="divide-y divide-black/[0.06]">
         {isAudioSub && audioPlan ? (
           <div className="py-3.5 first:pt-0 flex items-start gap-3.5">
-            <div className="w-12 h-14 bg-[#FFF0F0] border border-[#F40009]/20 rounded-lg flex items-center justify-center shrink-0">
-              <Headphones className="w-5 h-5 text-[#C40007]" aria-hidden="true" />
+            <div className="w-12 h-14 bg-[#EAF4FF] border border-[#1E90FF]/20 rounded-lg flex items-center justify-center shrink-0">
+              <Headphones className="w-5 h-5 text-[#1873CC]" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-serif text-sm font-semibold text-[#1D1D1F] leading-snug">
@@ -161,7 +161,7 @@ export function OrderSummary({
                 {upgradeBook.title}
               </p>
               <p className="text-xs text-[#515154] truncate mt-0.5">{upgradeBook.author}</p>
-              <p className="text-xs text-[#C40007] font-medium mt-1 inline-flex items-center gap-1">
+              <p className="text-xs text-[#1873CC] font-medium mt-1 inline-flex items-center gap-1">
                 <FileText className="w-3 h-3" aria-hidden="true" />
                 <span>External PDF Export Add-on</span>
               </p>
@@ -288,7 +288,7 @@ export function OrderSummary({
             type="button"
             disabled={paymentInFlight}
             onClick={onEditBag}
-            className="font-medium text-[#C40007] hover:underline disabled:opacity-40 cursor-pointer"
+            className="font-medium text-[#1873CC] hover:underline disabled:opacity-40 cursor-pointer"
           >
             Edit bag
           </button>

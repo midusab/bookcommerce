@@ -56,7 +56,7 @@ export function AudioPassModal({
         <div className="p-6 space-y-5">
           {/* Simple Familiar Header */}
           <div className="text-center space-y-2 pt-1">
-            <div className="w-12 h-12 rounded-2xl bg-[#C40007] text-white flex items-center justify-center mx-auto shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-[#1873CC] text-white flex items-center justify-center mx-auto shadow-sm">
               <Headphones className="w-6 h-6" aria-hidden="true" />
             </div>
             <h2
@@ -80,7 +80,7 @@ export function AudioPassModal({
               'Speed control, sleep timer & auto-play',
             ].map((perk) => (
               <li key={perk} className="flex items-center gap-2">
-                <Check className="w-3.5 h-3.5 text-[#C40007] shrink-0" strokeWidth={2.5} />
+                <Check className="w-3.5 h-3.5 text-[#1873CC] shrink-0" strokeWidth={2.5} />
                 <span>{perk}</span>
               </li>
             ))}
@@ -99,7 +99,7 @@ export function AudioPassModal({
                   onClick={() => setSelectedPlanId(plan.id)}
                   className={`w-full px-4 py-3.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
                     selected
-                      ? 'border-[#C40007] bg-[#FFF5F5] ring-2 ring-[#F40009]/15'
+                      ? 'border-[#1873CC] bg-[#F2F8FF] ring-2 ring-[#1E90FF]/15'
                       : 'border-black/10 bg-white hover:border-black/25'
                   }`}
                 >
@@ -107,7 +107,7 @@ export function AudioPassModal({
                     <span
                       className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-[#C40007] border-[#C40007] text-white'
+                          ? 'bg-[#1873CC] border-[#1873CC] text-white'
                           : 'border-black/25 bg-white'
                       }`}
                     >
@@ -117,7 +117,7 @@ export function AudioPassModal({
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-[#1D1D1F]">{plan.name}</span>
                         {plan.popular && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#C40007] text-white text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-full bg-[#1873CC] text-white text-[10px] font-semibold">
                             Popular
                           </span>
                         )}
@@ -162,7 +162,7 @@ export function AudioPassModal({
                     onClose();
                     onTryPreview();
                   }}
-                  className="inline-flex items-center gap-1 font-semibold text-[#C40007] hover:underline disabled:opacity-45 cursor-pointer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#1873CC] hover:underline disabled:opacity-45 cursor-pointer"
                 >
                   <Play className="w-3 h-3 fill-current" />
                   <span>{previewUsed ? 'Preview used' : 'Try 15s preview'}</span>
