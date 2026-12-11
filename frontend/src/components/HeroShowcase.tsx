@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Flame,
+  Headphones,
   Heart,
+  Library,
   ShoppingCart,
   Sparkles,
 } from 'lucide-react';
@@ -18,20 +21,28 @@ import {
 } from 'motion/react';
 import { BOOKS, getEffectiveKesPrice } from '../data/books';
 import { useStore } from '../context/StoreContext';
-import type { Book } from '../types/bookstore';
+import type { Book, BookCategory } from '../types/bookstore';
 import { BookImage } from './BookImage';
 
 interface HeroShowcaseProps {
   onSelectBook: (book: Book) => void;
   onOpenCart: () => void;
+  onSelectAisle?: (category: BookCategory | 'All') => void;
+  onOpenLibrary?: () => void;
 }
 
 const AUTO_SCROLL_PX_PER_SEC = 38;
 const NUDGE_STEP_PX = 216;
 const EDGE_PAUSE_MS = 1100;
 
-export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
-  const { books, addToCart, isInWishlist, toggleWishlist, formatBookAmount } = useStore();
+export function HeroShowcase({
+  onSelectBook,
+  onOpenCart,
+  onSelectAisle,
+  onOpenLibrary,
+}: HeroShowcaseProps) {
+  const { books, categories, addToCart, isInWishlist, toggleWishlist, formatBookAmount } =
+    useStore();
   const prefersReducedMotion = useReducedMotion();
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -160,12 +171,89 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
         }
         className="w-full px-4 sm:px-6 lg:px-10"
       >
-        <div className="space-y-5">
-          {/* Minimal Icon-Driven Carousel Header */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#515154]">
-              <Sparkles className="w-3.5 h-3.5 text-[#F40009]" />
-              <span>Newly Published</span>
+        <div className="space-y-6">
+          {/* Sunlit Real-Life Library Entrance Banner (Pure White Walls + Brass Signage) */}
+          <div className="pb-6 border-b border-black/[0.08] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="library-brass-plaque">
+                  <Library className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Main Reading Hall</span>
+                </span>
+                <span className="text-xs text-[#6E6E73] tabular-nums">
+                  {books.length} volumes on shelf · Read &amp; Listen
+                </span>
+              </div>
+
+              <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1D1D1F] leading-tight">
+                Step into your quiet reading hall.
+              </h2>
+              <p className="text-sm text-[#515154] leading-relaxed">
+                Browse warm oak shelves by aisle, open any volume at your reading desk with
+                bookmarks and notes, or listen hands-free with clear studio voices.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenLibrary && (
+                <button
+                  type="button"
+                  onClick={onOpenLibrary}
+                  className="min-h-[42px] px-4 py-2 liquid-cta-blue text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>My Bookshelf</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectAisle?.('All');
+                  document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="min-h-[42px] px-4 py-2 bg-white hover:bg-[#F5F5F7] border border-black/10 text-[#1D1D1F] text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Headphones className="w-4 h-4 text-[#C40007]" />
+                <span>Browse All Aisles</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Library Aisle Signposts */}
+          {onSelectAisle && categories.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73] shrink-0 pr-1">
+                Aisles:
+              </span>
+              {categories.map((cat, idx) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    onSelectAisle(cat);
+                    document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5F5F7] border border-black/[0.09] text-xs font-medium text-[#1D1D1F] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <span className="font-mono text-[10px] text-[#7c5218] dark:text-[#f3d299]">
+                    0{idx + 1}
+                  </span>
+                  <span>{cat}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* New Arrivals Oak Shelf Header */}
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <div className="inline-flex items-center gap-2.5">
+              <span className="library-brass-plaque">
+                <Sparkles className="w-3 h-3" aria-hidden="true" />
+                <span>New Arrivals Shelf</span>
+              </span>
+              <span className="hidden sm:inline text-xs text-[#6E6E73]">
+                Freshly shelved volumes
+              </span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -173,7 +261,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                 type="button"
                 onClick={() => handleNudge(-1)}
                 aria-label="Slide newly published books left"
-                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -181,18 +269,19 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                 type="button"
                 onClick={() => handleNudge(1)}
                 aria-label="Slide newly published books right"
-                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#EBEBEF] transition-colors cursor-pointer"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Continuous Horizontal Carousel Track (no duplicate items) */}
+          {/* Continuous Horizontal Bookshelf Track + Warm Oak Shelf Plank */}
+          <div className="relative">
           <div
             ref={containerRef}
             onWheel={handleWheel}
-            className="relative -mx-4 px-4 py-3 overflow-hidden no-scrollbar"
+            className="relative -mx-4 px-4 pt-3 pb-2 overflow-hidden no-scrollbar"
           >
             <div
               aria-hidden="true"
@@ -206,7 +295,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
             <motion.div
               ref={trackRef}
               style={{ x }}
-              className="flex items-stretch gap-4 w-max will-change-transform"
+              className="flex items-stretch gap-5 w-max will-change-transform"
             >
               {showcaseBooks.map((book, idx) => {
                 const saved = isInWishlist(book.id);
@@ -216,11 +305,12 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                     key={book.id}
                     onFocus={() => setIsPaused(true)}
                     onBlur={() => setIsPaused(false)}
-                    whileHover={{ y: -5 }}
+                    whileHover={{ y: -6 }}
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    className="group relative w-[172px] sm:w-[196px] lg:w-[220px] xl:w-[232px] shrink-0 liquid-glass-card rounded-2xl overflow-hidden flex flex-col"
+                    className="group relative w-[172px] sm:w-[196px] lg:w-[216px] xl:w-[228px] shrink-0 bg-white border border-black/[0.07] rounded-2xl overflow-hidden flex flex-col shadow-[0_10px_24px_-12px_rgba(30,20,10,0.18)]"
                   >
-                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
+                    <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0 library-book-cover">
+                      <div aria-hidden="true" className="library-book-spine" />
                       <a
                         href={`/books/${book.slug}`}
                         onClick={(e) => {
@@ -249,7 +339,7 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                             ? `Remove ${book.title} from wishlist`
                             : `Save ${book.title} to wishlist`
                         }
-                        className="absolute top-2 right-2 w-8 h-8 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
+                        className="absolute top-2 right-2 z-10 w-8 h-8 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
                       >
                         <Heart
                           className={`w-3.5 h-3.5 ${
@@ -314,6 +404,9 @@ export function HeroShowcase({ onSelectBook, onOpenCart }: HeroShowcaseProps) {
                 );
               })}
             </motion.div>
+          </div>
+          {/* Continuous Warm Oak Wooden Bookshelf Plank */}
+          <div aria-hidden="true" className="library-shelf-plank mx-0 mt-1" />
           </div>
         </div>
       </motion.div>

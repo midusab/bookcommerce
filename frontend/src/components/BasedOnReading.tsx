@@ -70,26 +70,26 @@ export function BasedOnReading({
             className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
           >
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-[#6E6E73] inline-flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-[#C40007]" strokeWidth={1.75} />
+              <span className="library-brass-plaque">
+                <BookOpen className="w-3 h-3" strokeWidth={1.75} />
                 <span>
                   {hasPurchaseHistory
-                    ? `Based on Your Purchases · Preferred Format: ${formatLabel(preferredFormat)}`
-                    : 'Recommended Shelf'}
+                    ? `Librarian's Table · ${formatLabel(preferredFormat)}`
+                    : "Librarian's Reading Table"}
                 </span>
-              </p>
+              </span>
               <h2
                 id="based-on-reading-heading"
                 className="font-serif text-3xl font-semibold text-[#1D1D1F] text-balance"
               >
-                {hasPurchaseHistory ? 'Recommended from your purchases' : 'Based on your reading'}
+                {hasPurchaseHistory ? 'Curated from your bookshelf' : 'Picked for your reading desk'}
               </h2>
               <p className="text-sm text-[#515154] max-w-2xl leading-relaxed">
                 {hasPurchaseHistory && (focusedPurchase || recentPurchase)
-                  ? `Companion volumes selected from your purchase of ${(focusedPurchase || recentPurchase)?.title}, tailored to your ${formatLabel(preferredFormat).toLowerCase()} library.`
+                  ? `Companion volumes set aside from your copy of ${(focusedPurchase || recentPurchase)?.title}, tailored to your ${formatLabel(preferredFormat).toLowerCase()} shelf.`
                   : user
-                    ? 'Drawn from your reading interests and saved shelf — completed orders will unlock purchase-paired recommendations.'
-                    : 'Selected from your browsing and saved interests. Sign in to tailor pairings from your purchase history.'}
+                    ? 'Hand-picked from your reading interests and saved shelf — finished volumes unlock even sharper pairings.'
+                    : 'Hand-picked from your browsing and reading interests. Sign in to build your personal bookshelf.'}
               </p>
             </div>
 

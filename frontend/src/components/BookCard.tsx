@@ -88,11 +88,12 @@ export function BookCard({
 
   return (
     <motion.article
-      whileHover={{ y: -4 }}
-      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="group h-full flex flex-col liquid-glass-card rounded-2xl overflow-hidden"
+      whileHover={{ y: -6 }}
+      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+      className="group h-full flex flex-col bg-white border border-black/[0.08] rounded-2xl overflow-hidden shadow-[0_10px_24px_-12px_rgba(30,20,10,0.16)] hover:shadow-[0_20px_36px_-14px_rgba(30,20,10,0.24)] transition-shadow"
     >
-      <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0">
+      <div className="relative aspect-[3/4] bg-[#F5F5F7] overflow-hidden shrink-0 library-book-cover">
+        <div aria-hidden="true" className="library-book-spine" />
         <a
           href={`/books/${book.slug}`}
           onClick={(e) => {
@@ -115,12 +116,19 @@ export function BookCard({
         {algorithmicPrice.discountPercent > 0 && (
           <span
             title={algorithmicPrice.reasons.join(' · ')}
-            className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#C40007] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
+            className="absolute top-2.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#C40007] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs tabular-nums"
           >
             <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>-{algorithmicPrice.discountPercent}%</span>
           </span>
         )}
+
+        <span
+          aria-hidden="true"
+          className="absolute bottom-2 left-3.5 z-10 px-1.5 py-0.5 rounded bg-black/65 text-white/95 font-mono text-[9px] tracking-wider backdrop-blur-xs tabular-nums"
+        >
+          ML-{book.publishedYear} · {book.pages}p
+        </span>
 
         <button
           type="button"
@@ -129,7 +137,7 @@ export function BookCard({
             toggleWishlist(book.id, selectedFormat);
           }}
           aria-label={saved ? `Remove ${book.title} from wishlist` : `Save ${book.title} to wishlist`}
-          className="absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
+          className="absolute top-2.5 right-2.5 z-10 w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-md border border-black/10 text-[#1D1D1F] hover:bg-white transition-colors cursor-pointer"
         >
           <Heart
             className={`w-4 h-4 ${saved ? 'fill-[#F40009] text-[#F40009]' : 'text-[#515154]'}`}

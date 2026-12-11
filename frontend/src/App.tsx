@@ -427,22 +427,18 @@ function BookstoreShell() {
           >
         {activeView === 'home' && (
           <>
-            {/* Section 1: Flash Sales (Jumia-style top promotional showcase) */}
-            <FlashSaleSection
-              onSelectBook={handleSelectBook}
-              onOpenCart={() => setCartOpen(true)}
-              onSeeAll={() =>
-                document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' })
-              }
-            />
-
-            {/* Section 2: Animated Newly Published Books Showcase */}
+            {/* Section 1: Sunlit Real-Life Library Entrance & New Arrivals Oak Shelf */}
             <HeroShowcase
               onSelectBook={handleSelectBook}
               onOpenCart={() => setCartOpen(true)}
+              onSelectAisle={(cat) => {
+                setSelectedCategory(cat);
+                setCurrentPage(1);
+              }}
+              onOpenLibrary={() => navigateTo('orders')}
             />
 
-            {/* Section 2: Book Catalog */}
+            {/* Section 2: Main Library Stacks (5 Books per Oak Shelf) */}
             <section
               id="catalog-section"
               className="w-full px-4 sm:px-6 lg:px-10 py-6 md:py-10"
@@ -455,9 +451,17 @@ function BookstoreShell() {
                   transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                   className="flex flex-col md:flex-row md:items-end justify-between gap-4"
                 >
-                  <div>
+                  <div className="space-y-1.5">
+                    <span className="library-brass-plaque">
+                      <Layers className="w-3 h-3" aria-hidden="true" />
+                      <span>
+                        {selectedCategory === 'All'
+                          ? 'Main Stacks · All Aisles'
+                          : `Aisle · ${selectedCategory}`}
+                      </span>
+                    </span>
                     <h1 className="font-serif text-3xl font-semibold text-[#1D1D1F]">
-                      All Editions
+                      Library Collection
                     </h1>
                   </div>
 
@@ -731,30 +735,34 @@ function BookstoreShell() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
-                      <AnimatePresence mode="popLayout">
-                        {paginatedBooks.map((book, idx) => (
-                          <motion.div
-                            key={book.id}
-                            layout
-                            initial={{ opacity: 0, y: 18, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.96 }}
-                            transition={{
-                              duration: 0.34,
-                              delay: idx * 0.045,
-                              ease: [0.16, 1, 0.3, 1],
-                            }}
-                            className="h-full"
-                          >
-                            <BookCard
-                              book={book}
-                              onSelect={handleSelectBook}
-                              onOpenCart={() => setCartOpen(true)}
-                            />
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
+                    <div className="space-y-0">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch pb-3">
+                        <AnimatePresence mode="popLayout">
+                          {paginatedBooks.map((book, idx) => (
+                            <motion.div
+                              key={book.id}
+                              layout
+                              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.96 }}
+                              transition={{
+                                duration: 0.34,
+                                delay: idx * 0.045,
+                                ease: [0.16, 1, 0.3, 1],
+                              }}
+                              className="h-full"
+                            >
+                              <BookCard
+                                book={book}
+                                onSelect={handleSelectBook}
+                                onOpenCart={() => setCartOpen(true)}
+                              />
+                            </motion.div>
+                          ))}
+                        </AnimatePresence>
+                      </div>
+                      {/* Continuous Warm Oak Wooden Bookshelf Plank under the 5 books */}
+                      <div aria-hidden="true" className="library-shelf-plank" />
                     </div>
 
                     {totalPages > 1 && (
@@ -806,11 +814,20 @@ function BookstoreShell() {
               </div>
             </section>
 
-            {/* Section 3: Purchase-History Recommendations */}
+            {/* Section 3: Librarian's Reading Table (Personalized Recommendations) */}
             <BasedOnReading
               onSelectBook={handleSelectBook}
               onOpenCart={() => setCartOpen(true)}
               onNavigateOrders={() => navigateTo('orders')}
+            />
+
+            {/* Section 4: Today's Limited Library Offers */}
+            <FlashSaleSection
+              onSelectBook={handleSelectBook}
+              onOpenCart={() => setCartOpen(true)}
+              onSeeAll={() =>
+                document.getElementById('catalog-section')?.scrollIntoView({ behavior: 'smooth' })
+              }
             />
           </>
         )}

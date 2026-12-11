@@ -460,42 +460,45 @@ export function OrdersView({
         </div>
       ) : (
         <div className="space-y-8">
-          {/* Continue Reading Spotlight (Apple Books / Kindle style) */}
+          {/* Your Reading Desk Spotlight (Pure White Architectural Surface + Brass Plaque) */}
           {continueReadingBook && !lookupQuery.trim() && shelfFilter === 'all' && selectedGenre === 'All' && (
             <section
-              aria-label="Continue reading"
-              className="rounded-3xl border border-black/[0.08] bg-gradient-to-br from-[#FFF5F5] via-white to-[#F5F5F7] p-5 sm:p-7 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.16)]"
+              aria-label="Your reading desk"
+              className="rounded-3xl border border-black/[0.08] bg-white p-5 sm:p-7 shadow-[0_18px_40px_-20px_rgba(30,20,10,0.14)] space-y-5"
             >
               <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
-                {/* Realistic Book Cover with Spine */}
+                {/* Realistic Book Cover with Spine & Ribbon */}
                 <button
                   type="button"
                   onClick={() => openBookInReader(continueReadingBook)}
-                  className="relative w-32 sm:w-36 aspect-[3/4] rounded-xl overflow-hidden shrink-0 shadow-[0_16px_32px_-8px_rgba(0,0,0,0.28)] group cursor-pointer"
+                  className="relative w-32 sm:w-36 aspect-[3/4] overflow-hidden shrink-0 group cursor-pointer library-book-cover"
                 >
+                  <div aria-hidden="true" className="library-book-spine" />
+                  {continueReadingBook.readingStatus === 'reading' && (
+                    <span
+                      aria-hidden="true"
+                      className="library-ribbon-bookmark absolute top-0 right-3 z-10"
+                    />
+                  )}
                   <BookImage
                     src={continueReadingBook.coverImage}
                     alt={continueReadingBook.title}
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/30 via-white/15 to-transparent"
-                  />
                 </button>
 
                 <div className="flex-1 min-w-0 space-y-4 w-full">
-                  <div className="space-y-1">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C40007]">
-                      <Sparkles className="w-3.5 h-3.5" />
+                  <div className="space-y-1.5">
+                    <span className="library-brass-plaque">
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
                       <span>
                         {continueReadingBook.readingStatus === 'reading'
-                          ? 'Continue Reading'
+                          ? 'Your Reading Desk · Continue Reading'
                           : continueReadingBook.readingStatus === 'finished'
-                            ? 'Read Again'
-                            : 'Up Next on Your Shelf'}
+                            ? 'Your Reading Desk · Read Again'
+                            : 'Your Reading Desk · Up Next'}
                       </span>
-                    </div>
+                    </span>
                     <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1D1D1F] leading-tight">
                       {continueReadingBook.title}
                     </h2>
@@ -738,34 +741,38 @@ export function OrdersView({
                       transition={{ duration: 0.22 }}
                       className="flex flex-col group"
                     >
-                      {/* Standing Book Cover on Shelf */}
+                      {/* Standing Physical Book on Oak Shelf */}
                       <div className="relative">
                         <button
                           type="button"
                           onClick={() => openBookInReader(book)}
                           aria-label={`Read ${book.title}`}
-                          className="relative block w-full aspect-[3/4] rounded-xl overflow-hidden bg-[#F5F5F7] shadow-[0_14px_26px_-10px_rgba(0,0,0,0.28)] transition-transform duration-300 group-hover:-translate-y-1.5 cursor-pointer"
+                          className="relative block w-full aspect-[3/4] overflow-hidden bg-[#F5F5F7] transition-transform duration-300 group-hover:-translate-y-2 cursor-pointer library-book-cover"
                         >
+                          <div aria-hidden="true" className="library-book-spine" />
+
+                          {/* Silk Ribbon Bookmark for Books Currently Being Read */}
+                          {book.readingStatus === 'reading' && (
+                            <span
+                              aria-hidden="true"
+                              className="library-ribbon-bookmark absolute top-0 right-3 z-10"
+                            />
+                          )}
+
                           <BookImage
                             src={book.coverImage}
                             alt={book.title}
                             className="w-full h-full object-cover"
                           />
 
-                          {/* Book Spine Crease Highlight */}
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/35 via-white/15 to-transparent"
-                          />
-
                           {/* Top Status Pill */}
-                          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
+                          <div className="absolute top-2.5 left-3.5 right-2.5 z-10 flex items-center justify-between gap-1 pointer-events-none">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold backdrop-blur-md shadow-xs ${
                                 book.readingStatus === 'finished'
                                   ? 'bg-[#15803D]/90 text-white'
                                   : book.readingStatus === 'reading'
-                                    ? 'bg-black/70 text-white tabular-nums'
+                                    ? 'bg-black/75 text-white tabular-nums'
                                     : 'bg-white/90 text-[#1D1D1F]'
                               }`}
                             >
@@ -784,7 +791,7 @@ export function OrdersView({
                           </div>
 
                           {/* Bottom Progress Bar on Cover */}
-                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/30">
+                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/30 z-10">
                             <div
                               className="h-full bg-[#F40009] transition-all duration-300"
                               style={{ width: `${book.progressPct}%` }}
@@ -792,10 +799,10 @@ export function OrdersView({
                           </div>
                         </button>
 
-                        {/* Realistic Shelf Ledge */}
+                        {/* Real Warm Oak Wooden Shelf Plank */}
                         <div
                           aria-hidden="true"
-                          className="h-2.5 -mx-1 mt-1.5 rounded-full bg-gradient-to-b from-black/[0.09] to-transparent"
+                          className="library-shelf-plank -mx-2.5 mt-2"
                         />
                       </div>
 
