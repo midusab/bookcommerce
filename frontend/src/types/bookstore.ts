@@ -210,6 +210,7 @@ export interface ServerOrderDto {
   status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED';
   quoteId: string;
   items: CurrencyQuoteItemDto[];
+  accessCode?: string | null;
   paidAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -265,6 +265,16 @@ export async function queryStkStatus({ cache, checkoutRequestId }) {
       }
 
       const resultCode = Number(data.ResultCode);
+      const rawDesc = String(data.ResultDesc || data.errorMessage || '');
+      if (
+        !Number.isFinite(resultCode) ||
+        resultCode === 4999 ||
+        data.errorCode === '500.001.1001' ||
+        /still under processing|being processed|transaction is in progress/i.test(rawDesc)
+      ) {
+        return { state: 'PENDING', resultCode: null, reason: 'Awaiting M-Pesa confirmation' };
+      }
+
       if (resultCode === 0) {
         return { state: 'SUCCEEDED', resultCode: 0, reason: 'Confirmed via STK query' };
       }

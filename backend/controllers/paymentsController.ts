@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import { verifyBearerFirebaseUser, verifyFirebaseIdToken } from '../auth/firebaseAdmin.ts';
 import { getAuthenticatedUser } from '../middleware/auth.ts';
+import { subscribePaymentUpdate } from '../services/paymentEvents.ts';
 import { getMerchantSupportedCurrencies } from '../services/currency.ts';
 import {
   getFlutterwavePublicKey,
@@ -11,6 +13,7 @@ import {
 } from '../services/flutterwave.ts';
 import {
   createPendingOrderAndPayment,
+  getCancelledNotice,
   getCurrencyQuoteByIdForUser,
   getOrderById,
   getPaymentByTransactionRef,
@@ -326,6 +329,14 @@ export async function getPaymentStatus(req: Request, res: Response): Promise<voi
   const txRef = String(req.params.txRef || '').trim();
   const payment = getPaymentByTransactionRef(txRef);
   if (!payment) {
+    const cancelled = getCancelledNotice(txRef, authUser.uid);
+    if (cancelled) {
+      res.json({
+        order: { id: txRef, orderNumber: cancelled.orderNumber, status: 'CANCELLED' },
+        payment: { transactionRef: txRef, status: 'CANCELLED', statusReason: cancelled.reason },
+      });
+      return;
+    }
     res.status(404).json({ error: 'Payment reference not found.' });
     return;
   }
@@ -346,10 +357,116 @@ export async function getPaymentStatus(req: Request, res: Response): Promise<voi
     }
   }
 
+  const updatedOrder = getOrderById(order.id);
+  const updatedPayment = getPaymentByTransactionRef(txRef);
+  if (!updatedOrder || !updatedPayment) {
+    const cancelled = getCancelledNotice(txRef, authUser.uid);
+    if (cancelled) {
+      res.json({
+        order: { id: txRef, orderNumber: cancelled.orderNumber, status: 'CANCELLED' },
+        payment: { transactionRef: txRef, status: 'CANCELLED', statusReason: cancelled.reason },
+      });
+      return;
+    }
+  }
+
   res.json({
-    order: getOrderById(order.id),
-    payment: getPaymentByTransactionRef(txRef),
+    order: updatedOrder,
+    payment: updatedPayment,
   });
+}
+
+export async function streamPaymentStatus(req: Request, res: Response): Promise<void> {
+  const tokenParam = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  const authUser = tokenParam
+    ? await verifyFirebaseIdToken(tokenParam)
+    : await verifyBearerFirebaseUser(req);
+
+  if (!authUser) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
+  const txRef = String(req.params.txRef || '').trim();
+  const initialPayment = getPaymentByTransactionRef(txRef);
+  if (!initialPayment) {
+    const cancelled = getCancelledNotice(txRef, authUser.uid);
+    if (cancelled) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.write(
+        `data: ${JSON.stringify({
+          order: { id: txRef, orderNumber: cancelled.orderNumber, status: 'CANCELLED' },
+          payment: { transactionRef: txRef, status: 'CANCELLED', statusReason: cancelled.reason },
+        })}\n\n`
+      );
+      res.end();
+      return;
+    }
+    res.status(404).json({ error: 'Payment reference not found.' });
+    return;
+  }
+
+  const initialOrder = getOrderById(initialPayment.orderId);
+  if (!initialOrder || initialOrder.userId !== authUser.uid) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let closed = false;
+  let unsubscribe = () => {};
+  let queryTimer: ReturnType<typeof setInterval> | null = null;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    unsubscribe();
+    if (queryTimer) clearInterval(queryTimer);
+    if (pingTimer) clearInterval(pingTimer);
+    res.end();
+  };
+
+  const sendPayload = (payload: { order: unknown; payment: unknown }) => {
+    if (closed) return;
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    const status = (payload.order as { status?: string } | null)?.status;
+    if (status === 'PAID' || status === 'CANCELLED' || status === 'FAILED') {
+      cleanup();
+    }
+  };
+
+  if (initialOrder.status === 'PAID' || initialOrder.status === 'CANCELLED' || initialOrder.status === 'FAILED') {
+    sendPayload({ order: initialOrder, payment: initialPayment });
+    return;
+  }
+
+  unsubscribe = subscribePaymentUpdate(txRef, (payload) => {
+    sendPayload(payload);
+  });
+
+  if (initialPayment.provider === 'MPESA_DARAJA') {
+    queryTimer = setInterval(() => {
+      void queryMpesaStkPushStatus(txRef).catch(() => {
+        // Keep stream open; webhook or next check will resolve
+      });
+    }, 3000);
+  }
+
+  pingTimer = setInterval(() => {
+    if (!closed) {
+      res.write(': ping\n\n');
+    }
+  }, 15000);
+
+  req.on('close', cleanup);
 }
 
 export function handleMpesaWebhook(req: Request, res: Response): void {

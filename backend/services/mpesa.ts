@@ -307,7 +307,7 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
   }
 
   const ageMs = Date.now() - Date.parse(payment.createdAt);
-  if (Number.isFinite(ageMs) && ageMs < 8000) {
+  if (Number.isFinite(ageMs) && ageMs < 3500) {
     return;
   }
 
@@ -341,6 +341,8 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
     ResultCode?: string | number;
     ResultDesc?: string;
     CheckoutRequestID?: string;
+    errorCode?: string;
+    errorMessage?: string;
   };
 
   if (data.ResultCode === undefined || data.ResultCode === null || data.ResultCode === '') {
@@ -349,6 +351,16 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
 
   const resultCode = Number(data.ResultCode);
   if (!Number.isFinite(resultCode)) return;
+
+  const rawDesc = String(data.ResultDesc || data.errorMessage || '');
+  const isStillProcessing =
+    resultCode === 4999 ||
+    data.errorCode === '500.001.1001' ||
+    /still under processing|being processed|transaction is in progress/i.test(rawDesc);
+
+  if (isStillProcessing) {
+    return;
+  }
 
   if (resultCode === 0) {
     fulfillOrderAtomically({
@@ -365,17 +377,19 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
   } else {
     const isCancelled = resultCode === 1032;
     const reason = mapDarajaResultReason(resultCode, String(data.ResultDesc || ''));
-    recordPaymentEventOnce({
-      provider: 'MPESA_DARAJA',
-      eventReference: `mpesa_query:${payment.providerTransactionId}:${resultCode}`,
-      transactionRef: payment.transactionRef,
-      eventType: isCancelled ? 'stkpush.query.cancelled' : 'stkpush.query.failed',
-      processingStatus: 'VERIFIED',
-      metadata: {
-        resultCode,
-        resultDesc: data.ResultDesc || reason,
-      },
-    });
+    if (!isCancelled) {
+      recordPaymentEventOnce({
+        provider: 'MPESA_DARAJA',
+        eventReference: `mpesa_query:${payment.providerTransactionId}:${resultCode}`,
+        transactionRef: payment.transactionRef,
+        eventType: 'stkpush.query.failed',
+        processingStatus: 'VERIFIED',
+        metadata: {
+          resultCode,
+          resultDesc: data.ResultDesc || reason,
+        },
+      });
+    }
     markPaymentFailedOrCancelled({
       transactionRef: payment.transactionRef,
       paymentStatus: isCancelled ? 'CANCELLED' : 'FAILED',
@@ -495,20 +509,22 @@ export function processMpesaCallbackPayload(body: unknown): {
     return { ok: true, message: 'M-Pesa payment verified and fulfilled' };
   }
 
-  recordPaymentEventOnce({
-    provider: 'MPESA_DARAJA',
-    eventReference,
-    transactionRef: payment.transactionRef,
-    eventType: resultCode === 1032 ? 'stkCallback.cancelled' : 'stkCallback.failed',
-    processingStatus: 'VERIFIED',
-    metadata: {
-      checkoutRequestId,
-      resultCode,
-      resultDesc,
-    },
-  });
-
   const friendlyReason = mapDarajaResultReason(resultCode, resultDesc);
+
+  if (resultCode !== 1032) {
+    recordPaymentEventOnce({
+      provider: 'MPESA_DARAJA',
+      eventReference,
+      transactionRef: payment.transactionRef,
+      eventType: 'stkCallback.failed',
+      processingStatus: 'VERIFIED',
+      metadata: {
+        checkoutRequestId,
+        resultCode,
+        resultDesc,
+      },
+    });
+  }
 
   markPaymentFailedOrCancelled({
     transactionRef: payment.transactionRef,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, CheckCircle2, Download, FileText, Tablet } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, Copy, Download, FileText, KeyRound, Tablet } from 'lucide-react';
 import { formatCurrency, formatKES, getBookById } from '../../data/books';
 import { useStore } from '../../context/StoreContext';
 import type { BookFormat, ServerOrderDto, ServerPaymentDto } from '../../types/bookstore';
@@ -20,6 +20,22 @@ export function CheckoutSuccess({
 }: CheckoutSuccessProps) {
   const { downloadPurchasedBook, showToast } = useStore();
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const securityCode =
+    order.accessCode ||
+    `ML-${order.orderNumber.replace(/[^A-Z0-9]/gi, '').slice(-8).toUpperCase()}`;
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(securityCode);
+      setCopiedCode(true);
+      showToast('Security access code copied');
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      showToast('Unable to copy code');
+    }
+  };
 
   const handleDownload = async (
     key: string,
@@ -91,6 +107,38 @@ export function CheckoutSuccess({
             <dd className="font-medium text-[#1D1D1F] mt-0.5">{providerLabel}</dd>
           </div>
         </dl>
+
+        {/* Unique Document Access Security Code */}
+        <div className="rounded-xl bg-[#F5F5F7] border border-black/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white border border-black/[0.08] flex items-center justify-center text-[#C40007] shrink-0">
+              <KeyRound className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-[#6E6E73]">Document Access Security Code</p>
+              <p className="font-mono text-lg font-semibold tracking-wider text-[#1D1D1F] tabular-nums">
+                {securityCode}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyCode()}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-black/10 text-xs font-medium text-[#1D1D1F] hover:bg-black/[0.04] transition-colors cursor-pointer shrink-0"
+          >
+            {copiedCode ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                <span>Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Code</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Purchased Books & Verified Downloads */}

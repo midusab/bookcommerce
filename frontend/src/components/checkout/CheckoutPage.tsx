@@ -217,73 +217,89 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, cartFingerprint]);
 
-  // M-Pesa background status polling
+  // Real-time M-Pesa status stream (SSE) + lightweight fallback poll
   useEffect(() => {
     if (processingMode !== 'awaiting_mpesa' || !activeTxRef) return;
 
+    let active = true;
+    let eventSource: EventSource | null = null;
     pollStartedAtRef.current = Date.now();
+
+    const stopAll = () => {
+      active = false;
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+
+    const handleStatusPayload = (result: {
+      order?: { status?: string; orderNumber?: string; accessCode?: string | null } | null;
+      payment?: { statusReason?: string | null } | null;
+    }) => {
+      if (!active) return;
+      const orderStatus = result.order?.status;
+
+      if (orderStatus === 'PAID' && result.order) {
+        stopAll();
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError(null);
+        setCompletedReceipt({
+          order: result.order as NonNullable<typeof completedReceipt>['order'],
+          payment: (result.payment || null) as NonNullable<typeof completedReceipt>['payment'],
+        });
+        showToast(
+          `Payment successful! ${result.order.orderNumber || ''} confirmed — your access code & books are ready.`
+        );
+        return;
+      }
+
+      if (orderStatus === 'CANCELLED') {
+        stopAll();
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        showToast('M-Pesa payment was cancelled.');
+        setCheckoutError({
+          kind: 'cancelled',
+          title: 'Payment cancelled',
+          message:
+            'You cancelled the M-Pesa prompt on your phone. No order was saved — you can try again anytime.',
+        });
+        return;
+      }
+
+      if (orderStatus === 'FAILED') {
+        stopAll();
+        submissionLockRef.current = false;
+        setProcessingMode('idle');
+        setProcessingDetail(null);
+        setActiveTxRef(null);
+        setCheckoutError({
+          kind: 'failed',
+          title: 'M-Pesa payment was not completed',
+          message:
+            result.payment?.statusReason ||
+            'The transaction could not be completed. Confirm your M-Pesa PIN and balance, then try again.',
+        });
+      }
+    };
+
     const poll = async () => {
+      if (!active) return;
       try {
         const result = await pollPaymentStatus(activeTxRef);
-        const orderStatus = result.order?.status;
-
-        if (orderStatus === 'PAID' && result.order) {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
-          submissionLockRef.current = false;
-          setProcessingMode('idle');
-          setProcessingDetail(null);
-          setActiveTxRef(null);
-          setCheckoutError(null);
-          setCompletedReceipt({ order: result.order, payment: result.payment });
-          showToast(`Payment confirmed for ${result.order.orderNumber}`);
-          return;
-        }
-
-        if (orderStatus === 'CANCELLED') {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
-          submissionLockRef.current = false;
-          setProcessingMode('idle');
-          setProcessingDetail(null);
-          setActiveTxRef(null);
-          setCheckoutError({
-            kind: 'cancelled',
-            title: 'M-Pesa prompt cancelled',
-            message:
-              'You cancelled the M-Pesa prompt on your phone. Your bag and details are preserved whenever you are ready to try again.',
-          });
-          return;
-        }
-
-        if (orderStatus === 'FAILED') {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
-          submissionLockRef.current = false;
-          setProcessingMode('idle');
-          setProcessingDetail(null);
-          setActiveTxRef(null);
-          setCheckoutError({
-            kind: 'failed',
-            title: 'M-Pesa payment was not completed',
-            message:
-              result.payment?.statusReason ||
-              'The transaction could not be completed. Confirm your M-Pesa PIN and balance, then try again.',
-          });
-          return;
-        }
-
-        if (Date.now() - pollStartedAtRef.current > 120_000) {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
+        handleStatusPayload(result);
+        if (active && Date.now() - pollStartedAtRef.current > 120_000) {
+          stopAll();
           submissionLockRef.current = false;
           setProcessingMode('idle');
           setProcessingDetail(null);
@@ -296,21 +312,40 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
           });
         }
       } catch {
-        // Keep polling through brief transient network hiccups
+        // Keep waiting through brief transient network hiccups
       }
     };
+
+    // Open real-time SSE stream immediately
+    void (async () => {
+      if (!user || typeof EventSource === 'undefined') return;
+      try {
+        const idToken = await user.getIdToken();
+        if (!active) return;
+        eventSource = new EventSource(
+          `/api/payments/${encodeURIComponent(activeTxRef)}/stream?token=${encodeURIComponent(idToken)}`
+        );
+        eventSource.onmessage = (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            handleStatusPayload(parsed);
+          } catch {
+            // Ignore malformed heartbeat/event
+          }
+        };
+      } catch {
+        // Fallback poll handles updates if SSE cannot connect
+      }
+    })();
 
     pollTimerRef.current = window.setInterval(() => {
       void poll();
-    }, 2500);
+    }, 3000);
 
     return () => {
-      if (pollTimerRef.current !== null) {
-        window.clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
+      stopAll();
     };
-  }, [processingMode, activeTxRef, pollPaymentStatus, showToast]);
+  }, [processingMode, activeTxRef, user, pollPaymentStatus, showToast]);
 
   const handleManualCheckStatus = async (txRefToCheck: string) => {
     setCheckingTxStatus(true);
@@ -703,6 +738,62 @@ export function CheckoutPage({ onBack, onOpenCart, onOrderComplete }: CheckoutPa
             <span>Encrypted payment processing · Instant digital delivery</span>
           </p>
         </header>
+
+        {/* 3-Step Checkout Progress Bar */}
+        {(() => {
+          const currentStep = completedReceipt
+            ? 3
+            : processingMode !== 'idle' || Boolean(mpesaPhone.trim()) || paymentMethod === 'flutterwave_card'
+              ? 2
+              : 1;
+          const steps = [
+            { num: 1, label: 'Details' },
+            { num: 2, label: 'Payment' },
+            { num: 3, label: 'Access Ready' },
+          ];
+          return (
+            <nav aria-label="Checkout steps" className="flex items-center gap-2 sm:gap-4">
+              {steps.map((s, idx) => {
+                const done = currentStep > s.num || completedReceipt !== null;
+                const active = currentStep === s.num && !done;
+                return (
+                  <div key={s.num} className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+                    <div
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                        done
+                          ? 'bg-[#E8F8EE] text-[#15803D] border border-[#16A34A]/25'
+                          : active
+                            ? 'bg-[#FFF0F0] text-[#C40007] border border-[#F40009]/25 font-semibold'
+                            : 'bg-[#F5F5F7] text-[#6E6E73] border border-black/[0.06]'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
+                          done
+                            ? 'bg-[#15803D] text-white'
+                            : active
+                              ? 'bg-[#C40007] text-white'
+                              : 'bg-white text-[#6E6E73]'
+                        }`}
+                      >
+                        {done ? '✓' : s.num}
+                      </span>
+                      <span>{s.label}</span>
+                    </div>
+                    {idx < steps.length - 1 && (
+                      <div
+                        aria-hidden="true"
+                        className={`h-[2px] flex-1 rounded-full ${
+                          done ? 'bg-[#16A34A]/40' : 'bg-black/[0.08]'
+                        }`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </nav>
+          );
+        })()}
 
         {!user ? (
           <section className="max-w-lg py-6 space-y-4">

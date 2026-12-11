@@ -5,6 +5,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { ServerBookFormat } from './catalog.ts';
+import { emitPaymentUpdate } from './paymentEvents.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,6 +59,7 @@ export interface LedgerOrder {
   status: LedgerOrderStatus;
   quoteId: string;
   items: OrderSnapshotItem[];
+  accessCode?: string | null;
   paidAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -162,6 +164,7 @@ ledgerDb.exec(`
     quote_id TEXT NOT NULL REFERENCES currency_quotes(id),
     items_json TEXT NOT NULL,
     paid_at TEXT,
+    access_code TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -198,7 +201,16 @@ ledgerDb.exec(`
     created_at TEXT NOT NULL
   );
 
-  CREATE INDEX IF NOT EXISTS idx_payment_events_tx_ref ON payment_events(transaction_ref);
+  CREATE INDEX IF NOT EXISTS idx_payment_events_tx_ref ON payment_events(transaction_ref);`);
+try {
+  const cols = ledgerDb.prepare('PRAGMA table_info(orders)').all() as { name?: string }[];
+  if (!cols.some((c) => c.name === 'access_code')) {
+    ledgerDb.exec('ALTER TABLE orders ADD COLUMN access_code TEXT');
+  }
+} catch {
+  // Ignore if already exists
+}
+ledgerDb.exec(`
 
   CREATE TABLE IF NOT EXISTS purchase_entitlements (
     id TEXT PRIMARY KEY,
@@ -267,6 +279,7 @@ function mapOrderRow(row: Record<string, unknown>): LedgerOrder {
     status: String(row.status) as LedgerOrderStatus,
     quoteId: String(row.quote_id),
     items: JSON.parse(String(row.items_json)) as OrderSnapshotItem[],
+    accessCode: row.access_code ? String(row.access_code) : null,
     paidAt: row.paid_at ? String(row.paid_at) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -502,6 +515,25 @@ export function markPaymentProcessing(params: {
   });
 }
 
+const cancelledTxNotices = new Map<
+  string,
+  { userId: string; orderNumber: string; reason: string; expiresAtMs: number }
+>();
+
+export function getCancelledNotice(
+  transactionRef: string,
+  userId: string
+): { orderNumber: string; reason: string } | null {
+  const entry = cancelledTxNotices.get(transactionRef);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAtMs) {
+    cancelledTxNotices.delete(transactionRef);
+    return null;
+  }
+  if (entry.userId !== userId) return null;
+  return { orderNumber: entry.orderNumber, reason: entry.reason };
+}
+
 export function markPaymentFailedOrCancelled(params: {
   transactionRef: string;
   paymentStatus: 'FAILED' | 'CANCELLED';
@@ -516,6 +548,32 @@ export function markPaymentFailedOrCancelled(params: {
     const order = getOrderById(payment.orderId);
     if (!order || order.status === 'PAID') return;
 
+    if (params.paymentStatus === 'CANCELLED') {
+      cancelledTxNotices.set(params.transactionRef, {
+        userId: order.userId,
+        orderNumber: order.orderNumber,
+        reason: params.reason.slice(0, 300),
+        expiresAtMs: Date.now() + 5 * 60_000,
+      });
+      ledgerDb
+        .prepare('UPDATE currency_quotes SET consumed_order_id = NULL WHERE consumed_order_id = ?')
+        .run(order.id);
+      ledgerDb
+        .prepare('DELETE FROM payment_events WHERE transaction_ref = ?')
+        .run(params.transactionRef);
+      ledgerDb.prepare('DELETE FROM payments WHERE order_id = ?').run(order.id);
+      ledgerDb.prepare('DELETE FROM orders WHERE id = ?').run(order.id);
+      emitPaymentUpdate(params.transactionRef, {
+        order: { id: params.transactionRef, orderNumber: order.orderNumber, status: 'CANCELLED' },
+        payment: {
+          transactionRef: params.transactionRef,
+          status: 'CANCELLED',
+          statusReason: params.reason.slice(0, 300),
+        },
+      });
+      return;
+    }
+
     ledgerDb
       .prepare(
         `UPDATE payments SET status = ?, status_reason = ?, updated_at = ? WHERE id = ?`
@@ -525,6 +583,11 @@ export function markPaymentFailedOrCancelled(params: {
     ledgerDb
       .prepare(`UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status != 'PAID'`)
       .run(params.orderStatus, now, order.id);
+
+    emitPaymentUpdate(params.transactionRef, {
+      order: getOrderById(order.id),
+      payment: getPaymentByTransactionRef(params.transactionRef),
+    });
   });
 }
 
@@ -612,6 +675,8 @@ export function fulfillOrderAtomically(params: {
     }
 
     const now = new Date().toISOString();
+    const rawHex = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const generatedAccessCode = `ML-${rawHex.slice(0, 4)}-${rawHex.slice(4, 8)}`;
 
     ledgerDb
       .prepare(
@@ -637,10 +702,11 @@ export function fulfillOrderAtomically(params: {
         `UPDATE orders
          SET status = 'PAID',
              paid_at = ?,
+             access_code = COALESCE(access_code, ?),
              updated_at = ?
          WHERE id = ?`
       )
-      .run(now, now, order.id);
+      .run(now, generatedAccessCode, now, order.id);
 
     const insertEntStmt = ledgerDb.prepare(
       `INSERT OR IGNORE INTO purchase_entitlements (
@@ -679,10 +745,18 @@ export function fulfillOrderAtomically(params: {
         );
     }
 
+    const fulfilledOrder = getOrderById(order.id)!;
+    const fulfilledPayment = getPaymentByTransactionRef(params.transactionRef)!;
+
+    emitPaymentUpdate(params.transactionRef, {
+      order: fulfilledOrder,
+      payment: fulfilledPayment,
+    });
+
     return {
       alreadyFulfilled: false,
-      order: getOrderById(order.id)!,
-      payment: getPaymentByTransactionRef(params.transactionRef)!,
+      order: fulfilledOrder,
+      payment: fulfilledPayment,
     };
   });
 }

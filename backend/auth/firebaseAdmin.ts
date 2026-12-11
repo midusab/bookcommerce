@@ -102,12 +102,7 @@ export async function listSignedUsers(maxResults = 100): Promise<SignedUserSumma
   }
 }
 
-export async function verifyBearerFirebaseUser(req: Request): Promise<AuthenticatedUser | null> {
-  const header = req.headers.authorization;
-  if (!header || typeof header !== 'string' || !header.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = header.slice('Bearer '.length).trim();
+export async function verifyFirebaseIdToken(token: string): Promise<AuthenticatedUser | null> {
   if (!token || token.length > 4096) {
     return null;
   }
@@ -152,4 +147,13 @@ export async function verifyBearerFirebaseUser(req: Request): Promise<Authentica
     );
     return null;
   }
+}
+
+export async function verifyBearerFirebaseUser(req: Request): Promise<AuthenticatedUser | null> {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string' || !header.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = header.slice('Bearer '.length).trim();
+  return verifyFirebaseIdToken(token);
 }
