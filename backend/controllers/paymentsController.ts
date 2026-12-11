@@ -166,10 +166,10 @@ export async function initiateMpesaPayment(req: Request, res: Response): Promise
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to initiate M-Pesa payment.';
     console.error('[payments] M-Pesa initiation failed:', message);
-    if (message === 'QUOTE_EXPIRED') {
+    if (message === 'QUOTE_EXPIRED' || message === 'QUOTE_ALREADY_USED') {
       res.status(409).json({
         code: 'QUOTE_EXPIRED',
-        error: 'Your price quote expired. Please refresh your quote and try again.',
+        error: 'Your checkout quote expired or was already used. Please refresh your quote and try again.',
       });
       return;
     }
@@ -300,10 +300,10 @@ export async function initiateFlutterwavePayment(req: Request, res: Response): P
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to initiate Flutterwave checkout.';
-    if (message === 'QUOTE_EXPIRED') {
+    if (message === 'QUOTE_EXPIRED' || message === 'QUOTE_ALREADY_USED') {
       res.status(409).json({
         code: 'QUOTE_EXPIRED',
-        error: 'Your 15-minute checkout quote expired. Please refresh your quote.',
+        error: 'Your checkout quote expired or was already used. Please refresh your quote.',
       });
       return;
     }

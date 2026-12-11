@@ -435,7 +435,14 @@ export async function queryMpesaStkPushStatus(transactionRef: string): Promise<v
 
 export function verifyDarajaCallbackToken(queryToken: unknown): boolean {
   const configuredToken = process.env.MPESA_CALLBACK_TOKEN?.trim();
-  if (!configuredToken) return true;
+  if (!configuredToken) {
+    // Fail closed in production so forged callbacks can never be accepted
+    if (process.env.MPESA_ENV?.trim() === 'production') {
+      console.error('[payments] MPESA_CALLBACK_TOKEN is required in production mode.');
+      return false;
+    }
+    return true;
+  }
   if (typeof queryToken !== 'string' || !queryToken) return false;
   const expectedDigest = crypto.createHash('sha256').update(configuredToken).digest();
   const actualDigest = crypto.createHash('sha256').update(queryToken).digest();

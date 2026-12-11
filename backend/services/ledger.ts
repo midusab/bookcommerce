@@ -413,6 +413,9 @@ export function createPendingOrderAndPayment(params: {
     if (freshQuote.expiresAtMs <= Date.now()) {
       throw new Error('QUOTE_EXPIRED');
     }
+    if (freshQuote.consumedOrderId) {
+      throw new Error('QUOTE_ALREADY_USED');
+    }
 
     const now = new Date().toISOString();
     ledgerDb

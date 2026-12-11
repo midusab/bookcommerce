@@ -4,7 +4,11 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
-import { apiSecurityHeaders } from './middleware/security.ts';
+import {
+  apiSecurityHeaders,
+  createRateLimiter,
+  globalSecurityHeaders,
+} from './middleware/security.ts';
 import { syncRuntimeServerCatalog } from './services/catalog.ts';
 import { listAdminBooks, listAdminOffers } from './services/supabase.ts';
 import { createAdminRouter } from './routes/admin.ts';
@@ -62,9 +66,31 @@ function isHtmlNavigationPath(pathname: string): boolean {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
 
+  app.use(globalSecurityHeaders);
   app.use('/api', apiSecurityHeaders);
+  app.use(
+    '/api',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: 'api-general' })
+  );
+  app.use(
+    '/api/payments/mpesa/initiate',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 10, keyPrefix: 'mpesa-init' })
+  );
+  app.use(
+    '/api/payments/flutterwave/initiate',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 12, keyPrefix: 'flw-init' })
+  );
+  app.use(
+    '/api/currency/quote',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 30, keyPrefix: 'quote' })
+  );
+  app.use(
+    '/api/analytics/event',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 40, keyPrefix: 'analytics' })
+  );
   app.use('/api/admin/upload', express.json({ limit: '100mb' }));
   app.use('/api', (req, res, next) => {
     if (req.path === '/admin/upload') {

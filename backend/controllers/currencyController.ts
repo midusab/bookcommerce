@@ -6,6 +6,7 @@ import {
   getMerchantSupportedCurrencies,
   getRoundingPolicy,
 } from '../services/currency.ts';
+import { extractProxyCountry } from '../utils/network.ts';
 
 export async function getCurrencyRates(_req: Request, res: Response): Promise<void> {
   try {
@@ -44,11 +45,14 @@ export async function createQuote(req: Request, res: Response): Promise<void> {
         wishlistBookIds?: string[];
       };
     };
+    const serverProxyCountry = extractProxyCountry(req);
     const quote = await createLockedCurrencyQuote({
       userId: authUser.uid,
       items: Array.isArray(body?.items) ? body.items : [],
       requestedCurrency: typeof body?.currency === 'string' ? body.currency : undefined,
-      countryCode: typeof body?.countryCode === 'string' ? body.countryCode : undefined,
+      countryCode:
+        serverProxyCountry ||
+        (typeof body?.countryCode === 'string' ? body.countryCode : undefined),
       behaviorSignals: body?.behaviorSignals,
     });
     res.status(201).json({ quote });
