@@ -7,10 +7,12 @@ import {
   BookPlus,
   CheckCircle2,
   DollarSign,
+  Download,
   Edit3,
   FolderPlus,
   Layers,
   Loader2,
+  Mail,
   Package,
   Plus,
   RefreshCw,
@@ -32,7 +34,15 @@ import {
   TopViewedBooksChart,
 } from './admin/AdminCharts';
 
-type AdminTab = 'overview' | 'books' | 'categories' | 'offers' | 'orders' | 'users' | 'behavior';
+type AdminTab =
+  | 'overview'
+  | 'books'
+  | 'categories'
+  | 'offers'
+  | 'orders'
+  | 'users'
+  | 'subscribers'
+  | 'behavior';
 
 interface AdminBook {
   id: string;
@@ -115,9 +125,22 @@ interface BehaviorEvent {
   created_at: string;
 }
 
+interface AdminNewsletterSubscriber {
+  id: string;
+  email: string;
+  status: 'subscribed' | 'unsubscribed';
+  source: string;
+  userId: string;
+  subscribedAt: string;
+  unsubscribedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface AdminOverviewData {
   supabaseConfigured: boolean;
   serviceAccountConfigured: boolean;
+  emailProviderConfigured?: boolean;
   metrics: {
     totalRevenueKes: number;
     totalOrders: number;
@@ -127,12 +150,19 @@ interface AdminOverviewData {
     totalBooks: number;
     totalCategories: number;
     activeOffers: number;
+    newsletterSubscribers?: number;
   };
   books: AdminBook[];
   categories: AdminCategory[];
   offers: AdminOffer[];
   orders: AdminOrder[];
   users: AdminUser[];
+  newsletterSubscribers?: AdminNewsletterSubscriber[];
+  newsletterStats?: {
+    total: number;
+    subscribed: number;
+    unsubscribed: number;
+  };
   behavior: {
     totalEvents: number;
     eventBreakdown: Record<string, number>;
@@ -194,6 +224,10 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
   const [offerPromoCode, setOfferPromoCode] = useState('');
   const [offerExpiresAt, setOfferExpiresAt] = useState('');
   const [savingOffer, setSavingOffer] = useState(false);
+
+  // Newsletter filter state
+  const [subscriberFilter, setSubscriberFilter] = useState<'all' | 'subscribed' | 'unsubscribed'>('all');
+  const [updatingSubscriberId, setUpdatingSubscriberId] = useState<string | null>(null);
 
   const fetchOverview = useCallback(async () => {
     if (!user || !isAdmin) return;
@@ -499,8 +533,69 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
     { id: 'offers', label: 'Offers', count: data?.offers.length ?? 0, icon: Tag },
     { id: 'orders', label: 'Orders', count: data?.orders.length ?? 0, icon: Package },
     { id: 'users', label: 'Users', count: data?.users.length ?? 0, icon: Users },
+    {
+      id: 'subscribers',
+      label: 'Subscribers',
+      count: data?.newsletterStats?.subscribed ?? data?.newsletterSubscribers?.length ?? 0,
+      icon: Mail,
+    },
     { id: 'behavior', label: 'Behavior', count: data?.behavior.totalEvents ?? 0, icon: Activity },
   ];
+
+  const handleToggleSubscriberStatus = async (sub: AdminNewsletterSubscriber) => {
+    const nextStatus = sub.status === 'subscribed' ? 'unsubscribed' : 'subscribed';
+    setUpdatingSubscriberId(sub.id);
+    try {
+      await adminFetch(`/api/admin/newsletter/${encodeURIComponent(sub.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      showToast(
+        nextStatus === 'subscribed' ? `Re-subscribed ${sub.email}` : `Unsubscribed ${sub.email}`
+      );
+      await fetchOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update subscriber.');
+    } finally {
+      setUpdatingSubscriberId(null);
+    }
+  };
+
+  const handleDeleteSubscriber = async (sub: AdminNewsletterSubscriber) => {
+    setUpdatingSubscriberId(sub.id);
+    try {
+      await adminFetch(`/api/admin/newsletter/${encodeURIComponent(sub.id)}`, {
+        method: 'DELETE',
+      });
+      showToast(`Removed ${sub.email}`);
+      await fetchOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to delete subscriber.');
+    } finally {
+      setUpdatingSubscriberId(null);
+    }
+  };
+
+  const handleExportSubscribersCsv = (list: AdminNewsletterSubscriber[]) => {
+    const header = ['email', 'status', 'source', 'subscribed_at', 'unsubscribed_at'];
+    const rows = list.map((s) => [
+      s.email,
+      s.status,
+      s.source,
+      s.subscribedAt,
+      s.unsubscribedAt || '',
+    ]);
+    const csv = [header, ...rows]
+      .map((cols) => cols.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `melibrary-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const normalizedQuery = adminSearch.trim().toLowerCase();
   const filteredOrders = data
@@ -520,6 +615,14 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
           (u.email || '').toLowerCase().includes(normalizedQuery)
       )
     : [];
+  const filteredSubscribers = (data?.newsletterSubscribers || []).filter((s) => {
+    if (subscriberFilter !== 'all' && s.status !== subscriberFilter) return false;
+    if (!normalizedQuery) return true;
+    return (
+      s.email.toLowerCase().includes(normalizedQuery) ||
+      s.source.toLowerCase().includes(normalizedQuery)
+    );
+  });
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-6 bg-[#FAFAFC] min-h-[calc(100vh-4rem)]">
@@ -682,6 +785,12 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
                 <span>Firebase Admin</span>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${data.serviceAccountConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F5F5F7] text-[#6E6E73]'}`}>
                   {data.serviceAccountConfigured ? 'Ready' : 'Basic'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[#515154]">
+                <span>Email Delivery</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${data.emailProviderConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  {data.emailProviderConfigured ? 'Resend' : 'Log Only'}
                 </span>
               </div>
             </div>
@@ -1472,6 +1581,108 @@ export function AdminDashboard({ onBrowseCatalog }: AdminDashboardProps) {
           )}
 
           {/* User Behavior */}
+          {tab === 'subscribers' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-black/[0.08] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-lg font-semibold text-[#1D1D1F] flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-[#1873CC]" />
+                    <span>Newsletter Subscribers ({filteredSubscribers.length})</span>
+                  </h2>
+                  <p className="text-xs text-[#6E6E73] mt-0.5">
+                    {data.newsletterStats?.subscribed ?? 0} active · {data.newsletterStats?.unsubscribed ?? 0} unsubscribed
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['all', 'subscribed', 'unsubscribed'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setSubscriberFilter(statusKey)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize cursor-pointer ${
+                        subscriberFilter === statusKey
+                          ? 'bg-[#EAF4FF] text-[#1873CC] font-semibold'
+                          : 'bg-[#F5F5F7] text-[#515154] hover:text-[#1D1D1F]'
+                      }`}
+                    >
+                      {statusKey}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    disabled={filteredSubscribers.length === 0}
+                    onClick={() => handleExportSubscribersCsv(filteredSubscribers)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F5F7] hover:bg-[#EBEBEF] disabled:opacity-50 text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-black/[0.08] bg-white divide-y divide-black/[0.06]">
+                {filteredSubscribers.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-[#6E6E73]">
+                    No newsletter subscribers match your current filter.
+                  </div>
+                ) : (
+                  filteredSubscribers.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-[#1D1D1F] truncate">{sub.email}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              sub.status === 'subscribed'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-[#F5F5F7] text-[#6E6E73]'
+                            }`}
+                          >
+                            {sub.status === 'subscribed' ? 'Active' : 'Unsubscribed'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#F5F5F7] text-[#6E6E73]">
+                            {sub.source}
+                          </span>
+                        </div>
+                        <p className="text-[#6E6E73]">
+                          Joined {new Date(sub.subscribedAt).toLocaleDateString()}
+                          {sub.unsubscribedAt
+                            ? ` · Unsubscribed ${new Date(sub.unsubscribedAt).toLocaleDateString()}`
+                            : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={updatingSubscriberId === sub.id}
+                          onClick={() => void handleToggleSubscriberStatus(sub)}
+                          className="px-3 py-1.5 rounded-lg bg-[#F5F5F7] hover:bg-[#EBEBEF] text-xs font-medium text-[#1D1D1F] cursor-pointer disabled:opacity-50"
+                        >
+                          {sub.status === 'subscribed' ? 'Unsubscribe' : 'Re-subscribe'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingSubscriberId === sub.id}
+                          onClick={() => void handleDeleteSubscriber(sub)}
+                          aria-label={`Remove ${sub.email}`}
+                          className="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
           {tab === 'behavior' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

@@ -6,7 +6,14 @@ import {
 } from '../auth/firebaseAdmin.ts';
 import { SERVER_CATALOG, syncRuntimeServerCatalog } from '../services/catalog.ts';
 import { convertPdfToEpub } from '../services/converter.ts';
-import { getAllOrdersForAdmin } from '../services/ledger.ts';
+import { isEmailProviderConfigured } from '../services/emailService.ts';
+import {
+  deleteNewsletterSubscriber,
+  getAllOrdersForAdmin,
+  getNewsletterStats,
+  listNewsletterSubscribers,
+  updateNewsletterSubscriberStatus,
+} from '../services/ledger.ts';
 import { cacheDelete, cacheGetJson, cacheSetJson } from '../services/redisCache.ts';
 import {
   BOOK_PRICE_STEP_KES,
@@ -47,6 +54,18 @@ export async function getAdminOverview(_req: Request, res: Response): Promise<vo
     ]);
 
     const orders = getAllOrdersForAdmin(200);
+    const newsletterSubscribers = listNewsletterSubscribers(500).map((sub) => ({
+      id: sub.id,
+      email: sub.email,
+      status: sub.status,
+      source: sub.source,
+      userId: sub.userId,
+      subscribedAt: sub.subscribedAt,
+      unsubscribedAt: sub.unsubscribedAt,
+      createdAt: sub.createdAt,
+      updatedAt: sub.updatedAt,
+    }));
+    const newsletterStats = getNewsletterStats();
     const paidOrders = orders.filter((o) => o.status === 'PAID');
     const pendingOrders = orders.filter((o) => o.status === 'PENDING');
     const totalRevenueKes = paidOrders.reduce((sum, o) => sum + Number(o.baseSubtotalKes || 0), 0);
@@ -90,6 +109,7 @@ export async function getAdminOverview(_req: Request, res: Response): Promise<vo
     res.json({
       supabaseConfigured: isSupabaseConfigured(),
       serviceAccountConfigured: isServiceAccountConfigured(),
+      emailProviderConfigured: isEmailProviderConfigured(),
       metrics: {
         totalRevenueKes,
         totalOrders: orders.length,
@@ -99,12 +119,15 @@ export async function getAdminOverview(_req: Request, res: Response): Promise<vo
         totalBooks: books.length,
         totalCategories: categories.length,
         activeOffers: offers.filter((o) => o.active).length,
+        newsletterSubscribers: newsletterStats.subscribed,
       },
       books,
       categories,
       offers,
       orders,
       users: Array.from(userMap.values()),
+      newsletterSubscribers,
+      newsletterStats,
       behavior: {
         totalEvents: recentEvents.length,
         eventBreakdown,
@@ -594,4 +617,67 @@ export async function trackBehaviorEvent(req: Request, res: Response): Promise<v
   } catch {
     res.status(202).json({ recorded: false });
   }
+}
+
+export function listAdminNewsletterSubscribers(req: Request, res: Response): void {
+  const statusParam = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+  const statusFilter =
+    statusParam === 'subscribed' || statusParam === 'unsubscribed' ? statusParam : undefined;
+  const subscribers = listNewsletterSubscribers(1000, statusFilter).map((sub) => ({
+    id: sub.id,
+    email: sub.email,
+    status: sub.status,
+    source: sub.source,
+    userId: sub.userId,
+    subscribedAt: sub.subscribedAt,
+    unsubscribedAt: sub.unsubscribedAt,
+    createdAt: sub.createdAt,
+    updatedAt: sub.updatedAt,
+  }));
+  res.json({
+    stats: getNewsletterStats(),
+    subscribers,
+  });
+}
+
+export function patchAdminNewsletterSubscriber(req: Request, res: Response): void {
+  const id = String(req.params.id || '').trim();
+  const body = (req.body || {}) as { status?: string };
+  const status = body.status === 'unsubscribed' ? 'unsubscribed' : body.status === 'subscribed' ? 'subscribed' : null;
+  if (!id || !status) {
+    res.status(400).json({ error: 'Valid subscriber id and status ("subscribed" or "unsubscribed") are required.' });
+    return;
+  }
+  const updated = updateNewsletterSubscriberStatus(id, status);
+  if (!updated) {
+    res.status(404).json({ error: 'Subscriber not found.' });
+    return;
+  }
+  res.json({
+    subscriber: {
+      id: updated.id,
+      email: updated.email,
+      status: updated.status,
+      source: updated.source,
+      userId: updated.userId,
+      subscribedAt: updated.subscribedAt,
+      unsubscribedAt: updated.unsubscribedAt,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    },
+  });
+}
+
+export function removeAdminNewsletterSubscriber(req: Request, res: Response): void {
+  const id = String(req.params.id || '').trim();
+  if (!id) {
+    res.status(400).json({ error: 'Subscriber id is required.' });
+    return;
+  }
+  const deleted = deleteNewsletterSubscriber(id);
+  if (!deleted) {
+    res.status(404).json({ error: 'Subscriber not found.' });
+    return;
+  }
+  res.json({ deleted: true, id });
 }

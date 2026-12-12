@@ -125,6 +125,7 @@ function BookstoreShell() {
     getReviewsForBook,
     getAlgorithmicPriceForBook,
     subscribeToNewsletter,
+    unsubscribeFromNewsletter,
     toastMessage,
     clearToast,
     policyAccepted,
@@ -202,9 +203,18 @@ function BookstoreShell() {
 
   // Footer newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterMode, setNewsletterMode] = useState<'subscribe' | 'unsubscribe'>('subscribe');
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
   const [newsletterError, setNewsletterError] = useState<string | null>(null);
-  const [newsletterStatus, setNewsletterStatus] = useState<'idle' | 'subscribed' | 'already-subscribed'>('idle');
+  const [newsletterStatus, setNewsletterStatus] = useState<
+    | 'idle'
+    | 'subscribed'
+    | 'resubscribed'
+    | 'already-subscribed'
+    | 'unsubscribed'
+    | 'already-unsubscribed'
+    | 'not-found'
+  >('idle');
 
   // Catalog filters & pagination
   const [selectedCategory, setSelectedCategory] = useState<CollectionFilter>('All');
@@ -372,8 +382,13 @@ function BookstoreShell() {
 
     setNewsletterSubmitting(true);
     try {
-      const outcome = await subscribeToNewsletter(check.value);
-      setNewsletterStatus(outcome);
+      if (newsletterMode === 'unsubscribe') {
+        const outcome = await unsubscribeFromNewsletter(check.value);
+        setNewsletterStatus(outcome);
+      } else {
+        const outcome = await subscribeToNewsletter(check.value, 'footer');
+        setNewsletterStatus(outcome);
+      }
       setNewsletterEmail('');
     } catch (err) {
       let readable =
@@ -838,7 +853,15 @@ function BookstoreShell() {
                   disabled={newsletterSubmitting}
                   className="h-12 px-7 liquid-cta-blue disabled:opacity-60 text-sm font-medium rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E90FF]"
                 >
-                  <span>{newsletterSubmitting ? 'Joining...' : 'Join'}</span>
+                  <span>
+                    {newsletterSubmitting
+                      ? newsletterMode === 'unsubscribe'
+                        ? 'Updating...'
+                        : 'Joining...'
+                      : newsletterMode === 'unsubscribe'
+                        ? 'Unsubscribe'
+                        : 'Join'}
+                  </span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </form>
@@ -858,13 +881,32 @@ function BookstoreShell() {
                   <span>
                     {newsletterStatus === 'already-subscribed'
                       ? 'You are already subscribed to the MeLibrary Dispatch.'
-                      : 'You are on the list — look out for our next seasonal letter.'}
+                      : newsletterStatus === 'resubscribed'
+                        ? 'Welcome back — you have been re-subscribed to the MeLibrary Dispatch.'
+                        : newsletterStatus === 'unsubscribed'
+                          ? 'You have been unsubscribed from the MeLibrary Dispatch.'
+                          : newsletterStatus === 'already-unsubscribed'
+                            ? 'This email is already unsubscribed from the MeLibrary Dispatch.'
+                            : newsletterStatus === 'not-found'
+                              ? 'No active subscription was found for that email address.'
+                              : 'You are on the list — look out for our next seasonal letter.'}
                   </span>
                 </p>
               )}
 
               <p className="text-xs text-[#6E6E73]">
-                Four dispatches a year. Unsubscribe anytime.
+                Four dispatches a year.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewsletterMode((prev) => (prev === 'subscribe' ? 'unsubscribe' : 'subscribe'));
+                    setNewsletterError(null);
+                    setNewsletterStatus('idle');
+                  }}
+                  className="underline underline-offset-2 hover:text-[#1D1D1F] cursor-pointer"
+                >
+                  {newsletterMode === 'unsubscribe' ? 'Back to subscribe' : 'Unsubscribe anytime.'}
+                </button>
               </p>
             </section>
           </div>

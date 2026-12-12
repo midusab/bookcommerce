@@ -231,7 +231,13 @@ interface StoreContextValue {
   toggleTheme: () => void;
   toggleFavoriteCategory: (category: BookCategory) => Promise<void>;
   recordBookView: (bookId: string) => Promise<void>;
-  subscribeToNewsletter: (email: string) => Promise<'subscribed' | 'already-subscribed'>;
+  subscribeToNewsletter: (
+    email: string,
+    source?: string
+  ) => Promise<'subscribed' | 'resubscribed' | 'already-subscribed'>;
+  unsubscribeFromNewsletter: (
+    email: string
+  ) => Promise<'unsubscribed' | 'already-unsubscribed' | 'not-found'>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -1977,44 +1983,110 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const subscribeToNewsletter = async (
-    rawEmail: string
-  ): Promise<'subscribed' | 'already-subscribed'> => {
+    rawEmail: string,
+    source = 'footer'
+  ): Promise<'subscribed' | 'resubscribed' | 'already-subscribed'> => {
     const email = rawEmail.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
     if (!email || email.length < 5 || email.length > 254 || !emailRegex.test(email)) {
       throw new Error('Please enter a valid email address.');
     }
 
-    const existingLocal = readLocalJson<string[]>(NEWSLETTER_LOCAL_KEY, []);
-    if (existingLocal.includes(email)) {
-      showToast('This email is already subscribed to the MeLibrary Dispatch');
-      return 'already-subscribed';
-    }
-
-    const subId = sanitizeId(`sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-    const path = `newsletter_subscribers/${subId}`;
-    const payload: Record<string, unknown> = {
-      email,
-      source: 'footer',
-      status: 'subscribed',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
     };
     if (user) {
-      payload.userId = user.uid;
+      try {
+        const token = await user.getIdToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // Proceed as guest subscription if token refresh fails
+      }
     }
 
+    let response: Response;
     try {
-      await setDoc(doc(db, 'newsletter_subscribers', subId), payload);
-      writeLocalJson(NEWSLETTER_LOCAL_KEY, [email, ...existingLocal.slice(0, 19)]);
-      showToast('Subscribed to the MeLibrary Dispatch');
-      return 'subscribed';
-    } catch (err) {
-      if (isOfflineFirestoreError(err)) {
-        throw new Error('Unable to reach the server right now. Please try again in a moment.');
-      }
-      handleFirestoreError(err, OperationType.CREATE, path);
+      response = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ email, source }),
+      });
+    } catch {
+      throw new Error('Unable to reach the server right now. Please try again in a moment.');
     }
+
+    const data = (await response.json().catch(() => ({}))) as {
+      status?: 'subscribed' | 'resubscribed' | 'already-subscribed';
+      message?: string;
+      error?: string;
+    };
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Unable to complete subscription right now.');
+    }
+
+    const outcome = data.status || 'subscribed';
+    const existingLocal = readLocalJson<string[]>(NEWSLETTER_LOCAL_KEY, []);
+    const nextLocal = [email, ...existingLocal.filter((e) => e !== email)].slice(0, 20);
+    writeLocalJson(NEWSLETTER_LOCAL_KEY, nextLocal);
+
+    if (outcome === 'already-subscribed') {
+      showToast('This email is already subscribed to the MeLibrary Dispatch');
+    } else if (outcome === 'resubscribed') {
+      showToast('Welcome back! Re-subscribed to the MeLibrary Dispatch');
+    } else {
+      showToast('Subscribed to the MeLibrary Dispatch');
+    }
+
+    return outcome;
+  };
+
+  const unsubscribeFromNewsletter = async (
+    rawEmail: string
+  ): Promise<'unsubscribed' | 'already-unsubscribed' | 'not-found'> => {
+    const email = rawEmail.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
+    if (!email || email.length < 5 || email.length > 254 || !emailRegex.test(email)) {
+      throw new Error('Please enter a valid email address.');
+    }
+
+    let response: Response;
+    try {
+      response = await fetch('/api/newsletter/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+    } catch {
+      throw new Error('Unable to reach the server right now. Please try again in a moment.');
+    }
+
+    const data = (await response.json().catch(() => ({}))) as {
+      status?: 'unsubscribed' | 'already-unsubscribed' | 'not-found';
+      message?: string;
+      error?: string;
+    };
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Unable to process unsubscribe request right now.');
+    }
+
+    const outcome = data.status || 'unsubscribed';
+    const existingLocal = readLocalJson<string[]>(NEWSLETTER_LOCAL_KEY, []);
+    writeLocalJson(
+      NEWSLETTER_LOCAL_KEY,
+      existingLocal.filter((e) => e !== email)
+    );
+
+    if (outcome === 'unsubscribed') {
+      showToast('Unsubscribed from the MeLibrary Dispatch');
+    } else if (outcome === 'already-unsubscribed') {
+      showToast('This email is already unsubscribed');
+    } else {
+      showToast('No active subscription found for that email');
+    }
+
+    return outcome;
   };
 
   const purchaseRecommendations = useMemo(
@@ -2104,6 +2176,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         toggleFavoriteCategory,
         recordBookView,
         subscribeToNewsletter,
+        unsubscribeFromNewsletter,
       }}
     >
       {children}

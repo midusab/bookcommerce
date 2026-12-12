@@ -49,6 +49,24 @@ export interface AudioSubscriptionStatus {
   daysRemaining: number;
 }
 
+export type NewsletterStatus = 'subscribed' | 'unsubscribed';
+export type NewsletterSubscribeOutcome = 'subscribed' | 'resubscribed' | 'already-subscribed';
+
+export interface NewsletterSubscriberRecord {
+  id: string;
+  email: string;
+  status: NewsletterStatus;
+  source: string;
+  userId: string;
+  unsubscribeToken: string;
+  ipAddress: string;
+  userAgent: string;
+  subscribedAt: string;
+  unsubscribedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface OrderSnapshotItem {
   bookId: string;
   title: string;
@@ -281,6 +299,24 @@ ledgerDb.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_audio_subs_user_expires ON audio_subscriptions(user_id, expires_at DESC);
+
+  CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'subscribed',
+    source TEXT NOT NULL DEFAULT 'footer',
+    user_id TEXT NOT NULL DEFAULT '',
+    unsubscribe_token TEXT NOT NULL UNIQUE,
+    ip_address TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    subscribed_at TEXT NOT NULL,
+    unsubscribed_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_newsletter_status_created ON newsletter_subscribers(status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_newsletter_token ON newsletter_subscribers(unsubscribe_token);
 `);
 try {
   const peCols = ledgerDb.prepare('PRAGMA table_info(purchase_entitlements)').all() as {
@@ -1058,4 +1094,248 @@ export function getAllOrdersForAdmin(limit = 200): LedgerOrder[] {
     .prepare(`SELECT * FROM orders ORDER BY created_at DESC LIMIT ?`)
     .all(safeLimit) as Record<string, unknown>[];
   return rows.map(mapOrderRow);
+}
+
+function mapNewsletterRow(row: Record<string, unknown>): NewsletterSubscriberRecord {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    status: String(row.status) === 'unsubscribed' ? 'unsubscribed' : 'subscribed',
+    source: String(row.source || 'footer'),
+    userId: String(row.user_id || ''),
+    unsubscribeToken: String(row.unsubscribe_token || ''),
+    ipAddress: String(row.ip_address || ''),
+    userAgent: String(row.user_agent || ''),
+    subscribedAt: String(row.subscribed_at || row.created_at),
+    unsubscribedAt: row.unsubscribed_at ? String(row.unsubscribed_at) : null,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function getNewsletterSubscriberByEmail(email: string): NewsletterSubscriberRecord | null {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+  const row = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE email = ? LIMIT 1`)
+    .get(normalized) as Record<string, unknown> | undefined;
+  return row ? mapNewsletterRow(row) : null;
+}
+
+export function upsertNewsletterSubscriber(params: {
+  email: string;
+  source?: string;
+  userId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}): { outcome: NewsletterSubscribeOutcome; subscriber: NewsletterSubscriberRecord } {
+  const email = params.email.trim().toLowerCase();
+  const source = (params.source || 'footer').trim().slice(0, 64) || 'footer';
+  const userId = (params.userId || '').trim().slice(0, 128);
+  const ipAddress = (params.ipAddress || '').trim().slice(0, 128);
+  const userAgent = (params.userAgent || '').trim().slice(0, 300);
+  const now = new Date().toISOString();
+
+  return runInTransaction(() => {
+    const existingRow = ledgerDb
+      .prepare(`SELECT * FROM newsletter_subscribers WHERE email = ? LIMIT 1`)
+      .get(email) as Record<string, unknown> | undefined;
+
+    if (existingRow) {
+      const existing = mapNewsletterRow(existingRow);
+      if (existing.status === 'subscribed') {
+        if (userId && !existing.userId) {
+          ledgerDb
+            .prepare(`UPDATE newsletter_subscribers SET user_id = ?, updated_at = ? WHERE id = ?`)
+            .run(userId, now, existing.id);
+          return {
+            outcome: 'already-subscribed' as const,
+            subscriber: { ...existing, userId, updatedAt: now },
+          };
+        }
+        return { outcome: 'already-subscribed' as const, subscriber: existing };
+      }
+
+      // Re-subscribing a previously unsubscribed email
+      const nextUserId = userId || existing.userId;
+      ledgerDb
+        .prepare(
+          `UPDATE newsletter_subscribers
+           SET status = 'subscribed',
+               source = ?,
+               user_id = ?,
+               ip_address = ?,
+               user_agent = ?,
+               subscribed_at = ?,
+               unsubscribed_at = NULL,
+               updated_at = ?
+           WHERE id = ?`
+        )
+        .run(source, nextUserId, ipAddress, userAgent, now, now, existing.id);
+
+      const updated = ledgerDb
+        .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+        .get(existing.id) as Record<string, unknown>;
+      return {
+        outcome: 'resubscribed' as const,
+        subscriber: mapNewsletterRow(updated),
+      };
+    }
+
+    const id = `sub_${crypto.randomBytes(10).toString('hex')}`;
+    const unsubscribeToken = crypto.randomBytes(24).toString('hex');
+    ledgerDb
+      .prepare(
+        `INSERT INTO newsletter_subscribers (
+          id, email, status, source, user_id, unsubscribe_token,
+          ip_address, user_agent, subscribed_at, unsubscribed_at, created_at, updated_at
+        ) VALUES (?, ?, 'subscribed', ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+      )
+      .run(id, email, source, userId, unsubscribeToken, ipAddress, userAgent, now, now, now);
+
+    const inserted = ledgerDb
+      .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+      .get(id) as Record<string, unknown>;
+    return {
+      outcome: 'subscribed' as const,
+      subscriber: mapNewsletterRow(inserted),
+    };
+  });
+}
+
+export function unsubscribeNewsletterByEmail(email: string): {
+  unsubscribed: boolean;
+  alreadyUnsubscribed: boolean;
+  subscriber: NewsletterSubscriberRecord | null;
+} {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return { unsubscribed: false, alreadyUnsubscribed: false, subscriber: null };
+  const existingRow = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE email = ? LIMIT 1`)
+    .get(normalized) as Record<string, unknown> | undefined;
+  if (!existingRow) {
+    return { unsubscribed: false, alreadyUnsubscribed: false, subscriber: null };
+  }
+  const existing = mapNewsletterRow(existingRow);
+  if (existing.status === 'unsubscribed') {
+    return { unsubscribed: false, alreadyUnsubscribed: true, subscriber: existing };
+  }
+  const now = new Date().toISOString();
+  ledgerDb
+    .prepare(
+      `UPDATE newsletter_subscribers
+       SET status = 'unsubscribed', unsubscribed_at = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(now, now, existing.id);
+  const updated = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+    .get(existing.id) as Record<string, unknown>;
+  return { unsubscribed: true, alreadyUnsubscribed: false, subscriber: mapNewsletterRow(updated) };
+}
+
+export function unsubscribeNewsletterByToken(token: string): {
+  unsubscribed: boolean;
+  alreadyUnsubscribed: boolean;
+  subscriber: NewsletterSubscriberRecord | null;
+} {
+  const cleaned = token.trim();
+  if (!cleaned || cleaned.length < 16) {
+    return { unsubscribed: false, alreadyUnsubscribed: false, subscriber: null };
+  }
+  const existingRow = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE unsubscribe_token = ? LIMIT 1`)
+    .get(cleaned) as Record<string, unknown> | undefined;
+  if (!existingRow) {
+    return { unsubscribed: false, alreadyUnsubscribed: false, subscriber: null };
+  }
+  const existing = mapNewsletterRow(existingRow);
+  if (existing.status === 'unsubscribed') {
+    return { unsubscribed: false, alreadyUnsubscribed: true, subscriber: existing };
+  }
+  const now = new Date().toISOString();
+  ledgerDb
+    .prepare(
+      `UPDATE newsletter_subscribers
+       SET status = 'unsubscribed', unsubscribed_at = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(now, now, existing.id);
+  const updated = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+    .get(existing.id) as Record<string, unknown>;
+  return { unsubscribed: true, alreadyUnsubscribed: false, subscriber: mapNewsletterRow(updated) };
+}
+
+export function updateNewsletterSubscriberStatus(
+  id: string,
+  status: NewsletterStatus
+): NewsletterSubscriberRecord | null {
+  const existingRow = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+    .get(id) as Record<string, unknown> | undefined;
+  if (!existingRow) return null;
+  const now = new Date().toISOString();
+  if (status === 'unsubscribed') {
+    ledgerDb
+      .prepare(
+        `UPDATE newsletter_subscribers
+         SET status = 'unsubscribed', unsubscribed_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(now, now, id);
+  } else {
+    ledgerDb
+      .prepare(
+        `UPDATE newsletter_subscribers
+         SET status = 'subscribed', subscribed_at = ?, unsubscribed_at = NULL, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(now, now, id);
+  }
+  const updated = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1`)
+    .get(id) as Record<string, unknown>;
+  return mapNewsletterRow(updated);
+}
+
+export function deleteNewsletterSubscriber(id: string): boolean {
+  const result = ledgerDb.prepare(`DELETE FROM newsletter_subscribers WHERE id = ?`).run(id);
+  return Number(result.changes || 0) > 0;
+}
+
+export function listNewsletterSubscribers(
+  limit = 500,
+  statusFilter?: NewsletterStatus
+): NewsletterSubscriberRecord[] {
+  const safeLimit = Math.min(2000, Math.max(1, Math.round(limit)));
+  if (statusFilter === 'subscribed' || statusFilter === 'unsubscribed') {
+    const rows = ledgerDb
+      .prepare(
+        `SELECT * FROM newsletter_subscribers WHERE status = ? ORDER BY created_at DESC LIMIT ?`
+      )
+      .all(statusFilter, safeLimit) as Record<string, unknown>[];
+    return rows.map(mapNewsletterRow);
+  }
+  const rows = ledgerDb
+    .prepare(`SELECT * FROM newsletter_subscribers ORDER BY created_at DESC LIMIT ?`)
+    .all(safeLimit) as Record<string, unknown>[];
+  return rows.map(mapNewsletterRow);
+}
+
+export function getNewsletterStats(): { total: number; subscribed: number; unsubscribed: number } {
+  const row = ledgerDb
+    .prepare(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'subscribed' THEN 1 ELSE 0 END) AS subscribed,
+        SUM(CASE WHEN status = 'unsubscribed' THEN 1 ELSE 0 END) AS unsubscribed
+       FROM newsletter_subscribers`
+    )
+    .get() as Record<string, unknown> | undefined;
+  return {
+    total: Number(row?.total || 0),
+    subscribed: Number(row?.subscribed || 0),
+    unsubscribed: Number(row?.unsubscribed || 0),
+  };
 }

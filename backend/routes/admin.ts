@@ -6,6 +6,9 @@ import {
   editBook,
   editOffer,
   getAdminOverview,
+  listAdminNewsletterSubscribers,
+  patchAdminNewsletterSubscriber,
+  removeAdminNewsletterSubscriber,
   removeBook,
   removeCategory,
   removeOffer,
@@ -31,6 +34,10 @@ export function createAdminRouter(): Router {
   router.post('/offers', addOffer);
   router.patch('/offers/:id', editOffer);
   router.delete('/offers/:id', removeOffer);
+
+  router.get('/newsletter', listAdminNewsletterSubscribers);
+  router.patch('/newsletter/:id', patchAdminNewsletterSubscriber);
+  router.delete('/newsletter/:id', removeAdminNewsletterSubscriber);
 
   return router;
 }

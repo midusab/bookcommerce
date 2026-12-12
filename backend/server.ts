@@ -20,6 +20,7 @@ import { createAnalyticsRouter, createCatalogRouter } from './routes/catalog.ts'
 import { createCurrencyRouter } from './routes/currency.ts';
 import { createDownloadsRouter } from './routes/downloads.ts';
 import { createGeoRouter } from './routes/geo.ts';
+import { createNewsletterRouter } from './routes/newsletter.ts';
 import { createOrdersRouter } from './routes/orders.ts';
 import { createPaymentsRouter } from './routes/payments.ts';
 import {
@@ -98,6 +99,14 @@ async function startServer() {
     '/api/audio/speak',
     createRateLimiter({ windowMs: 60_000, maxRequests: 45, keyPrefix: 'audio-speak' })
   );
+  app.use(
+    '/api/newsletter/subscribe',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 10, keyPrefix: 'newsletter-sub' })
+  );
+  app.use(
+    '/api/newsletter/unsubscribe',
+    createRateLimiter({ windowMs: 60_000, maxRequests: 15, keyPrefix: 'newsletter-unsub' })
+  );
   app.use('/api/admin/upload', express.json({ limit: '100mb' }));
   app.use('/api', (req, res, next) => {
     if (req.path === '/admin/upload') {
@@ -136,6 +145,7 @@ async function startServer() {
   app.use('/api/catalog', createCatalogRouter());
   app.use('/api/analytics', createAnalyticsRouter());
   app.use('/api/geo', createGeoRouter());
+  app.use('/api/newsletter', createNewsletterRouter());
   app.use('/api/currency', createCurrencyRouter());
   app.use('/api/orders', createOrdersRouter());
   app.use('/api/downloads', createDownloadsRouter());
